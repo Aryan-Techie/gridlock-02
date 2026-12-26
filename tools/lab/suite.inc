@@ -735,6 +735,28 @@ static void partSound() {
     court.most(fmt("%s: the hum of the city", DS_NAME[districtAt(hero.p)]), snd.in.hum, .16f);
     court.most(fmt("%s: voices", DS_NAME[districtAt(hero.p)]), snd.in.crowd, .02f);
   }
+  // the woods were silent once: only the park and the lawns of New Jersey counted as green
+  const vec3 wood{-2700, 0, -900}, top{-3010, 0, -316}, shore{DOCK.x, 0, DOCK.y};
+  const struct { const char *name; vec3 at; float hour; float Scene::*what; float least, most; } WILD[] = {
+      {"in the wood by day, dry leaves", wood, 14, &Scene::leaves, .45f, 2}, {"in the wood by day, birds", wood, 10, &Scene::birds, .5f, 2.2f}, {"in the wood at eleven at night, crickets", wood, 23, &Scene::crickets, .15f, 1},
+      {"in the wood at eleven at night, birds", wood, 23, &Scene::birds, 0, .15f}, {"on the bare top, leaves", top, 14, &Scene::leaves, 0, .40f}, {"on the bare top, wind", top, 14, &Scene::wind, .30f, 1},
+      {"at the lake, water", shore, 14, &Scene::water, .35f, 2}, {"in Midtown, woods", {796, 0, 640}, 14, &Scene::woods, 0, 0}};
+  for (auto &w : WILD) {
+    quiet();
+    W.stream(w.at, {0, 0, 0}, true);
+    player.toFoot(onLand(w.at + vec3{0, 400, 0}), 0);
+    mcam.init = false;
+    gEnv.hour = w.hour;
+    listen(3);
+    court.want(w.name, snd.in.*w.what, w.least, w.most);
+  }
+  {  // an owl hoots deep and clear: how often the first note goes through zero
+    const Wave &w = snd.bank[SX_OWL][0];
+    int n = 0;
+    const size_t a = (size_t)(.10f * Audio::SR), b = (size_t)(.22f * Audio::SR);
+    for (size_t i = a; i < b; i++) n += w[i] >= 0 && w[i - 1] < 0;
+    court.want("pitch of the owl", n * Audio::SR / (b - a), 290, 380, " Hz");
+  }
   // the cathedral strikes twelve
   quiet();
   gEnv.hour = 11.995f, gEnv.rate = .5f;

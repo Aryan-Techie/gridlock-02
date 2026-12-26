@@ -45994,7 +45994,7 @@ enum Sfx {
   SX_CLINK,
   SX_THUP,
   SX_PLANK,
-  SX_MEOW,  // animals, up to SX_HAWK; dogs, pigeons and gulls are above
+  SX_MEOW,  // animals, up to SX_PECK; dogs, pigeons and gulls are above
   SX_PURR,
   SX_HISS,
   SX_CHITTER,
@@ -46004,6 +46004,10 @@ enum Sfx {
   SX_HOOF,
   SX_CROW,
   SX_HAWK,
+  SX_OWL,   // whoever lives in the woods: the bear blows a warning (HUFF) or means it (ROAR), a woodpecker drums (PECK)
+  SX_HUFF,
+  SX_ROAR,
+  SX_PECK,
   SX_TOLL,  // a big church bell
   SX_VOX,   // recorded lines, one id each
   SX_VOX_END = SX_VOX + 160,
@@ -48121,6 +48125,72 @@ struct Noises : Foley {
             w[i] = (s.bp(x) + .35f * x) * smooth(0, .05f, u) * smooth(1, .55f, u);
           }
           room(w, .2f);
+          add(w, .5f);
+        }
+        break;
+      case SX_OWL:  // a great horned owl, deep and soft as a breath over a bottle: hoo, hu-hoo, hoo, hoo. The last version is only the end of it
+        for (int v = 0; v < 4; v++) {
+          Wave w = len(3.3f);
+          static const float AT[] = {0, .47f, .67f, 1.46f, 2.12f}, FOR[] = {.30f, .13f, .44f, .34f, .38f};
+          for (int k = v == 3 ? 3 : 0; k < 5; k++) {
+            const float f = 322 - 13.f * v;
+            const size_t from = (size_t)((AT[k] - (v == 3 ? AT[3] : 0)) * SR);
+            float ph = 0;
+            Svf air;
+            for (size_t i = 0; from + i < w.size(); i++) {
+              const float u = i / SR / FOR[k], g = f * (1 + .045f * sinf(PI * sat(u)));
+              if (u > 1.2f) break;
+              ph += g / SR;
+              if (i % 32 == 0) air.set(g * 1.5f, 2.5f);
+              const float e = smooth(0, .20f, u) * smooth(1.2f, .60f, u) * (k == 1 ? .7f : 1);
+              w[from + i] += (osc(ph) + .13f * osc(ph * 2 + .1f) + .03f * osc(ph * 3)) * e + air.bp(nz()) * .11f * e;
+            }
+          }
+          room(w, .30f);
+          add(w, .5f);
+        }
+        break;
+      case SX_HUFF:  // breath pushed out hard, twice or three times, with a flutter of the lips
+        for (int v = 0; v < 3; v++) {
+          Wave w = len(1.7f);
+          Svf a, b, c;
+          for (int k = 0; k < 2 + v % 2; k++) {
+            const size_t from = (size_t)(k * (.46f + .03f * v) * SR);
+            for (size_t i = 0; from + i < w.size(); i++) {
+              const float t = i / SR, u = t / .36f, x = nz();
+              if (u > 1) break;
+              if (i % 32 == 0) a.set(250 + 330 * sinf(PI * powf(u, .6f)), 1.3f), b.set(1050 - 350 * u, .8f), c.set(95, 1.6f);
+              w[from + i] += (a.bp(x) * 1.7f + b.bp(x) * .42f + c.bp(x) * 1.6f) * (.72f + .28f * osc(t * 37)) * smooth(0, .10f, u) * smooth(1, .32f, u) * (1 - .12f * k);
+            }
+          }
+          room(w, .14f);
+          add(w, .6f);
+        }
+        break;
+      case SX_ROAR:  // a throat as wide as a bucket
+        for (int v = 0; v < 3; v++) {
+          Wave w = len(2.1f);
+          const float f = 1 + .07f * v;
+          call(w, 0, 1.45f, {72 * f, 108 * f, 96 * f, 58 * f}, {V_U, V_O, V_A, V_O}, .60f, 1, .30f, .85f, .5f);
+          call(w, .03f, 1.30f, {109 * f, 158 * f, 101 * f}, {V_O, V_A, V_O}, .55f, .5f, .55f, .9f, .5f);
+          room(w, .22f);
+          add(w, .7f);
+        }
+        break;
+      case SX_PECK:  // a woodpecker on a hollow limb: a roll that speeds up and dies away
+        for (int v = 0; v < 4; v++) {
+          Wave w = len(1.7f);
+          const float f = 690 + 130.f * v;
+          float t = .01f;
+          for (int k = 0; k < 13 + v * 2; k++) {
+            const float a = (.35f + .65f * sinf(PI * std::min(1.f, (k + 2) / 12.f))) * (k > 9 ? expf(-(k - 9) * .22f) : 1);
+            mode(w, t, f, 120, .8f * a);
+            mode(w, t, f * 1.83f, 170, .45f * a);
+            mode(w, t, f * .52f, 85, .5f * a);
+            burst(w, t, 2600, .8f, 320, .35f * a, .0003f);
+            t += .064f - .0013f * k;
+          }
+          room(w, .34f);
           add(w, .5f);
         }
         break;
@@ -51103,7 +51173,7 @@ struct Scene {
   } chat[2];
   // the air: traffic hum, murmur, park, river, weather
   float hum = 1, crowd = 0, birds = 0, pigeons = 0, gulls = 0, leaves = 0, water = 0, crickets = 0, wind = 0, fall = 0, rain = 0, roof = 0, wet = 0, day = 1,
-        core = 1;
+        core = 1, woods = 0;  // woods: how deep in the forest
   RideIn ride[7];
   SirenIn siren[3];
   float rotor = 0, rotorPan = 0, rotorDop = 1, rotorNear = 0, fire = 0,
@@ -51179,7 +51249,7 @@ struct Mixer {
   double talkPos[2] = {}, babPos = 0;
   Svf fa[16], fb[8], fh[3], ff[3];
   float gust = 0, gustT = 0, bug[3] = {}, bugT[3] = {}, bugG[3] = {}, roll2 = 0, subT = 20, subE = 0, rail = 0, heliT = 70, heliE = 0, heliP = 0, blade = 0,
-        tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, workT = 3, barkT = 25,
+        tailR = 0, turb = 0, rotG = 0, rotP = 0, rotD = 1, rotN = 0, fireG = 0, fireP = 0, spark = 0, themeG = 0, birdT[3] = {2, 3, 4}, woodT = 9, workT = 3, barkT = 25,
         ferryT = 30, thunT = 20, farT = 12, farE = 0, farP = 0, inL[2] = {}, inR[2] = {}, tuneE = 0, tuneP = 0, rl1[2] = {}, rr1[2] = {}, mGain = 0,
         was[2] = {}, gone[2] = {};
   int heard = 0, workKind = 0;
@@ -51827,6 +51897,11 @@ struct Mixer {
       birdT[0] = .5f + 3.2f * uni();
       far(SX_BIRD, (.05f + .09f * uni()) * sqrtf(in.birds), .85f + .3f * uni(), .1f);
     }
+    if (in.woods > .15f && (woodT -= dt * in.woods) < 0) {  // somebody far off among the trees: by day a woodpecker or a crow, after dark an owl
+      woodT = 16 + 44 * uni();
+      const bool dark = in.day < .4f;
+      far(dark ? SX_OWL : uni() < .62f ? SX_PECK : SX_CROW, (dark ? .10f : .075f) * (.6f + .7f * uni()) * sqrtf(in.woods) * (1 - .8f * in.rain), .92f + .16f * uni(), .5f);
+    }
     if (in.pigeons > .01f && (birdT[1] -= dt * in.pigeons) < 0) {
       birdT[1] = 1.5f + 5 * uni();
       far(SX_PIGEON, .10f * sqrtf(in.pigeons), .9f + .2f * uni(), 0, .6f);
@@ -52387,7 +52462,7 @@ struct Ears {
   };  // cry: seconds until a frightened person finds his voice, so a crowd does not scream as one
   Track tr[VEH_MAX];
   Person who[NPC_N];
-  float lastT = -1, wall[6] = {60, 60, 60, 60, 60, 60}, street = .8f, strokeT = 0, screamT = 0, dive = 0;
+  float lastT = -1, wall[6] = {60, 60, 60, 60, 60, 60}, street = .8f, woods = 0, lake = 0, strokeT = 0, screamT = 0, dive = 0;
   int tick = 0, look_ = 0, ground = 0, radioCar = -1, wasIn = -1;
   uint32_t radioGen = 0;
   int dial[VEH_MAX] = {};
@@ -53057,13 +53132,20 @@ struct Ears {
                 dw = std::min(std::min(fabsf(p.x - SHORE_W), fabsf(p.x - SHORE_E)), fabsf(p.x - NJ_SHORE)), over = inRiver(p.x) ? 1.f : 0.f,
                 shore = std::max(over, smooth(170, 15, dw));
     const bool bridge = onBridge(p);
+    if (tick % 24 == 5) {  // the hills: how dense the wood stands round him, and how near the lake is
+      float w = 0;
+      for (int k = 0; k < 5 && p.x < HILL_X + 60; k++) w += hillSpot(p.x + (k == 1 ? 16 : k == 2 ? -16 : 0), p.z + (k == 3 ? 16 : k == 4 ? -16 : 0)).wood / 5;
+      woods = sat(w * 1.3f) * smooth(70, 18, p.y - terrainY(p.x, p.z));
+      lake = p.x < HILL_X ? smooth(1.45f, 1.02f, lakeEdge(p.x, p.z)) * smooth(30, 5, p.y - LAKE_Y) : 0;
+    }
     const float dry = 1 - gEnv.rain, dawn = 1 + .8f * smooth(4.5f, 5.8f, h) * smooth(9.5f, 7, h);
-    o.birds = std::min(2.2f, 1.6f * (north * 1.0f + jersey * .7f + .07f) * std::max(day, smooth(4.3f, 5.2f, h) * smooth(12, 11, h)) * dawn * dry);
-    o.leaves = (.10f + north * 1.05f + jersey * .75f) * (.6f + .4f * day) * (1 + .8f * gEnv.rain);
+    o.woods = woods;
+    o.birds = std::min(2.2f, 1.6f * (std::max(north * 1.0f + jersey * .7f, woods * .8f) + .07f) * std::max(day, smooth(4.3f, 5.2f, h) * smooth(12, 11, h)) * dawn * dry);
+    o.leaves = (.10f + std::max(north * 1.05f + jersey * .75f, woods * 1.25f)) * (.6f + .4f * day) * (1 + .8f * gEnv.rain);  // dry leaves of October, by the thousand
     o.gulls = shore * day * dry;
     o.water =
-        std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f);
-    o.crickets = (north + jersey * .9f) * smooth(.6f, 1, night) * dry;
+        std::max(1.4f * shore * smooth(75, 8, over > 0 ? 0 : dw) * smooth(26, 4, p.y), std::max(north * smooth(POND_R + 25, POND_R, len(vec2{p.x, p.z} - POND)) * .5f, lake * .8f));
+    o.crickets = std::max(north + jersey * .9f, woods * .7f) * smooth(.6f, 1, night) * dry;
     o.wind = .05f + .30f * over + (bridge ? .35f * smooth(5, 40, p.y) : 0) + .35f * smooth(12, 60, p.y) + .22f * gEnv.rain;
     o.rain = gEnv.rain;
     o.wet = gEnv.wet;
@@ -73620,7 +73702,7 @@ struct Fauna {
     if (dot(e, e) < 60 * 60) noiseAt(sfx, q.p + vec3{0, .2f, 0}, vol, pitch);
   }
 
-  // What a bird says. None of the last three has a cry of its own yet; theirs are made of those of others.
+  // What a bird says when it is startled. Turkey and heron borrow the cries of others; an owl leaves without a sound, it calls when it sits (SX_OWL).
   struct Voice {
     int sfx;
     float pitch;
@@ -73799,7 +73881,8 @@ struct Fauna {
       case AN_FOX: return dogDay(q);
       case AN_BEAR:
       case AN_DEER: return grazer(q);
-      case AN_OWL:  // it sits, and turns its head
+      case AN_OWL:  // it sits, turns its head, and calls now and then
+        if (q.sayT < 0 && q.fear <= 0) say(q, SX_OWL, .55f, r.r(.95f, 1.05f)), q.sayT = r.r(16, 45);
         if (vec3 g; r.chance(.10f) && seat(q.p, 12, 60, g)) return fly(q, g);
         q.eye = q.p + yawDir(q.yaw + r.r(-1.9f, 1.9f)) * 9.f, q.eyeT = r.r(2, 7);
         return settle(q, BP_FOLD, r.r(4, 16));
@@ -73846,9 +73929,9 @@ struct Fauna {
           player.thrown(norm(e) * 6.5f + vec3{0, 3.4f, 0}, vec3{r.r(-2, 2), 0, r.r(-2, 2)});
           hero.hurt(.34f, &q.p);
           player.shake = std::max(player.shake, .7f);
-          say(q, SX_SNORT, 1, .42f), leaves(q);
+          say(q, SX_ROAR, 1, 1.06f), leaves(q);
         } else if (q.t < 12 || (!earnest && L < 3.6f)) {
-          q.want = 0, settle(q, BP_UP, 1.8f), say(q, SX_SNORT, .9f, .5f);
+          q.want = 0, settle(q, BP_UP, 1.8f), say(q, SX_HUFF, .9f, .95f);
           q.eye = hero.p + vec3{0, 1.2f, 0}, q.eyeT = 3;
         }
         break;
@@ -74004,10 +74087,10 @@ struct Fauna {
     if (q.pose == BP_UP && q.poseT < 1.6f) q.air = std::min(q.air, was < 1.15f ? 1.14f : 1.89f);
     if (q.air > .12f) q.eye = hero.p + vec3{0, 1.3f, 0}, q.eyeT = .6f;
     auto face = [&] { q.yaw += clampf(wrapPi(yawOf(e) - q.yaw), -2.5f * dt, 2.5f * dt); };
-    if (was < .40f && q.air >= .40f) return settle(q, BP_UP, 3.2f), say(q, SX_SNORT, .8f, .55f);
+    if (was < .40f && q.air >= .40f) return settle(q, BP_UP, 3.2f), say(q, SX_HUFF, .8f);
     if (q.pose == BP_UP) face();
-    if (was < 1.15f && q.air >= 1.15f) return q.lift = 0, go(q, hero.p, NATURE[AN_BEAR].run * .8f, DO_CHARGE), say(q, SX_SNORT, 1, .45f);
-    if (q.air >= 1.9f || (L < 2.2f && q.air > .5f && (q.pose != BP_UP || q.poseT > .8f))) q.lift = 1, q.air = 0, go(q, hero.p, NATURE[AN_BEAR].run, DO_CHARGE), say(q, SX_SNORT, 1, .40f);
+    if (was < 1.15f && q.air >= 1.15f) return q.lift = 0, go(q, hero.p, NATURE[AN_BEAR].run * .8f, DO_CHARGE), say(q, SX_HUFF, 1, .86f);
+    if (q.air >= 1.9f || (L < 2.2f && q.air > .5f && (q.pose != BP_UP || q.poseT > .8f))) q.lift = 1, q.air = 0, go(q, hero.p, NATURE[AN_BEAR].run, DO_CHARGE), say(q, SX_ROAR, 1);
     else if (q.air >= .40f && q.doing == DO_REST && q.t < .1f && L > 9) leaves(q);
   }
   // ---- cats and the player ----

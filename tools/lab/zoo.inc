@@ -283,8 +283,8 @@ static void zooEyes(float hour) {  // at the wheel, a cat and a raccoon in the h
 // lab hear-zoo: every voice of the animals, one file each, all its versions one after the other.
 static void hearZoo() {
   ears_();
-  static const char *N[] = {"meow", "purr", "hiss", "chitter", "quack", "honk", "snort", "hoof", "crow", "hawk"};
-  for (int k = SX_MEOW; k <= SX_HAWK; k++) {
+  static const char *N[] = {"meow", "purr", "hiss", "chitter", "quack", "honk", "snort", "hoof", "crow", "hawk", "owl", "huff", "roar", "peck"};
+  for (int k = SX_MEOW; k <= SX_PECK; k++) {
     tape.start();
     for (auto &w : snd.bank[k]) {
       for (size_t i = 0; i < w.size(); i++) tape.l.push_back(w[i]), tape.r.push_back(w[i]);

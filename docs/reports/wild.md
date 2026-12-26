@@ -41,7 +41,8 @@ Triangles per kind, how many are about in four places, time spent on the roadway
 - Seen (drawn by the processor): every kind and pose close by at 15:00, cats in the street by day and at 22:00, eyes in the headlamps, rats by rubbish bags, squirrels on a trunk, ducks, geese and swans on the pond, the carriage stand by day and at 21:30, the carriage in the park, dogs on leashes; bear, deer, turkeys, heron, hawk and owl in the street and in the hills at 8:00, 14:00, 17:30 and 22:30.
 - Processor, on the cloud machine at -O1: all animals of a place 0.004 ms a tick at most, a picture with 28 of them close by 0.3 ms.
 - Not measured: time on a graphics card. Not heard: the voices were judged by pitch and spectrum only.
-- **Open:** bear and owl have no voice of their own (`Fauna::voice`: the bear snorts like a deep horse, the owl is silent). Where the bear's foreleg enters the trunk one sees an edge from close by.
+- Bear and owl have voices of their own (26 December): breath blown out hard as a warning (`SX_HUFF`), a roar when it means it (`SX_ROAR`), five deep hoots (`SX_OWL`).
+- **Open:** where the bear's foreleg enters the trunk one sees an edge from close by.
 
 ## 2. Fire
 
@@ -86,6 +87,9 @@ West of Palisade Heights the map goes on for a mile and a half: hills with ravin
 - Near the eye a tree is a model, farther off a simpler one with the same limbs, beyond that its portrait, a card with the light of its place. The portraits are taken of the models at the start, also from straight above; the roof of the wood is a photograph of eighty metres of the same models (`CANOPY_GLSL`). So nothing changes its colour or shape on the way, from the ground or from a helicopter.
 - `lab portraits`, `lab plants` show them.
 
+### What one hears
+The woods were silent, because only the park and the lawns of New Jersey counted as green. Now `Ears::place` asks how dense the trees stand round the listener (`hillSpot`) and how near the lake is: dry leaves in the wind, birds in the morning, crickets after dark, lapping at the shore, wind on the top; from afar a woodpecker (`SX_PECK`) or a crow by day and an owl by night. Eight limits in `suite sound`. Judged by numbers, not by ear.
+
 ### Places, and a reason to go there
 Lake Wannago Leap (a jump from the hairpin, 206 m far in a sports car), the lookout with its mast on the top, a cabin with a shotgun, a camp with a rifle, picnic lots, boards, viewers for a dollar (`PR_VIEWER`), a landing place for the helicopter beside the summit (-2992, -303), a floating dock with two Marlins and two Skeeters on the lake. The map draws hills, lake, trails and marks.
 
@@ -96,5 +100,4 @@ Lake Wannago Leap (a jump from the hairpin, 206 m far in a sports car), the look
 
 ### Open
 - The Falls Trail beside the lake has no falls yet: a gorge, falling water, mist, its sound.
-- The sound of the woods: wind in the crowns, water at the shore, birds by the hour, owls, insects.
 - A part "land" for the suite. A close look at LOW and HIGH in the wood.
