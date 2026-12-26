@@ -23,6 +23,7 @@
 #include "fair.inc"
 #include "derby.inc"
 #include "extras.inc"
+#include "faces.inc"
 #include "suite.inc"
 
 namespace lab {
@@ -93,6 +94,7 @@ static const struct Test {
     {"see", "[places]", true, [](const Args &q) { return see(q.n - 2, q.a + 2), 0; }},
     {"what", "x y z yaw pitch", false, [](const Args &q) { return what({q.num(2, 0), q.num(3, 1.7f), q.num(4, 0)}, q.num(5, 0), q.num(6, 0)), 0; }},
     {"folk", "[hour]", true, [](const Args &q) { return folk(q.num(2, 15)), 0; }},
+    {"faces", "[hour] [first] [what]", true, [](const Args &q) { return facePictures(q.num(2, 15), q.whole(3, 1), q.word(4)), 0; }},
     {"menus", "", true, [](const Args &) { return menus(), 0; }},
     {"hud", "", true, [](const Args &) { return hudParts(), 0; }},
     {"touch", "", true, [](const Args &) { return fingers(), 0; }},

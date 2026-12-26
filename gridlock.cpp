@@ -1138,6 +1138,61 @@ float above(float e,float x,float f){ return clamp((x-e)/max(f,1e-4)+.5,0.,1.); 
 float inside(vec2 q,vec2 lo,vec2 hi,vec2 f){ vec2 k=clamp((min(q+f*.5,hi)-max(q-f*.5,lo))/f,0.,1.); return k.x*k.y; }      // share of the pixel that a rectangle covers
 float bar(float x,float c,float w,float f){ return clamp((min(x+f*.5,c+w)-max(x-f*.5,c-w))/f,0.,1.); }
 vec3 desat(vec3 c,float s){ return mix(vec3(lum(c)),c,s); }
+#ifdef P_BASE
+// A face, drawn on the head by where on it one is: as sharp as the screen, for everybody one of his own, and nothing of it lies in the memory. p: metres to the right and up (faceUV); px: metres to
+// a pixel, what is finer than that fades to its mean. who: bit 0 a woman, 1 and 2 the beard (1 round the mouth, 2 full, 3 of three days), 3 and 4 where the hair begins (1 far back, 2 shaved),
+// 5 and 6 how old. s: 0 .. 1, what makes it his; talks: his mouth moves. hc: the colour of the hair. Returns the slope of lids, lips and wrinkles
+float fill(float d,float px){ return clamp(.5-d/px,0.,1.); }                            // share of a pixel that lies inside; d: metres to the border, below 0 inside
+float hair_(vec2 d){ return exp(-dot(d,d)); }
+vec2 visage(vec2 p,float px,int who,float s,bool talks,vec3 hc,inout vec3 alb,inout float ao,inout float rough,inout float spec){
+  bool fem=(who&1)==1; int beard=who>>1&3,line=who>>3&3; float old=float(who>>5&3)/3.,sd=p.x<0.?-1.:1.,x=abs(p.x),y=p.y,ln=log2(max(px,2e-5)*512.),near=1.-smoothstep(.0012,.004,px); vec2 sl=vec2(0.);
+  vec4 a=fract(sin(s*vec4(91.7,57.3,133.1,211.9)+vec4(1.3,4.1,2.7,8.3))*437.585),b=fract(a*vec4(17.3,31.7,11.9,23.1)+s*7.3); float pale=smoothstep(.05,.22,lum(alb));
+  // the skin: blood in cheeks, nose and chin, uneven, thinner under the eyes
+  float mott=nsl(p*6.+s*5.,ln+2.6)-.5,red=hair_((vec2(x,y)-vec2(.043,-.020))/vec2(.018,.016))+.8*hair_(vec2(p.x/.012,(y+.021)/.013))+.35*hair_(vec2(p.x/.016,(y+.104)/.012))+mott*.8;
+  alb*=(1.+mott*.16)*mix(vec3(1.),vec3(1.13,.83,.80),clamp(red,0.,1.5)*(fem?.30:.24)*mix(.5,1.,pale));
+  // the shape of it, where the head has too few points: sockets under the brow, the corners by the nose, cheeks that fall in, the furrow over the lip, the shade below nose and lip
+  const vec2 E=vec2(.0308,.0142); float mw=mix(.0215,.0265,a.y)*(fem?.93:1.),my=-.0592,open_=talks?.0065*clamp(sin(uTime*13.+s*40.)*.55+sin(uTime*21.7+s*9.)*.45,0.,1.):0.;
+  ao*=1.-.30*hair_((vec2(x,y)-vec2(.0300,.0250))/vec2(.0185,.0085))-.20*hair_((vec2(x,y)-vec2(.0125,.0135))/vec2(.0050,.0100))-(fem?.08:.18)*hair_((vec2(x,y)-vec2(.058,-.043))/vec2(.013,.022))-.14*hair_(vec2(p.x/.0030,(y+.0455)/.0060))
+    -.30*hair_(vec2(p.x/.0105,(y+.0375)/.0038))-.26*hair_(vec2(p.x/.0135,(y+.0735)/.0036))-.12*hair_((vec2(x,y)-vec2(.0118,-.008))/vec2(.0042,.016));
+  // the nose: wings and nostrils
+  float nw=mix(.0135,.0172,a.x)*(fem?.88:1.); vec2 w=vec2(x-nw+.0048,y+.0262); float wing=length(w*vec2(1.,.86)),cr=(1.-smoothstep(0.,.0016+px,abs(wing-.0061)))*smoothstep(-.35,.45,w.x/max(wing,1e-4))*smoothstep(.0085,.002,w.y);
+  ao*=1.-.42*cr*near; alb*=1.-.22*cr*near; sl.x+=sd*(w.x/.0062)*.55*hair_(w/.0056)*near;
+  float nost=fill((length((vec2(x,y)-vec2(nw*.45,-.0325-.0012*(x-nw*.45)/.004))/vec2(.0040,.0017))-1.)*.0020,px+.0009); alb=mix(alb,alb*vec3(.20,.12,.10),nost*.85); ao*=1.-.6*nost;
+  // wrinkles: from the nose to the corners of the mouth, on the forehead, beside the eyes
+  { vec2 q=vec2(x,y)-vec2(nw+.0005,-.0280),d=vec2(mw+.0055-nw,-.0290); float t=clamp(dot(q,d)/dot(d,d),0.,1.),k=length(q-d*t-vec2(.0022*sin(t*3.14),0.)),f=(.10+.12*b.z+.42*old)*(fem?.75:1.)*smoothstep(0.,.2,t)*smoothstep(1.,.75,t); f*=1.-smoothstep(0.,.0032+px,k); ao*=1.-f; alb*=1.-.30*f; }
+  if(old>.3){ float k=0.; for(int i=0;i<3;i++){ float fy=.0545+.0095*float(i)+.0016*sin(p.x*70.+float(i)*2.+s*9.); k=max(k,(1.-smoothstep(0.,.0013+px,abs(y-fy)))*smoothstep(.043,.026,x+.004*float(i))); } vec2 c=vec2(x,y)-vec2(.049,.0145); float r=length(c),g_=atan(c.y,c.x); k=max(k,(1.-smoothstep(.10,.22,abs(fract(g_*2.6+.5)-.5)))*smoothstep(.002,.005,r)*smoothstep(.015,.008,r)*step(0.,c.x)); k*=(old-.2)*.55*min(1.,.0014/px); ao*=1.-k; alb*=1.-.28*k; }
+  float lipU=0.;
+  { // the mouth: a line that is never quite straight, two lips, dark corners
+    float u=x/mw,in_=clamp(1.-u*u,0.,1.),ym=my+mix(-.0016,.0026,b.x)*u*u-.0007*hair_(vec2(p.x/.004,0.)),fu=mix(.80,1.25,a.z)*(fem?1.15:.86),yT=ym+.0062*fu*pow(in_,.8)*(1.-.26*hair_(vec2(p.x/.0034,0.))),lo=ym-open_*in_,yB=lo-.0088*fu*pow(in_,.62);
+    float soft=px+(fem?.0008:.0016),lip=fill(y>ym?y-yT:yB-y,soft)*step(u,1.); lipU=lip; float paint=fem&&b.y>.45?.75:0.; vec3 lc=alb*mix(vec3(.84,.60,.57),vec3(.90,.52,.52),fem?1.:.35); lc=mix(lc,mix(vec3(.30,.030,.035),vec3(.36,.10,.10),b.w),paint*.7);
+    alb=mix(alb,lc*(y>ym?.84:1.),lip*(fem?.92:.72)); rough=mix(rough,fem?.34:.44,lip); spec=mix(spec,.05,lip);
+    float gap=fill(max(y-ym,lo-y)-.00055,px+.0006)*step(u,.99)*mix(1.,.55,u*u); alb=mix(alb,open_>.0012?vec3(.030,.008,.007):alb*vec3(.30,.20,.19),gap*min(1.,mix(.0020/px,1.,near))*.88); ao*=1.-.5*gap;
+    if(open_>.0025) alb=mix(alb,vec3(.42,.39,.34),fill(max(y-ym+.0004,ym-.0026-y),px+.0004)*step(u,.62)*.8);
+    ao*=1.-.36*hair_((vec2(x,y)-vec2(mw,ym+.0002))/vec2(.0030,.0024)); float dU=y-ym-.0034*fu,dL=y-lo+.0046*fu; sl.y+=near*in_*(-2.*dU/9e-6*.0014*fu*exp(-dU*dU/9e-6)-2.*dL/2.0e-5*.0030*fu*exp(-dL*dL/2.0e-5)); }
+  // eyes
+  { float w_=fem?.0148:.0142,tl=mix(-.05,.11,b.w)+(fem?.05:0.); vec2 e=vec2(x,y)-E; e.y-=tl*e.x; float t=e.x/w_,c=clamp(1.-t*t,0.,1.),pe=2.7+2.6*a.x,tb=fract(uTime/pe+a.y)*pe,shut=smoothstep(0.,.05,tb)*smoothstep(.19,.09,tb);
+    float H=mix(.0055,.0070,a.w)*(fem?1.10:1.)*(1.-.18*old)*(1.-shut),L=.0036*(1.-.4*shut),yU=mix(-L,H*(1.-.16*t),1.-shut*.97)*c*(1.-shut)-L*c*shut,yL=-L*c*(1.+.22*t),d=max(e.y-yU,yL-e.y),eye=fill(d,px+.0003)*step(abs(t),1.);
+    float k=floor(uTime*.55+a.z*9.),gx=(h11(k+s*77.)-.5)*.0052,gy=(h11(k*1.7+s*31.)-.5)*.0018; vec2 q=e-vec2(sd*gx,.0006+gy); float r=length(q),R=.0062;
+    vec3 white=vec3(.44,.41,.385)*mix(1.,.66,1.-pale)*(1.-.45*t*t*t*t)*mix(.42,1.,smoothstep(0.,.0036,yU-e.y)); white=mix(white,vec3(.42,.17,.14),smoothstep(-.74,-1.,t)*.8);
+    vec3 ic=b.x<.52||pale<.45?mix(vec3(.052,.021,.009),vec3(.115,.050,.019),b.z):b.x<.70?vec3(.13,.092,.034):b.x<.86?vec3(.095,.17,.25):vec3(.085,.135,.085); ic*=mix(1.55,.30,smoothstep(.45,1.,r/R))*mix(.55,1.,smoothstep(-.0005,.0040,yU-e.y));
+    vec3 col=mix(white,ic,fill(r-R,px+.0005)); col=mix(col,vec3(.004),fill(r-.0026,px+.0003)); vec2 gl=vec2(e.x*sd-gx+.0019,e.y-gy-.0026); col=mix(col,vec3(1.7),fill(length(gl)-.0011,px+.0002)*min(1.,.0022/px));
+    // the lids lie round the ball: a crease above, a fold below, more of it with the years
+    float lidY=e.y-yU-.0040,cre=(1.-smoothstep(0.,.0011+px,abs(lidY-.0006*(1.-c))))*smoothstep(-1.02,-.7,t)*smoothstep(1.18,.8,t),bag=hair_(vec2(e.x/.0125,(e.y+.0098)/.0030)); ao*=1.-.38*cre*near-(.10+.24*old+.08*b.y)*bag; alb*=1.-.18*cre*near-.08*bag; sl.y+=near*(.55*hair_(vec2(e.x/.0150,(lidY-.0028)/.0022))-.50*hair_(vec2(e.x/.0150,(e.y-yU-.0014)/.0022))*(1.-eye));
+    alb=mix(alb,col,eye); rough=mix(rough,.12,eye); spec=mix(spec,.05,eye); ao=mix(ao,1.,eye*.35); sl=mix(sl,-vec2(sd*q.x,q.y)*46.*step(r,.0125),eye*near);
+    float lw=(fem?.00135:.00060)*(.62+.38*t),la=fill(abs(e.y-yU-lw*.4)-lw,px+.0004)*step(abs(t),1.03); if(fem) la=max(la,fill(length(vec2(e.x-w_-.0012,e.y-.0016-(e.x-w_)*.5)*vec2(.45,1.5))-.0011,px+.0004)); alb=mix(alb,vec3(.012,.008,.007),la*(fem?.95:.78)*min(1.,(lw*2.6+.0002)/px)); alb*=1.-.22*fill(abs(e.y-yL+.0004)-.0004,px+.0006)*step(abs(t),1.); }
+  // hair: brows, beard, the line where it begins on the forehead. Drawn in strands from close by
+  vec3 dk=hc*mix(.62,.48,smoothstep(.05,.50,lum(hc)));
+  { float t=(x-.0105)/(fem?.0440:.0455),arch=mix(.0020,.0058,a.w)*smoothstep(0.,.62,t)-.0080*smoothstep(.58,1.08,t),yb=.0352+arch*(fem?1.15:.85)+(fem?.0026:0.)+(b.z-.5)*.0036,th=mix(.0036,.0009,smoothstep(.30,1.02,t))*(fem?.52:mix(.80,1.30,b.y)),str=nsl(vec2(x*31.+y*38.,y*21.-x*9.)+s*3.,ln+4.6);
+    float br=fill(abs(y-yb)-th-(str-.5)*.0016*near,px+.0013)*smoothstep(-.05,.10,t)*smoothstep(1.08,.90,t); alb=mix(alb,dk*(.70+.5*str),br*(fem?.74:.86)); rough=mix(rough,.8,br); }
+  if(beard>0){ float n=nsl(p*vec2(13.,5.)+s*4.,ln+3.),str=nsl(vec2(p.x*46.,p.y*7.)+s*2.,ln+5.),yc=mix(-.047,.006,smoothstep(.026,.071,x))+(n-.5)*.010,g=max(mw+.0045,.0245);
+    float st=beard==3?.010:.0045,full=fill(y-yc,px+st),mou=fill(max(abs(y+.0452-.0022*x/g)-.0044,x-g),px+st),gt=max(fill((abs(length(vec2(x/g,(y+.0605)/.0195))-1.)-mix(.16,.34,smoothstep(-.058,-.078,y)))*.021,px+st),fill((length(vec2(x/.0185,(y+.0840)/.0165))-1.)*.017,px+st)),soul=fill(length((p+vec2(0.,.0722))/vec2(.0038,.0040))-1.,1.);
+    float m=beard==1?max(gt,soul*.8):max(full,mou); m*=1.-lipU; m*=1.-smoothstep(.0002,-.0022,abs(y-my)-.0036)*step(x,mw)*(beard<3?.6:0.); m*=smoothstep(.112,.092,x);
+    if(beard==3){ float dots=mix(.42,smoothstep(.38,.75,textureLod(uNoise,p*6.1+s,ln+2.2).b),near*(1.-smoothstep(.0005,.0014,px))); alb=mix(alb,mix(alb*.55,dk,.50),m*(.30+.42*dots)); rough=mix(rough,.72,m*.6); }
+    else { alb=mix(alb,dk*(.55+.95*str),m*.95); rough=mix(rough,.86,m); spec=mix(spec,.025,m); ao*=1.-.30*m*(1.-str); sl.x+=near*(str-.5)*.8*m; } }
+  { float u=min(x/.0745,1.),yh=x<.0745?-.014+.098*pow(max(1.-u*u*u*u*u,0.),.86):mix(.031,-.060,smoothstep(.082,.104,x)); if(line==1) yh=min(yh,.060); if(fem&&x<.0775) yh=max(yh,.024); float str=nsl(vec2(p.x*34.,p.y*5.)+s*6.,ln+4.6),m=smoothstep(-.0060,.0035,y-yh+(str-.5)*.012); if(line==1) m*=smoothstep(.082,.066,y);
+    alb=mix(alb,line==2?mix(alb*.6,dk,.55):dk*(.7+.6*str),m*(line==2?.62:.90)); rough=mix(rough,.75,m); }
+  return sl*mix(1.,.75,old); }
+#endif
 
 // ---- standing water ----
 #if defined(P_GROUND)||defined(P_RICH)
@@ -1650,6 +1705,10 @@ void main(){
     if(id==9){ float sc=smoothstep(.56,.72,texture(uNoise,uv*vec2(.12,1.9)).r); alb=mix(alb,alb*.58,sc*.5); alb*=1.-.35*smoothstep(.55,.8,ns(uv*.17+.2)); } }
   } else if(id==11&&((vId>>8&31)==0||(vId>>16&255)==0)){ float w=ns(uv*2.3); alb=desat(alb,.76)*(.80+.10*w+.08*ns(uv*7.1)); wrap=.30; rough=.95; spec=.03; if((vId>>16&255)==1&&uBurntN>0) alb=mix(alb,vec3(.024,.020,.017)*(.5+1.1*w),smoothstep(.12,.55,burntAt(vP,vec2(.8))*1.15-w*.4));           // cloth; what hangs out of doors can have burnt
     if((vId>>16&255)==1&&uSunCol.g>.002){ float th=max(-dot(N,uSun),0.); if(th>0.) emi+=alb*sqrt(alb)*uSunCol*(th*.95*shadowAt(vP+uSun*.22,uSun)); }      // and it is thin: from behind one sees the sun in it, in a deeper colour
+  } else if(id==11&&(vId>>8&31)==9){               // hair: strands from the crown down, uv: across them and along them; the part says how they lie, 0 smooth, 1 in curls. The sheen runs across the strands, as a ring round the head
+    float ln=log2(max(f2.x,1e-5)*512.); bool curl=(vId>>13&7)==1; vec2 q=curl?uv*vec2(5.,7.):vec2(uv.x*6.3,uv.y*.42),r=curl?uv*vec2(17.,23.):vec2(uv.x*21.,uv.y*1.3)+.3; float st=nsl(q,ln+(curl?2.5:2.7)),fi=nsl(r,ln+(curl?4.3:4.4)); emi=vec3(0.);
+    alb=desat(alb,.88)*(.50+.62*st+.48*fi); wrap=.22; rough=curl?.92:.56; spec=curl?.03:.050; fuzz=curl?.5:.28; ao=.62+.38*smoothstep(.25,.6,st);
+    if(!curl&&hi){ float dt=Ux.x*Uy.y-Ux.y*Uy.x; vec3 T=(Py*Ux.x-Px*Uy.x)*sign(dt); T/=max(length(T),1e-9); N=normalize(N+T*((st-.5)*.75+(fi-.5)*.45)); }
   } else if(id==11){                               // clothes. The parameter says what they are made of (Fabric) and which part of them this is (Garb), the roughness how far they are pushed together here, the glow byte how many centimetres they measure round
     const vec4 FB[12]=vec4[12](vec4(1.,.2,.25,.24),vec4(1.35,.2,.25,.24),vec4(1.15,0.,.10,.30),vec4(.75,1.2,.45,.20),vec4(.95,1.2,.55,.20),vec4(.50,.6,0.,.26),vec4(.90,.8,.40,.22),vec4(1.3,0.,0.,.32),vec4(1.,.3,.25,.24),vec4(0.),vec4(1.25,.1,.10,.26),vec4(1.4,.2,0.,.24));      // by fabric: how strong the folds are, how much softer than drawn, fibres on the edge, darkness of the hollows
     int fk=min(vId>>8&31,11),pt=vId>>13&7; vec4 fb=FB[fk]; float G=float(vId>>16&255)*.01,s=vC.a,t=uv.x,b=uv.y; vec2 f=vec2(f2.x*G,f2.y); if(pt==5){ t*=1.25; b*=.4; f*=vec2(1.25,.4); } t=fract(t); bool back=t>.5;
@@ -1705,6 +1764,9 @@ void main(){
       if(fp==4) alb=mix(alb,vec3(.0115,.0105,.010)*(.6+.8*st),s); else alb*=mix(vec3(1.),to,s);
       if(w>.004) alb=mix(alb,vec3(.55,.53,.48)*(.84+.28*st+gr*.4),smoothstep(.44,.56,w+(ns(vec2(u*3.,v*1.3)+.37)-.5)*.42)); }
   } else if(id==18){ wrap=.25; rough=.52; alb=desat(alb,.70)*vec3(.93,.90,.92);            // skin: far less colour in it than one thinks, the light adds the rest
+    if((vId>>15&1)==1){                            // the head has a face on it: see faceOf() for what the three bytes say
+      int hb=vId>>16&255; float s=vC.a*255.,l=float(hb>>3)/31.,c=float(hb&7)/7.,px=max(f2.x,f2.y); vec3 hc=l*l*vec3(1.,1.-.86*c,(1.-c)/(1.+c)); emi=vec3(0.);
+      vec2 g=visage(uv,px,vId>>8&127,fract(s/128.),s>127.5,hc,alb,ao,rough,spec); vec3 r1=cross(Py,N),r2=cross(N,Px); float det=dot(Px,r1); N=normalize(N-(dot(g,Ux)*r1+dot(g,Uy)*r2)*sign(det)/max(abs(det),1e-12)); }
   } else if(id==20){ float g=texture(uNoise,uv*.9).b,l=ns(uv*.07); alb*=(.6+.6*l)*(.8+.4*g); rough=.95;
     if(par>.5){                                    // a flat roof: strips of felt tarred over each other, mended here and there, pale dried ponds with a dark rim, soot
       float q=ns(uv*.23+.4),k=floor(uv.y/.95),wv=(q-.5)*.05,far=smoothstep(.3,1.2,f2.y); vec2 b=vec2(uv.x/7.3+h11(k)*5.,(uv.y+wv)/.95),pc=floor(uv/vec2(3.7,2.9)),pf=abs(fract(uv/vec2(3.7,2.9))-.5); alb*=mix(.84+.32*h21(vec2(floor(b.x),floor(b.y))),1.,far);
@@ -33231,6 +33293,7 @@ struct Look {
   int shoeT = 0, beard = 0, hold = 0;
   int wear = 0;
   bool longS = false, fem = false, skirt = false, stripes = false, open = false, glasses = false, phones = false, capBack = false, hero = false;
+  int face = -1, age = -1;  // which of the 128 faces, and how old, 0 .. 3; below 0 it follows from the rest of him: see faceOf()
 };  // topT 0 tee 1 hoodie 2 jacket 3 long coat 4 suit 5 puffer 6 track top   hatT 1 beanie 2 cap 3 bucket 4 fedora 5 hood up 6 peaked service cap 7 hard hat 8
     // cook's hat   bag 1 backpack 2 shopping 3 briefcase 4 shoulder bag hairT 0 short 1 long 2 afro 3 shaved 4 ponytail 5 bob 6 spiky 7 cornrows 8 receding 9
     // bun   shoeT 0 skate shoe 1 leather 2 boot   beard 1 goatee 2 full 3 stubble   hold 1 phone 2 coffee
@@ -33331,7 +33394,7 @@ static int topCloth(const Look &L) {
   return F[L.topT];
 }
 
-enum Slot { C_SKIN, C_LIP, C_GOAT, C_BEARD, C_WHITE, C_IRIS, C_HAIR, C_HAT, C_HAT2, C_SHOE, C_SOLE, C_TRIM, C_LACE, C_TIP, C_N };
+enum Slot { C_SKIN, C_WHITE, C_HAIR, C_HAT, C_HAT2, C_SHOE, C_SOLE, C_TRIM, C_LACE, C_TIP, C_FACE, C_N };
 static vec3 slot(int c, float shade = 1) { return {c / 255.f, shade * (180 / 255.f), 0}; }
 static void stamp(MB &m, const Mesh &t, const mat4 &X, const Finish *pal) {
   auto &o = *m.out;
@@ -33410,11 +33473,28 @@ static float faceTh(float u) {
   float t = u * 2 - 1;
   return PI * t * (.52f + .48f * t * t);
 }                                               // denser columns on the face
-static const Mesh &headMesh(int q, bool fem) {  // women: finer nose and jaw, thinner higher brows, lashes
+// Where on a face a point of the head lies: metres to the right and up, as if the face were drawn on a sheet that is laid round the head. Behind the ears it goes on growing, or the back of the head would
+// be the face once more. By it the shader draws eyes, mouth and beard (visage).
+static vec2 faceUV(float th, float y, vec3 p) {
+  const float side = th < 0 ? -1.f : 1.f, z = fabsf(p.z);
+  return {side * (cosf(th) >= 0 ? z : 2 * headP(PI / 2, y, false).z - z), y};
+}
+// What the shader has to know to draw somebody's face: that it is one, who he is, the colour of his hair, and a number of his own. The number comes from what he looks like, so he keeps it.
+static Finish faceOf(const Look &L, bool talks) {
+  uint32_t h = 2166136261u;
+  for (float f : {L.skin.x, L.skin.y, L.hair.x, L.hair.y, L.hair.z, L.bulk, L.scale, (float)L.hairT, (float)L.fem}) h = (h ^ (uint32_t)(f * 4095 + .5f)) * 16777619u, h ^= h >> 13;
+  const float most = std::max(L.hair.x, std::max(L.hair.y, L.hair.z)), least = std::min(L.hair.x, std::min(L.hair.y, L.hair.z)), grey = 1 - (most - least) / std::max(most, .01f);
+  const int number = L.face >= 0 ? L.face : (int)(h >> 7 & 127), years = L.age >= 0 ? L.age : grey > .72f && most > .24f ? (most > .55f ? 3 : 2) : (int)(h >> 15 & 1), line = L.hairT == 8 ? 1 : L.hairT == 3 ? 2 : 0;
+  // hair is grey, brown or red: how light it is in five bits, how much colour it has in three
+  const float c = (L.hair.x - L.hair.z) / std::max(L.hair.x + L.hair.z, .01f);
+  const int hair = (int)(sqrtf(powf(sat(L.hair.x), 2.2f)) * 31 + .5f) << 3 | (int)(sat(c) * 7 + .5f);
+  return S(L.skin, M_SKIN, (number | (talks ? 128 : 0)) / 255.f, hair / 255.f, (128 | years << 5 | line << 3 | (L.beard & 3) << 1 | (L.fem ? 1 : 0)) / 255.f);
+}
+static const Mesh &headMesh(int q, bool fem) {  // women: finer nose and jaw. What is finer than its points is drawn by the shader
   static Mesh M[2][3];
   Mesh &o = M[fem][q];
   if (!o.v.empty()) return o;
-  int nu = q == 2 ? 44 : q ? 26 : 10, nv = q == 2 ? 34 : q ? 19 : 7;
+  int nu = q == 2 ? 56 : q ? 34 : 10, nv = q == 2 ? 44 : q ? 25 : 7;
   MB b(&o);
   auto Y = [](float v) { return lerp(-.122f, .134f, v < .75f ? v * .92f : .69f + (v - .75f) * 1.24f); };
   sheet(
@@ -33430,32 +33510,24 @@ static const Mesh &headMesh(int q, bool fem) {  // women: finer nose and jaw, th
         }
         return p;
       },
-      [&](float u, float, vec3 p) {
-        float th = fabsf(faceTh(u)), az = fabsf(p.z), y = p.y;
-        if (q && y > -.071f && y < -.0465f && az < .025f && p.x > .06f) return slot(C_LIP);
-        if (th < 1.0f && y < -.042f && az < .034f) return slot(C_GOAT);
-        if (th < 1.75f && y < lerp(-.036f, .012f, smooth(.5f, 1.5f, th))) return slot(C_BEARD);
-        return slot(C_SKIN, 1 - .22f * expf(-(y - .02f) * (y - .02f) * 5000) * expf(-(az - .031f) * (az - .031f) * 4000) * (p.x > 0));
-      });
+      [](float, float, vec3) { return slot(C_FACE); });
+  for (int k = 0; k <= nv; k++)
+    for (int i = 0; i <= nu; i++) {
+      const float th = faceTh((float)i / nu), y = Y((float)k / nv);
+      o.v[k * (nu + 1) + i].uv = faceUV(th, y, headP(th, y, q > 0));
+    }
   for (float s : {-1.f, 1.f}) {
-    b.st = S(slot(C_SKIN, .96f));
-    b.ball({-.008f, .002f, s * .077f}, {.018f, .030f, .009f}, q ? 10 : 6, q ? 7 : 4);
-    if (!q) continue;
-    b.st = S(slot(C_SKIN, .70f));
-    b.ball({-.006f, .003f, s * .0835f}, {.010f, .018f, .004f}, 7, 5);
-    b.st = S(slot(C_WHITE));
-    b.ball({.0635f, .015f, s * .031f}, {.0135f, .0088f, .0150f}, 10, 8);
-    b.st = S(slot(C_IRIS));
-    b.ball({.0720f, .0145f, s * .0305f}, {.0062f, .0066f, .0062f}, 8, 6);
-    b.st = S(slot(fem ? C_IRIS : C_SKIN, fem ? 1 : .80f));
-    b.ball({.0638f, .0212f, s * .0312f}, {.0148f, fem ? .0048f : .0058f, .0162f}, 10, 6);
-    b.st = S(slot(C_SKIN, .80f));
-    b.ball({.0632f, .0075f, s * .0312f}, {.0138f, .0042f, .0155f}, 10, 6);
-    Ring br[5];
-    const float bx[] = {.0905f, .0915f, .0885f, .0810f, .0700f}, by[] = {.0355f, .0385f, .0405f, .0390f, .0340f}, bz[] = {.011f, .020f, .031f, .043f, .054f},
-                br_[] = {.0030f, .0044f, .0042f, .0034f, .0012f};
-    for (int i = 0; i < 5; i++) br[i] = {{bx[i], by[i] + .003f * fem, s * bz[i]}, {.0042f, 0, 0}, {0, br_[i] * (fem ? .55f : 1), 0}, slot(C_HAIR)};
-    b.loft(br, 5, 6);
+    // The ear: a rim that rolls in, a second fold inside it, the hollow in the middle, a lobe below. u goes round it, v from the middle out to the edge and back to the head
+    sheet(
+        o, q == 2 ? 18 : q ? 12 : 8, q == 2 ? 9 : q ? 7 : 3,
+        [=](float u, float v) {
+          static const float LIFT[][2] = {{0, -.0035f}, {.28f, -.003f}, {.42f, .0035f}, {.54f, .0038f}, {.64f, .0018f}, {.78f, .0062f}, {.88f, .0058f}, {1, -.010f}},
+                             OUT[][2] = {{0, 0}, {.42f, .50f}, {.64f, .72f}, {.78f, .93f}, {.88f, 1}, {1, .82f}};
+          const float a = u * TAU * s, c = cosf(a), k = sinf(a), r = curve(OUT, 6, v), low = smooth(-.2f, -1.f, k);
+          const float x = c * r * (.0165f - .0045f * low), y = k * r * .0300f;
+          return vec3{-.010f + x - y * .20f, .002f + y + x * .10f, s * (.0775f + curve(LIFT, 8, v) * (1 - .55f * low) - x * .28f)};
+        },
+        [](float, float v, vec3) { return slot(C_SKIN, v < .30f ? .56f : lerp(.72f, 1.f, smooth(.30f, .44f, v)) * (1 - .22f * expf(-(v - .64f) * (v - .64f) * 260))); });
   }
   return o;
 }
@@ -33478,6 +33550,7 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
         float th = u * TAU - PI, a = fabsf(wrapPi(th));
         float y0 = curve(HL, 12, a);
         if (type == 8) y0 = std::min(y0, .062f);
+        if ((type == 1 || type == 4 || type == 5 || type == 9) && a < 1.62f) y0 = std::max(y0, .026f);  // long hair is combed back over the ears and has no whiskers before them
         float y = lerp(y0, std::max(top, y0), 1 - powf(1 - v, 1.5f));
         float t = T * smooth(-.02f, .22f, v);
         if (hat)
@@ -33490,6 +33563,11 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
           t += .004f * cosf(headP(th, y, false).z * 330);
         else if (type != 3)
           t += T * .22f * wave(th + v * .8f, 7) * smooth(.1f, .4f, v);
+        if (type == 0 && !hat) {  // cut short round the ears and behind, longer on top, combed up from the forehead and parted on one side
+          const float side = smooth(.60f, 1.30f, a), low = smooth(.80f, .25f, v);
+          t *= lerp(1.55f, .55f, side * low);
+          t += .012f * smooth(1.0f, .15f, a) * smooth(.05f, .38f, v) * smooth(.95f, .5f, v) - .005f * expf(-(th - .62f) * (th - .62f) * 260) * smooth(.05f, .3f, v) * smooth(.9f, .6f, v);
+        }
         if (type == 8) t = t * smooth(1, .75f, v) - .022f * smooth(1.30f, 1.02f, a);
         return headOff(headP(th, y, false), t - (v < .001f ? .006f : 0));
       },
@@ -33523,6 +33601,31 @@ static const Mesh &hairMesh(int type, bool hat, bool lo) {
     b.st = S(slot(C_HAIR, 1.05f));
     b.ball({-.118f, .062f, 0}, {.034f, .036f, .038f}, lo ? 7 : 14, lo ? 5 : 9);
   }
+  return o;
+}
+// Glasses, with dark panes or with none that one could see: two rims that follow the round of the face, the bridge, and arms that end on the ears.
+static const Mesh &glassesMesh(bool sun) {
+  static Mesh M[2];
+  Mesh &o = M[sun];
+  if (!o.v.empty()) return o;
+  MB b(&o);
+  const float R = sun ? .0021f : .0013f;
+  auto rim = [&](float a, float s, float k) {  // a: round the pane; k: 1 on the rim, 0 in the middle
+    const float c = cosf(a), t = sinf(a), z = .0325f + k * .0225f * sgn(c) * powf(fabsf(c), .82f), y = .0128f + k * (sun ? .0175f : .0155f) * sgn(t) * powf(fabsf(t), .82f) + .0022f * (z - .0325f) / .0225f;
+    return vec3{.0965f - 7.2f * z * z + (1 - k * k) * .0025f, y, s * z};
+  };
+  const int N = 16;
+  for (float s : {-1.f, 1.f}) {
+    b.st = S(slot(C_TRIM));
+    for (int i = 0; i < N; i++) b.cyl(rim(i * TAU / N, s, 1), rim((i + 1) * TAU / N, s, 1), R, R, 4, false);
+    const vec3 corner = rim(.42f, s, 1);
+    b.cyl(corner, {.072f, .0215f, s * .0745f}, R, R, 5, false);
+    b.cyl({.072f, .0215f, s * .0745f}, {-.008f, .0225f, s * .0805f}, R, R * .8f, 5, false);
+    if (sun)
+      sheet(o, N, 3, [&](float u, float v) { return rim((s > 0 ? -u : u) * TAU, s, v); }, [](float, float, vec3) { return slot(C_LACE); });
+  }
+  b.st = S(slot(C_TRIM));
+  b.cyl(rim(PI - .45f, 1, 1), rim(PI - .45f, -1, 1), R * 1.1f, R * 1.1f, 5, false);
   return o;
 }
 static const Mesh &hatMesh(int type, int q) {
@@ -33940,6 +34043,7 @@ static void peopleMeshes() {
     for (int k = 1; k < 9; k++) hatMesh(k, q);
   }
   for (int k = 0; k < 40; k++) hairMesh(k / 4, k & 1, k & 2);
+  glassesMesh(false), glassesMesh(true);
   for (int k = 3; k < 33; k++) Skin::circle(k, false), Skin::circle(k, true);
 }
 static vec3 limbAt(vec3 a, vec3 k, vec3 c, float t, vec3 &d) {  // t 0..1 along the first bone, 1..2 along the second, rounded at the joint
@@ -34023,7 +34127,7 @@ struct Grasp {
   bool on[2] = {false, false};
   float off[2] = {0, 0};  // metres a hand stays short of its place because the arm ends (for tests)
 };
-static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp *hold = nullptr) {       // lod 0 near, 1 middle, 2 far
+static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp *hold = nullptr, bool talks = false) {       // lod 0 near, 1 middle, 2 far; talks: his mouth moves
   const vec3 *j = s.j;
   static thread_local Skin sk;  // several may be drawn at a time
   sk.mb = &m;
@@ -34529,19 +34633,14 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
     sk.tube(c, 5, Q ? 14 : 7, 0, 0);
   }
   mat4 X = frame(fw, hu, rt, hd, L.fem ? .95f : 1);
-  vec3 stub = lerp(L.skin, L.hair, .30f);
-  pal[C_LIP] = S(lerp(L.skin * .88f, L.fem ? vec3{.62f, .18f, .18f} : vec3{.55f, .28f, .24f}, L.fem ? .42f : .20f), M_SKIN, .5f);
-  pal[C_GOAT] = L.beard == 1 || L.beard == 2 ? S(L.hair, M_CLOTH, .9f) : S(L.beard == 3 ? stub : L.skin, M_SKIN, .55f);
-  pal[C_BEARD] = L.beard == 2 ? S(L.hair, M_CLOTH, .9f) : S(L.beard == 3 ? stub : L.skin, M_SKIN, .55f);
-  pal[C_WHITE] = S(0x9c958d, M_PLAIN, .35f);  // under the lids it is never white
-  pal[C_IRIS] = S(0x1c120c, M_PLAIN, .3f);
-  pal[C_HAIR] = S(L.hair, M_CLOTH, .8f);
+  pal[C_FACE] = faceOf(L, talks);
+  pal[C_HAIR] = garment(L.hair, FB_HAIR, L.hairT == 2 || L.hairT == 3 || L.hairT == 7, .1f);
   const int fabH = L.hatT == 1 ? FB_KNIT : L.hatT == 4 ? FB_WOOL : L.hatT == 5 ? fabT : FB_TWILL;
   pal[C_HAT] = garment(L.hat, fabH, GB_HAT, .60f);
   pal[C_HAT2] = L.hatT == 6 ? S({.022f, .022f, .026f}, M_PLAIN, .28f) : garment(L.hat * (L.hatT == 4 ? .4f : .75f), fabH, GB_HAT, .60f);
   pal[C_TRIM] = L.hatT == 6 ? S(0xc9a24a, M_METAL, .3f, 0, .9f) : S(L.hat, M_CLOTH, .9f);
   if (L.hatT == 7) pal[C_HAT] = S(L.hat, M_PLAIN, .35f);
-  pal[C_TIP] = S(lerp(L.hair, vec3{.88f, .74f, .42f}, .75f), M_CLOTH, .8f);
+  pal[C_TIP] = garment(lerp(L.hair, vec3{.88f, .74f, .42f}, .75f), FB_HAIR, 0, .1f);
   stamp(m, headMesh(Q, L.fem), X, pal);
   if (L.hatT != 5 && !(L.hairT == 3 && L.hatT == 1)) stamp(m, hairMesh(L.hairT, L.hatT > 0, !Q), X, pal);
   if (L.hatT == 2 && L.capBack)
@@ -34550,13 +34649,11 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
     stamp(m, hatMesh(L.hatT, Q), X, pal);
   if (Q) {
     m.X = X;
-    if (L.glasses) {
-      m.st = S(0x15151a, M_PLAIN, .25f);
-      for (float o : {-1.f, 1.f}) {
-        m.roundBox({.088f, .014f, o * .032f}, {.004f, .015f, .023f}, .003f);
-        m.box({.040f, .018f, o * .0765f}, {.050f, .003f, .002f});
-      }
-      m.box({.094f, .018f, 0}, {.003f, .003f, .012f});
+    if (L.glasses) {  // against the sun, or to see with: whoever has grey hair sees with them
+      const bool sun = !(pal[C_FACE].param * 255 > 0 && ((int)(pal[C_FACE].param * 255 + .5f) >> 5 & 3) > 1);
+      pal[C_TRIM] = sun ? S(0x15151a, M_PLAIN, .22f) : S(L.fem ? 0x5a2a22 : 0x2a2624, M_PLAIN, .30f);
+      pal[C_LACE] = S(0x08080a, M_PLAIN, .06f);
+      stamp(m, glassesMesh(sun), X, pal);
     }
     if (L.phones) {
       m.st = S(0xb8bcc2, M_METAL, .35f, 0, .8f);
@@ -63887,7 +63984,7 @@ struct Life {
         if (o.lod > 2)
           drawFar(m, o.sk, *o.l);
         else
-          drawPerson(m, o.sk, *o.l, o.lod);
+          drawPerson(m, o.sk, *o.l, o.lod, nullptr, o.n.talk > .3f || o.n.cheer > .5f);
         if (o.carries) carry(m, o.n, *o.l, o.sk, s, o.lod);
       }
     });
@@ -82184,7 +82281,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       l.phones = true;
       break;
     case C_MURRAY:
-      l.skin = rgb(0xd8a888);
+      l.skin = rgb(0xbe8f72);
       l.topT = 2;
       l.top = rgb(0x7a5a34);
       l.top2 = rgb(0xd8d0b8);
@@ -82201,7 +82298,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       break;
     case C_LORRAINE:
       l.fem = true;
-      l.skin = rgb(0xe0b494);
+      l.skin = rgb(0xc39a7e);
       l.topT = 3;
       l.top = rgb(0x8a2a5a);
       l.pants = rgb(0x1c1a20);
@@ -82228,7 +82325,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       l.wear = WR_SHORTS | WR_POUCH;
       break;
     case C_VIC:
-      l.skin = rgb(0xdcb090);
+      l.skin = rgb(0xbc9276);
       l.topT = 3;
       l.top = rgb(0xc8b080);
       l.pants = rgb(0x2c2826);
@@ -82243,7 +82340,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       l.glasses = true;
       break;
     case C_CHIP:
-      l.skin = rgb(0xe8bc9c);
+      l.skin = rgb(0xc4997c);
       l.topT = 2;
       l.top = rgb(0xf5c518);
       l.pants = rgb(0x26282c);
@@ -82256,7 +82353,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       l.bulk = 1.15f;
       break;
     case C_LOTT:
-      l.skin = rgb(0xecc4a8);
+      l.skin = rgb(0xc89f86);
       l.topT = 4;
       l.top = rgb(0xe8e2d0);
       l.pants = rgb(0xe8e2d0);
@@ -82269,7 +82366,7 @@ static Look castLook(int who, uint32_t seed = 0) {
       break;
     case C_SAL:  // seventy, and nobody has ever told her that something is not for sale
       l.fem = true;
-      l.skin = rgb(0xd8a684);
+      l.skin = rgb(0xb8896a);
       l.topT = 2;
       l.top = rgb(0x4c5638);
       l.trim = rgb(0x2e3422);
@@ -82286,7 +82383,7 @@ static Look castLook(int who, uint32_t seed = 0) {
     case C_DOT:
     case C_FAY:
       l.fem = true;
-      l.skin = rgb(who == C_DOT ? 0x8a5a3c : 0xe8c4a8);
+      l.skin = rgb(who == C_DOT ? 0x8a5a3c : 0xc49e86);
       l.topT = who == C_FAY ? 2 : 3;
       l.top = rgb(who == C_BEA ? 0x5a7ab8 : who == C_DOT ? 0xb84a6a : 0x6a9a5a);
       l.pants = rgb(0x54504a);
@@ -82397,7 +82494,7 @@ struct CastMember {
     if (d > 150) return;
     n.talk = talking ? 1.f : 0;
     const Skel sk = npcSkel(n, look, s);
-    drawPerson(b, sk, look, lodFor(d));
+    drawPerson(b, sk, look, lodFor(d), nullptr, talking);
     fx.feet(sk, d);
   }
 };

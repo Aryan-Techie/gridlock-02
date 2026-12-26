@@ -8,7 +8,9 @@
 > - People are built on several cores (4cbd8db; section 9 asked whether that works: it does, the thread checker found nothing).
 > - Hands lie on what they hold, for the player, the police and the gangs (166a463).
 >
-> **Open, by how much it catches the eye:** faces, skin and hair (P3, designed in section 7: no mouth line, eyes too wide, hair like a cap); car glass that is too clear (V3); rain that lands (E2); leaves and paper in the wind (E5).
+> - **Faces (P3, 26 December): section 10.** Not painted into pictures as section 7 had planned, but drawn by the shader.
+>
+> **Open, by how much it catches the eye:** car glass that is too clear (V3); rain that lands (E2); leaves and paper in the wind (E5); hair that stands off the head in strands.
 
 Status on 23 December, 20:45: car paint and clothes are built, seen and measured. Next is faces and skin (P3); its design is finished, no code yet.
 To take over, read section 8 first.
@@ -161,3 +163,14 @@ Lines for V2 and V3: P_PANE 1171, headlamp 32434, taillamp 32489, glass of cars 
 - Cost and look of everything in section 5 that is not marked done.
 - Whether drawing people from several threads works; it is only made possible.
 - Whether the black splinters come from the dark flange of `bumper` (base 32108): read, not proven.
+
+## 10. Faces (26 December)
+Until now a head was a smooth form with balls for eyes, and its mouth, beard and brows were colours of its corner points: from close by a doll with a red smudge. Now:
+- **The shader draws the face** (`visage` in `FS_SCENE`, family `P_BASE`), from where on the head a point lies. `faceUV` gives that in metres to the right and up, as if the face were drawn on a sheet laid round the head. So it is as sharp as the screen allows from half a metre away, it is the same face on the coarse head thirty metres off, whatever is finer than a pixel fades to its mean, and it takes no memory.
+- **Everybody has a face of his own.** Three bytes that skin did not use say who he is (`faceOf`): a number from 0 to 127, the colour of the hair, woman or man, beard, hairline, age. The number follows from what somebody looks like, so he keeps it; `Look::face` and `Look::age` can fix both. From it come the width of nose and mouth, how full the lips are, the tilt of the eyes and their colour, the height and thickness of the brows, make-up, wrinkles.
+- Eyes have lids, a crease, lashes, an iris with a dark rim, a pupil and a glint; they blink and look about. A mouth moves while its owner talks (`drawPerson(..., talks)`). Beards and brows are strands, stubble is dots.
+- Lids, lips and wings of the nose are relief (a slope, as the folds of cloth are), so sun, lamps and evening fall on them.
+- **Hair** is a fabric of its own (`FB_HAIR`): strands along the head and a sheen across them, curls for those who have them; the hairline is drawn on the skin, so hair no longer sits like a cap. Short hair is short at the sides. **Ears** have a rim and a hollow, **glasses** are rims and arms, dark only against the sun.
+- A near head has 2,100 triangles instead of 2,500.
+
+`lab faces [hour] [first] [what]` shows two dozen people from the front, from half-way round and from the side, the cast of the story, somebody talking, and the same row from 3 to 20 m. Seen (drawn by the processor): by day and at 21:30, at HIGH, at LOW and through OpenGL ES. Its time on a graphics card was not measured; it costs only where a face is. **Mind the phone:** its compiler refuses `step(beard,2)` with whole numbers, `glsl_check.py` does not notice, `LAB_ES=1` does.
