@@ -181,10 +181,58 @@ static void derbyJoin(int n, float hour) {
     printf("%s place %d of 8, %d hard hits, %+ld dollars, %d heats won so far. He sat after %.1f s, the heat took %.0f s%s%s\n", e.sat ? "" : "NOBODY LET HIM IN:", e.place, e.hits, e.paid, e.wins, e.wait, e.sec, e.back ? "" : ", HE IS NOT BACK AT THE SIGN", e.free ? "" : ", THE JOB STILL RUNS");
   }
 }
+// ---- the stands ----
+struct House {  // the people in them, as somebody sees them who looks now
+  int there = 0, sit = 0, up = 0, open = 0, way = 0, run = 0;  // up: on their feet before their seats; open: those without a roof; way: on foot; run: those of them who run
+};
+static House house(float hour, const CrunchS &s) {
+  House o;
+  for (const fair::Seat &q : fair::seats()) {
+    const Stands::Fan f = Stands::fan(q, hour, s, Stands::full());
+    if (f.mode == Stands::GONE) continue;
+    const Extras::Pose p = Stands::pose(q, 0, 0, s.thrill, {fair::AX, fair::Y, fair::AZ});
+    o.there++, o.open += !fair::stand(q.stand).roof, o.sit += f.d == 0, o.way += f.d > 0, o.run += f.mode == Stands::FLEES;
+    o.up += f.d == 0 && (p.k < .5f ? p.a : p.b) >= Extras::UP;
+  }
+  return o;
+}
+struct Flow {  // a whole evening at the pace of the game, with two showers and three shots in it, the second and third while they come back
+  float jump = 0, slip = 0;  // the furthest anybody gets in a twentieth of a second; how far from the end of his way somebody appears or vanishes
+  int most = 0, last = 0;    // people at once, and those who are left at two at night
+};
+static Flow flow() {
+  Flow o;
+  CrunchS s;
+  const auto &all = fair::seats();
+  std::vector<vec3> was(all.size());
+  std::vector<Stands::Fan> old(all.size());
+  gEnv.rate = .5f;
+  float hush = 0;
+  int n = 0;
+  auto within = [](float h, float a, float b) { return h > a && h < b; };
+  for (float h = 17, dt = .05f; h < 26; h += gEnv.rate * dt / 60) {
+    for (float shot : {19.5f, 20.75f, 21.2f}) hush = within(h, shot, shot + .01f) ? Stands::HUSH : hush;
+    hush -= dt;
+    s.shot.step(dt, hush > 0, Stands::CALM), s.shower.step(dt, within(h, 18.2f, 18.6f) || within(h, 22.6f, 23.1f), Stands::CALM);
+    n = 0;
+    for (size_t i = 0; i < all.size(); i++) {
+      const Stands::Fan f = Stands::fan(all[i], h >= 24 ? h - 24 : h, s, Stands::full());
+      const vec3 p = fair::path(all[i], f.d);
+      const bool a = old[i].mode != Stands::GONE, b = f.mode != Stands::GONE;
+      if (a && b) o.jump = std::max(o.jump, len(p - was[i]));
+      else if (a != b) o.slip = std::max(o.slip, all[i].way - (a ? old[i].d : f.d));
+      n += b, was[i] = p, old[i] = f;
+    }
+    o.most = std::max(o.most, n);
+  }
+  o.last = n, gEnv.rate = 0;
+  return o;
+}
 // The same evening in pictures: what somebody in the stands and somebody at the gate sees of it.
 static void derbyShow(float hour) {
   watch(bench_(), 0, hour);
   people_();
+  gEnv.rate = .5f;
   auto until = [&](CrunchNight::Phase p, float sec) { run(sec, [&] { return crunch.phase == p; }); };
   auto look = [&](const char *name, vec3 eye, vec3 at, float fov = .9f) {
     play(.05f);
@@ -196,12 +244,17 @@ static void derbyShow(float hour) {
   const vec3 mid{fair::AX, fair::Y + 1, fair::AZ}, gate{fair::AX, fair::Y + 1.5f, fair::GATE_Z};
   play(6);
   shot("derby_stands");
+  look("derby_house", mid + vec3{3, 1.2f, 4}, mid + vec3{-32, 3.4f, -4}, .8f);  // what the drivers see
+  look("derby_house2", mid + vec3{-4, 1, 6}, mid + vec3{30, 1.6f, -6}, .7f);
+  look("derby_rows", mid + vec3{-24.6f, 3.2f, 3}, mid + vec3{-31, 3.1f, -9}, .8f);
+  look("derby_above", mid + vec3{26, 22, 44}, mid + vec3{-14, 0, -6});
   look("derby_heat", mid + vec3{-27, 7, 12}, mid + vec3{4, 0, -4});
   look("derby_low", mid + vec3{-21, 1.2f, 20}, mid + vec3{3, 0, -6});
   look("derby_gate_in", gate + vec3{4, .4f, -14}, gate);
   look("derby_board", mid + vec3{3, 2, -14}, fair::BOARD + vec3{0, 2.5f, 0}, .7f);
   until(CrunchNight::WON, 200), play(3);
   look("derby_won", mid + vec3{-27, 7, 12}, mid);
+  look("derby_cheer", mid + vec3{-20, 1.6f, 14}, mid + vec3{-32, 3.6f, -2}, .8f);
   until(CrunchNight::CLEAR, 60), play(14);
   look("derby_crew", mid + vec3{-20, 5, 22}, mid + vec3{0, 0, 26});
   play(8);
@@ -216,5 +269,8 @@ static void derbyShow(float hour) {
   look("derby_come", mid + vec3{-22, 6, 30}, mid);
   until(CrunchNight::SET, 100), play(2);
   look("derby_set", mid + vec3{-22, 8, 34}, mid);
+  gEvents.push(EV_SHOT, mid, 1, 0, DR_CIVIL), play(4);
+  look("derby_flee", mid + vec3{-14, 2, 30}, mid + vec3{-29, 2, 20}, .8f);
+  look("derby_flee2", mid + vec3{-20, 7, 56}, mid + vec3{-32, 1, 34});
 }
 }  // namespace lab

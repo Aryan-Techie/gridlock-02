@@ -1223,7 +1223,15 @@ static void partFair() {
 static void partDerby() {
   watch(bench_(), 0, 21);
   court.must(crunch.phase == CrunchNight::HEAT && crunch.running() > 2, "whoever comes in the evening finds a heat that has been going on");
-  const Evening e = evening(2, 21, 1100);
+  int looks = 0, stood = 0, half = 0;
+  float up = 0, idle = 0;
+  const Evening e = evening(2, 21, 1100, [&](float t) {
+    if ((int)(t / DT) % 30) return;
+    const House h = house(gEnv.hour, crunch.s);
+    const float k = (float)h.up / std::max(1, h.there);
+    if (crunch.phase == CrunchNight::HEAT) looks++, half += k > .4f, stood += h.up, up = std::max(up, k);
+    if (crunch.phase == CrunchNight::REST || crunch.phase == CrunchNight::CLEAR) idle = std::max(idle, crunch.t > 6 ? k : 0);
+  });
   court.want("heats seen from beginning to end", (float)e.heat.size(), 2, 2);
   float blows = 0, walls = 0, shy = 0, vain = 0;
   int burned = 0, outside = 0;
@@ -1243,6 +1251,40 @@ static void partDerby() {
   court.most("until the bowl is empty again", e.phase[CrunchNight::CLEAR], 160, " s");
   court.most("cars that are not back in their bays by then", (float)e.astray, 1);
   court.must(repainted().empty(), "every car wears the colour of its driver" + repainted());
+  // the people in the stands
+  const House full = house(21, CrunchS()), dusk = house(17.8f, CrunchS());
+  court.want("people in the stands at nine in the evening", (float)full.there, 550, 1150);
+  court.must(full.sit == full.there && !full.up, "all of them sit as long as nothing happens");
+  court.want("on their feet at once in a heat, the most of them", up, .45f, 1);
+  court.want("share of a heat in which two out of five stand", (float)half / std::max(1, looks), .02f, .40f);
+  court.most("on their feet while the bowl is emptied", idle, .05f);
+  court.must(!house(12, CrunchS()).there && !house(3, CrunchS()).there, "nobody at noon and nobody at three at night");
+  court.want("before it begins they come on foot, so many at once", (float)dusk.way, 8, 250);
+  court.least("while others have sat down", (float)dusk.sit, 60);
+  const Flow f = flow();
+  court.most("through showers, shots and closing time nobody ever jumps: metres in a twentieth of a second", f.jump, .30f);
+  court.most("nobody appears or vanishes but where the way ends: metres before it", f.slip, .25f);
+  court.want("the most at once on such an evening", (float)f.most, 550, 1150);
+  court.must(!f.last, "and at two at night the stands are empty");
+  watch(bench_(), 0, 21);
+  gEvents.push(EV_SHOT, {fair::AX, fair::Y, fair::AZ}, 1, 0, DR_CIVIL);
+  run(3);
+  court.least("three seconds after a shot run", (float)house(21, crunch.s).run, 400);
+  run(27);
+  court.must(!house(21, crunch.s).there, "and half a minute after it the stands are empty");
+  gEnv.wet = gEnv.rain = 1, crunch.s.shot = Alarm(), crunch.hush = 0;
+  run(70);
+  const House rain = house(21, crunch.s);
+  court.must(!rain.open && rain.there > 350, "rain drives those without a roof away and nobody else");
+  gEnv.wet = gEnv.rain = 0;
+  {
+    static Snap now;
+    now = Snap(), now.t = gTime, now.hour = 21, now.crunch = crunch.s, now.crunch.shower = Alarm();
+    const View v = from({fair::AX + 24, fair::Y + 2, fair::AZ}, {fair::AX - 30, fair::Y + 3, fair::AZ});
+    const double t0 = busy();
+    for (int k = 0; k < 40; k++) stands.draw(now, v);
+    court.most("processor time of all of them in a picture", (float)(busy() - t0) / 40 * 1000, .45f, " ms");
+  }
   // somebody walks about in the bowl
   watch({fair::AX + 19, fair::Y, fair::AZ - 4}, 0, 21);
   run(6);

@@ -8013,6 +8013,10 @@ static vec3 lens(vec3 mast, int i) {  // the glass of lamp i, two rows of four
 }
 static constexpr float NIGHT0 = 18, NIGHT1 = 1;  // the hours of the derby
 static bool heat = false;                         // one goes on at the moment
+static float audience(float hour, float wet) {    // how many of those who watch are there, 0 to 1. Only one of the two stands has a roof
+  const float h = hour < 12 ? hour + 24 : hour;
+  return smooth(NIGHT0 - .9f, NIGHT0 + 1, h) * smooth(24 + NIGHT1 + .4f, 24 + NIGHT1 - .1f, h) * (1 - .3f * smooth(.2f, .7f, wet));
+}
 static bool staged(vec3 p) { return heat && ring(p.x, p.z) < 0; }  // whoever drives into somebody there does what he has come for: people cheer, and it is no matter for the police
 
 // ---- where people sit ----
@@ -8036,8 +8040,9 @@ struct Seat {
 };
 static vec3 path(const Seat &s, float d, vec3 *dir = nullptr) {  // where somebody is who has d metres left to his seat
   const Stand &S = stand(s.stand);
-  const float n = s.end ? 1.f : -1.f, e = s.end ? S.z1 : S.z0, y1 = S.floor(-1), xr = s.p.x - S.face * .1f, xw = S.at(-WALK * .5f), za = S.aisle[s.aisle];
-  const vec3 q[] = {{s.p.x, S.floor(s.row), s.p.z}, {xr, S.floor(s.row), za}, {S.at(0), y1, za}, {xw, y1, za}, {xw, y1, e}, {xw, Y, e + n * 2.2f}, {S.at(S.deep * S.rows + 2.5f), Y, e + n * 2.6f}};
+  const float u = s.rank * 31.7f, w = (u - floorf(u) - .5f) * .9f;  // everybody keeps a little to one side of the others
+  const float n = s.end ? 1.f : -1.f, e = s.end ? S.z1 : S.z0, y1 = S.floor(-1), xr = s.p.x - S.face * .1f, xw = S.at(-WALK * .5f + w), za = S.aisle[s.aisle] + w;
+  const vec3 q[] = {{s.p.x, S.floor(s.row), s.p.z}, {xr, S.floor(s.row), za}, {S.at(0), y1, za}, {xw, y1, za}, {xw, y1, e}, {xw, Y, e + n * 2.2f}, {S.at(S.deep * S.rows + 2.5f), Y, e + n * (2.6f + w)}};
   for (int i = 0; i < 6; i++) {
     const vec3 v = q[i] - q[i + 1];
     const float L = len(v);
@@ -40478,10 +40483,36 @@ struct FairS {
   uint8_t full[fair::TUBS + 4] = {};
 };  // the fair: how far the big wheel has turned, and how often; how far the flying chairs and the carousel, how fast they go, and while they stand how much of their load has changed over, 0..1. lamps:
     // 0..1. load: which people. full: how well each tub, the chairs and the carousel were visited when these people got on, and at the end of it the ones who take the seats of these two next. mine: where the player sits, 100 for each ride and the seat, -1: nowhere
+struct Alarm {  // drives people away from where they sit: a shot, the rain
+  float on = -1, off = -1, from = -1;  // seconds since it began, -1: all is quiet; since it is over, -1: it is not; what off was when it began anew, so that whoever was on his way back turns round where he is
+  void step(float dt, bool lasts, float calm) {  // calm: so long after it all are back
+    if (lasts && (on < 0 || off >= 0)) from = off, on = 0, off = -1;
+    else if (on >= 0) {
+      on += dt, off = off >= 0 ? off + dt : lasts ? -1 : 0;
+      if (off > calm) *this = Alarm();
+    }
+  }
+  // Metres he is away because of it, on a way of so many metres. late, wait: seconds until he gets up, and until he dares to come back; out, in: metres a second; back: he is on his way back
+  float away(float way, float late, float wait, float out, float in, bool &back) const {
+    if (on < 0) return 0;
+    const float home = off - wait, d0 = from < 0 ? 0 : clampf(way - (from - wait) * in, 0, way);
+    back = off >= 0 && home > 0;
+    const float d = std::min(way, d0 + std::max(0.f, (back ? on - home : on) - late) * out);
+    return back ? std::max(0.f, d - home * in) : d;
+  }
+  static Alarm mix(const Alarm &a, const Alarm &b, float t) {
+    Alarm o = t < .5f ? a : b;
+    if (a.on >= 0 && b.on >= a.on) o.on = lerp(a.on, b.on, t);
+    if (a.off >= 0 && b.off >= a.off) o.off = lerp(a.off, b.off, t);
+    return o;
+  }
+};
 struct CrunchS {
   float gate = 1, lamps = 0;                     // how far the gate is up and how brightly the floodlights burn, 0..1
   int16_t clock = -1;                            // the numbers on the board: seconds, -1: it is dark,
   int8_t left = 0;                               // and cars
+  float thrill = 0;                              // how much there is to cheer about for the people in the stands, 0..1,
+  Alarm shot, shower;                            // and what drives them away
   int8_t tug[2] = {-1, -1}, load[2] = {-1, -1};  // vehicles: the crew at work, and what each of them has on its chain
   vec3 hook[2][2];                               // where the two ends of that are made fast, body frames
 };  // the derby at the Mud Bowl; its cars are vehicles like all others
@@ -40516,7 +40547,7 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   const Snap &n = t < .5f ? a : b;
   float jump = len(a.pos - b.pos) > 6 ? 1.f : t;
   o.t = lerp(a.t, b.t, t);
-  o.hour = n.hour;
+  o.hour = fabsf(b.hour - a.hour) < 1 ? lerp(a.hour, b.hour, t) : n.hour;  // whoever goes by the clock goes smoothly
   for (int i = 0; i < J_N; i++) o.sk.j[i] = lerp(a.sk.j[i], b.sk.j[i], jump);
   o.boardP = lerp(a.boardP, b.boardP, jump);
   o.boardQ = qlerp(a.boardQ, b.boardQ, t);
@@ -40536,7 +40567,8 @@ static void mixSnap(Snap &o, const Snap &a, const Snap &b, float t) {
   o.aim = lerp(a.aim, b.aim, t);
   o.grip = lerp(a.grip, b.grip, len(a.grip - b.grip) > 1 ? 1 : t);
   for (int i = 0; i < LOOSE_N; i++) o.loose[i] = n.loose[i], o.loose[i].p = lerp(a.loose[i].p, b.loose[i].p, len(a.loose[i].p - b.loose[i].p) > 3 ? 1 : t);
-  o.crunch = n.crunch, o.crunch.gate = lerp(a.crunch.gate, b.crunch.gate, t), o.crunch.lamps = lerp(a.crunch.lamps, b.crunch.lamps, t);
+  o.crunch = n.crunch, o.crunch.gate = lerp(a.crunch.gate, b.crunch.gate, t), o.crunch.lamps = lerp(a.crunch.lamps, b.crunch.lamps, t), o.crunch.thrill = lerp(a.crunch.thrill, b.crunch.thrill, t);
+  o.crunch.shot = Alarm::mix(a.crunch.shot, b.crunch.shot, t), o.crunch.shower = Alarm::mix(a.crunch.shower, b.crunch.shower, t);
   o.fair = n.fair, o.fair.turns = a.fair.turns, o.fair.wheel = a.fair.wheel + wrapPi(b.fair.wheel - a.fair.wheel) * t;
   for (int q = 0; q < 2; q++) o.fair.spin[q] = lerpAng(a.fair.spin[q], b.fair.spin[q], t), o.fair.speed[q] = lerp(a.fair.speed[q], b.fair.speed[q], t);
   for (int i = 0; i < NPC_ALL; i++) {
@@ -53263,6 +53295,7 @@ struct Ears {
       for (const fair::Lane &l : fair::walks()) way = std::min(way, l.to(p.x, p.z));
       folk = std::max(folk, .24f * c * smooth(85, 3, way) * smooth(70, 6, p.y - fair::Y));
     }
+    if (ds == DS_JERSEY && s.crunch.shot.on < 0) folk = std::max(folk, .28f * fair::audience(h, gEnv.wet) * smooth(120, 28, len(p - vec3{fair::AX, fair::Y, fair::AZ})));
     o.crowd = (o.crowd + folk) * cold;
     const float north = smooth(PARK_Z1 + 30, PARK_Z1 - 60, p.z) * smooth(PARK_X0 - 30, PARK_X0 + 40, p.x) * smooth(PARK_X1 + 30, PARK_X1 - 40, p.x),
                 jersey = ds == DS_JERSEY ? smooth(NJ_SHORE, NJ_TOP - 80, p.x) : 0,
@@ -81040,7 +81073,8 @@ struct Extras {
   // ---- what others ask for ----
   static vec3 shade(uint32_t h) {  // what somebody wears in the fall: dark and warm, now and then something loud
     static const unsigned c[] = {0x3a3f4a, 0x5a2a26, 0x2f4a3a, 0x6a5a44, 0x24385c, 0x8a8478, 0x1e1f24, 0x7a3c2a, 0xa82a24, 0xd8a22c, 0x2f6ab0, 0xd8d2c4, 0x4a3a5c, 0xb85a24, 0x3f4a2c, 0x5a6a7a};
-    return rgb(c[h % 16]) / .62f;
+    const vec3 k = rgb(c[h % 16]);
+    return lerp(k, vec3{1, 1, 1} * dot(k, {.25f, .66f, .09f}), .08f + .30f * ((h >> 4 & 15) / 15.f)) * (.72f + .36f * ((h >> 9 & 15) / 15.f)) / .62f;  // washed more or less often, or two hundred of them wear the same orange
   }
   static Pose gaze(int first, float a) {  // of SIT, LEAN or STAND; a: how far he looks to the right, radians
     const float u = clampf(a / TURN + 2, 0, 3.999f);
@@ -81658,6 +81692,108 @@ static mat4 seatOf() { return fairground.mySeat(); }
 //      only while nobody sees it.
 // ============================================================================
 
+// The people in the stands: up to a thousand extras. Nobody keeps a list of them. Where each of them is and what he does follows from his seat, the hour and three numbers of the evening in CrunchS,
+// so a replay shows the same, and nothing is worked out while nobody looks. They come on foot from five on, sit down one by one, look where the noise is, lean forward, drink, clap, jump
+// up when it has crashed properly, and go home after the last heat. Rain drives those without a roof away, and a shot all of them.
+struct Stands {
+  enum Mode : uint8_t { GONE, COMES, SITS, LEAVES, FLEES };
+  struct Fan {
+    Mode mode = GONE;
+    float d = 0;  // metres to his seat
+  };
+  static constexpr float FULL = .80f, HUSH = 90, CALM = 165;  // share of the seats that is taken on a dry evening; seconds a shot keeps all of them away; and after that the last one sits again
+  static float part(float x) { return x - floorf(x); }
+  static float full() { return FULL * sat(.35f + .65f * R.q().crowd); }
+  static Fan fan(const fair::Seat &q, float hour, const CrunchS &s, float full) {
+    const float a = q.rank / full, b = part(q.rank * 97.3f), sec = gEnv.rate > 0 ? 60 / gEnv.rate : 120, v = Extras::PACE * (.88f + .24f * b);  // sec: of an hour
+    if (a > 1) return {};
+    auto usual = [&](float h) {  // where he is on an evening on which nothing drives him away
+      if (h < 12) h += 24;
+      const float in = (h - (fair::NIGHT0 - .9f + 1.6f * a)) * sec * v, out = (h - (24 + fair::NIGHT1 - .1f + .3f * b)) * sec * v;  // how far he has come since he set out, and gone since he got up
+      return in <= 0 || out > q.way ? Fan() : in < q.way ? Fan{COMES, q.way - in} : out > 0 ? Fan{LEAVES, out} : Fan{SITS, 0};
+    };
+    bool back = false;
+    Fan o = usual(hour);
+    if (!fair::stand(q.stand).roof)
+      if (const float d = s.shower.away(q.way, 1 + 9 * b, 5 + 40 * a, 1.5f, v, back); d > o.d) o.d = d, o.mode = o.mode == GONE ? GONE : back ? COMES : LEAVES;
+    if (const float d = s.shot.away(q.way, .2f + 1.1f * b, 60 * a, Extras::FLIGHT, v, back); d > 0) {
+      if (back) o.mode = o.mode == GONE || d < o.d ? o.mode : COMES, o.d = std::max(o.d, d);
+      else if (o = usual(hour - s.shot.on / sec); o.mode != GONE) o = {FLEES, o.d + d};  // from where he was then
+    }
+    return o.mode != GONE && o.d < q.way ? o : Fan();
+  }
+  // focus: where most is going on
+  static Extras::Pose pose(const fair::Seat &q, uint32_t h, float t, float thrill, vec3 focus) {
+    typedef Extras E;
+    const float b = part(q.rank * 57.7f), c = part(q.rank * 13.9f), spell = 9 + 7 * c, u = t / spell + b * 7;
+    const vec3 e = focus - q.p;
+    const float a = wrapPi(atan2f(e.z, e.x) - q.yaw) * .85f + .30f * sinf(t * (.21f + .1f * b) + q.rank * 40);
+    auto idle = [&](int k) {  // every ten seconds or so something else
+      const float r = part(sinf(k * 12.99f + q.rank * 781.3f) * 437.6f);
+      return r < .58f ? E::gaze(E::SIT, a) : r < .84f ? E::gaze(E::LEAN, a) : h % E::BODIES == 0 || h % E::BODIES == 3 ? E::Pose{E::SIP, E::SIP, 0} : E::gaze(E::SIT, a * .3f);
+    };
+    const int k = (int)floorf(u);
+    E::Pose p = E::blend(idle(k - 1), idle(k), smooth(0, .7f, (u - k) * spell));
+    const float j = thrill / (.25f + .6f * b);  // some are pleased by little
+    p = E::blend(p, E::round(E::CLAP, 2, t * (2.6f + .5f * c) + b), smooth(.55f, .75f, j));
+    if (const float up = smooth(1, 1.3f, j); up > 0) {
+      const E::Pose rise{E::RISE, E::RISE, 0}, on = c < .5f ? E::round(E::UP, 2, t * (1.3f + .4f * b) + b) : E::round(E::BRAVO, 2, t * (2.7f + .5f * b) + b);
+      p = up < .5f ? E::blend(p, rise, up * 2) : E::blend(rise, on, up * 2 - 1);
+    }
+    return p;
+  }
+  static vec3 focus(const Snap &s) {
+    vec3 at = vec3{fair::AX, fair::Y + 1, fair::AZ} * .4f;
+    float w = .4f;
+    for (const VehS &c : s.veh_)
+      if (c.kind >= 0 && fabsf(c.p.y - fair::Y) < 6 && fair::ring(c.p.x, c.p.z) < 0) {
+        const float k = .05f + sat(fabsf(c.spinF) / 30);
+        at += c.p * k, w += k;
+      }
+    return at / w;
+  }
+  static uint32_t number(const fair::Seat &q) { return (uint32_t)(q.rank * 9973) * 2654435761u >> 7; }
+  int shown = 0;  // in the last picture
+  void draw(const Snap &s, const View &v) {
+    static constexpr float DOWN = .55f, FAINT = 2;  // the last half metre he turns round and sits down; where the way ends he comes out of nothing
+    shown = 0;
+    if (len(v.eye - vec3{fair::AX, fair::Y, fair::AZ}) > 640) return;
+    const vec3 f = norm(v.at - v.eye), look = focus(s), ray = s.pos + vec3{0, 1.1f, 0} - v.eye;
+    const float n = full(), far_ = len(ray);
+    const int casts = R.casts;
+    auto hides = [&](vec3 p) {  // how far somebody is in the way of the camera and of what it looks at, 0..1: it stands in the middle of them when he does
+      const vec3 c = p + vec3{0, .5f, 0} - v.eye;
+      return smooth(1.2f, .8f, len(c - ray * (far_ < 8 ? sat(dot(c, ray) / std::max(far_ * far_, .01f)) : 0)));
+    };
+    for (const fair::Seat &q : fair::seats()) {
+      const vec3 e = q.p - v.eye;
+      const float L = len(e);
+      if (dot(e, f) < -q.way - 2 || (L > 330 && part(q.rank * 7.7f) > .55f)) continue;  // from far away half of them look like all of them
+      const Fan o = fan(q, s.hour, s.crunch, n);
+      if (o.mode == GONE) continue;
+      const uint32_t h = number(q);
+      vec3 p = q.p;
+      float yaw = q.yaw;
+      Extras::Pose x;
+      if (o.d > .12f) {
+        vec3 d;
+        const bool runs = o.mode == FLEES, comes = o.mode == COMES;
+        p = fair::path(q, o.d, &d);
+        yaw = lerpAng(atan2f(d.z, d.x) + (comes ? 0 : PI), q.yaw, smooth(DOWN, .12f, o.d));
+        x = Extras::round(runs ? Extras::RUN : Extras::WALK, 8, (comes ? q.way - o.d : o.d) / (runs ? 2.5f : 1.32f) + q.rank * 8);
+      } else
+        x = o.d > 0 ? Extras::Pose{Extras::RISE, Extras::RISE, 0} : pose(q, h, s.t, s.crunch.thrill, look);
+      const int out = (int)(4 * std::max(smooth(q.way - FAINT, q.way, o.d), L < 9 ? hides(p) : 0));
+      if (out > 3) continue;
+      R.casts = L < 40 ? 2 : 0, R.thin = out;
+      extras.show(h, mAt(p, yaw), x, L);
+      shown++;
+    }
+    R.casts = casts, R.thin = 0;
+  }
+};
+static Stands stands;
+
 struct CrunchNight {
   enum Phase { SHUT, COME, SET, HEAT, WON, CLEAR, REST };  // nobody near, or too early; they drive in and line up; the last seconds before it; it goes on; the winner's bow; the bowl is emptied; a break
   enum Role : uint8_t { PARKED, COMING, READY, HUNT, ROOM, FREE, OUT, BOW, HOME };  // in his bay; on his way to the grid; there; after somebody; backing off for a run-up; stuck, and rocks it loose; done for; round and round; on his way back
@@ -81715,6 +81851,26 @@ struct CrunchNight {
   bool owns(const Vehicle &c) const {
     auto is = [&](const auto &q) { return q.car == c.id && q.gen == c.gen; };
     return std::any_of(r, r + N, is) || std::any_of(tug, tug + TUGS, is);
+  }
+  float joy = 0, hush = 0;  // for the people in the stands: what they have just seen; so many seconds a shot still keeps them away
+  bool rainy = false;
+  void cheer(float k) {  // 0..1; from half of it on one hears them
+    if (const float n = fair::audience(gEnv.hour, gEnv.wet); k > .5f && joy < .35f && n > .05f && s.shot.on < 0)
+      noiseAt(k > .8f || rng.chance(.4f) ? SX_CHEER : SX_OOH, {fair::AX - 16, fair::Y + 4, fair::AZ}, .55f * n * (.5f + .5f * k), rng.r(.92f, 1.06f));
+    joy = std::max(joy, k);
+  }
+  void audience(float dt) {
+    const vec3 mid{fair::AX, fair::Y, fair::AZ};
+    if (phase == WON && t < 6) joy = 1;  // his bow
+    s.thrill = damp(s.thrill, joy, joy > s.thrill ? 4.5f : 1.4f, dt), joy = std::max(0.f, joy - .30f * dt);
+    hush -= dt, rainy = gEnv.wet > (rainy ? .15f : .3f);  // a bench dries more slowly than it gets wet
+    for (const Event &e : gEvents.last)  // what crashes here belongs to it, a gun does not
+      if ((e.type == EV_SHOT && len(e.p - mid) < 95) || (e.type == EV_EXPLODE && len(e.p - mid) < 130)) {
+        if (const float n = fair::audience(gEnv.hour, gEnv.wet); (s.shot.on < 0 || s.shot.off > 60) && n > .05f)
+          for (int i = 0; i < 4; i++) noiseAt(SX_SCREAM, {fair::AX + (i ? -28.f : 27.f), fair::Y + 3, fair::AZ + rng.r(-28, 28)}, .55f * n, rng.r(.9f, 1.15f));
+        hush = Stands::HUSH;
+      }
+    s.shot.step(dt, hush > 0, Stands::CALM), s.shower.step(dt, rainy, Stands::CALM);
   }
   float wits(const Racer &q) const { return std::min(1.f, name(q).wits + .06f * level); }
   float fury(const Racer &q) const { return std::min(1.f, name(q).fury + .05f * level); }
@@ -81895,6 +82051,7 @@ struct CrunchNight {
       q.last = 0;
       q.left -= BLOW * (h.bang - 2) * (x > .5f ? 1.f : x < -.5f ? .42f : .8f) * (ran ? .6f : 1) * (h.foe < 0 ? .6f : 1) * (his(q) ? .75f : 1);
       if (h.foe >= 0 && !ran) q.grudge = h.foe;
+      cheer(smooth(3.5f, 13, h.bang));
       if (own > .3f && foe(h.foe)) q.shy = 0, q.hits += h.bang > 5;  // head on it counts for both
       if (!his(q)) ease(q, c, rng.r(4, 9) + 6 * fury(q), rng.r(0, 1.4f) * (1 - fury(q)));
     }
@@ -81905,7 +82062,7 @@ struct CrunchNight {
   }
   void fell(Racer &q, Vehicle &c, const char *how) {
     q.place = (int8_t)running();
-    take(q, OUT);
+    take(q, OUT), cheer(.72f);
     if (c.dead()) c.boil = std::max(c.boil, 14.f), noiseAt(SX_SPRAY, c.p, .6f, .7f);
     c.in = VehCtl();
     call(fmt("%s %s", name(q).name, how));
@@ -82231,7 +82388,7 @@ struct CrunchNight {
       for (const Racer &o : r)
         if (o.in && o.slot == (q.slot + GRID / 2) % GRID) q.prey = o.car;  // whoever stands behind him
     }
-    clock = LONG, begin(HEAT);
+    clock = LONG, begin(HEAT), cheer(.8f);
   }
   void won() {  // the last one that runs. When time is up it is the one of them who has hit the others most
     std::vector<Racer *> o;
@@ -82240,12 +82397,13 @@ struct CrunchNight {
     std::sort(o.begin(), o.end(), [](const Racer *a, const Racer *b) { return a->hits > b->hits; });
     for (size_t i = 0; i < o.size(); i++) o[i]->place = (int8_t)(i + 1), take(*o[i], i ? READY : BOW);
     if (!o.empty()) call(fmt(o.size() > 1 ? "Time! We have counted the bumps, and it is %s!" : "And that is it! %s wins the heat!", name(*o[0]).name), true);
-    heats++, begin(WON);
+    heats++, begin(WON), cheer(1);
   }
   void step(float dt) {
     const bool on = open(gEnv.hour);
     const float D = len(flat(hero.p) - vec3{fair::AX, 0, fair::AZ});
     beat++, t += dt, quiet = std::max(0.f, quiet - dt), s.lamps = damp(s.lamps, on ? 1.f : 0.f, .7f, dt);
+    audience(dt);
     if (built != W.version) {
       built = W.version, ground = true;
       for (float x : {-22.f, 22.f})
@@ -92019,6 +92177,7 @@ struct Game {
     missions.draw(b, s, v);
     fairground.draw(s, v);
     crunch.draw(s, v);
+    stands.draw(s, v);
     if (also) also();
     fx.emitQuads(v, s);
     R.render(v, s.pos + vec3{0, .8f, 0}, terrainY(v.eye.x, v.eye.z), fb, pw, ph);

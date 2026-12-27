@@ -1,6 +1,6 @@
 # Events all over the map
 
-> **What is built (26 December 2026):** the CLIFFTOP FAIR on the edge of the Palisades (x -1575 to -1386, z 406 to 752, 40 m above the river): a big wheel, flying chairs and a carousel that one can ride, stalls that sell and play, strings of lamps, up to two hundred visitors with balloons, bears and candy floss, an organ, a place on the map, a parking field. Beside it THE MUD BOWL with CRUNCH NIGHT: from six in the evening until one, ten drivers, heats of eight cars, a gate, a board, a crew that drags out the wrecks, and a car for hire in which he drives himself. The stands are still empty. Everything below "Crunch Night" is design.
+> **What is built (27 December 2026):** the CLIFFTOP FAIR on the edge of the Palisades (x -1575 to -1386, z 406 to 752, 40 m above the river): a big wheel, flying chairs and a carousel that one can ride, stalls that sell and play, strings of lamps, up to two hundred visitors with balloons, bears and candy floss, an organ, a place on the map, a parking field. Beside it THE MUD BOWL with CRUNCH NIGHT: from six in the evening until one, ten drivers, heats of eight cars, a gate, a board, a crew that drags out the wrecks, a car for hire in which he drives himself, and up to a thousand people in the stands who cheer. Of the other events (table below, C to G) nothing is built yet; section G is the design of the desert.
 
 The owner's wish: things going on everywhere, **of different kinds**, with vehicles made for them. The desert race was only an example of one or two of them, not the subject. Main missions come later.
 
@@ -10,7 +10,7 @@ One table in the game holds every event: place, name, hours, what the weather do
 | | Event | Where | Hours | State |
 |---|---|---|---|---|
 | A | The fair: rides, food, games | Clifftop, Palisade Heights | 12 noon to 1:30 at night | built; the games can be watched, not yet played by himself |
-| B | CRUNCH NIGHT: a demolition derby, to watch or to drive in | The Mud Bowl | 18 to 1 | built; people in the stands come next |
+| B | CRUNCH NIGHT: a demolition derby, to watch or to drive in | The Mud Bowl | 18 to 1 | built, with people in the stands |
 | C | Drag race between lights, a meeting of show cars | River Road under the cliff; a parking deck | 22 to 4; 20 to 2 | design |
 | D | Motocross with riders and people at the fence | the quarry | 10 to 18, not in rain | track and jumps exist |
 | E | Fireworks from a barge; hot-air balloons to ride in | the Hudson; the hills | 21; 5:30 to 9 | design |
@@ -74,6 +74,16 @@ Section 32, `struct CrunchNight`. **Nobody is moved by magic while somebody look
 **Mistakes found on the way,** each with a limit in `suite derby` (30 of them): half of the cars had the colour of somebody else (`Cars::spawn` rolls the dice for it); head-on crashes counted for neither driver, so half a heat was sent off for being shy; wrecks were pulled through their bays into the lane, where everything got stuck for three minutes; a crew that was put back kept its cable on the last wreck; whoever was overtaken on the way in could not get to his place any more.
 
 `lab heats [n] [hour]` plays heats and says how they went (`LAB_WHO=1`: everybody every ten seconds, `LAB_PICS`: a plan of all ways), `lab derby [hour]` is the evening in pictures, `lab entry [n] [hour]` a robot at the wheel of the rental.
+
+## The people in the stands
+`struct Stands` (before `CrunchNight`). **There is no list of them.** Where each one is and what he does follows from his seat (`fair::seats()`: place, way on foot, and a rank that says how early it is taken), the hour, and three numbers of the evening in the snapshot: `CrunchS::thrill` (how much there is to cheer about), `shot` and `shower`. So a replay shows the same people doing the same things, nothing is worked out while nobody looks, and all of them cost the processor less than half a millisecond a picture.
+
+- They come on foot from five in the afternoon on, along the walk and up the steps, and sit down one by one; at nine about a thousand of 1,300 seats are taken (780 at LOW). After the last heat they go home.
+- They look where most is going on, lean forward, drink, wave a pennant. A hard hit, a car that falls out, the start and the winner raise `joy` (`CrunchNight::cheer`): first they clap, then they jump up, some for little, some only for a lot, and one hears it. In a heat two out of five stand for a small part of the time.
+- `struct Alarm` drives people off: seconds since it began, since it is over, and how far the way back had got when it began anew. A shot or a blast sends all of them running down the steps, screaming; after a minute and a half the first dare to come back. Rain does the same at a walk to those without a roof. Whoever is on his way back when the next shot falls turns round where he is.
+- The third-person camera stands among them when he is in the stands himself: whoever is in its way fades out (`hides`), all others stay, so that he stands in the middle of an audience.
+
+`suite derby` plays a whole evening of them with two showers and three shots and holds them to it: nobody ever jumps, and nobody appears or vanishes but behind the stand, where the way ends.
 
 ## The figures on rides and in stands
 `struct Extras` (section 31), as in a film: people one cannot talk to, because they sit up on a wheel or a hundred seats away. Six bodies, each in three degrees of detail, made by the same code that draws everybody else (`drawPerson`, `drawFar`), so a repair there reaches them too. Whatever is grey on their tops takes the colour that each of them brings along (`shade`).
