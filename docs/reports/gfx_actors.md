@@ -174,3 +174,10 @@ Until now a head was a smooth form with balls for eyes, and its mouth, beard and
 - A near head has 2,100 triangles instead of 2,500.
 
 `lab faces [hour] [first] [what]` shows two dozen people from the front, from half-way round and from the side, the cast of the story, somebody talking, and the same row from 3 to 20 m. Seen (drawn by the processor): by day and at 21:30, at HIGH, at LOW and through OpenGL ES. Its time on a graphics card was not measured; it costs only where a face is. **Mind the phone:** its compiler refuses `step(beard,2)` with whole numbers, `glsl_check.py` does not notice, `LAB_ES=1` does.
+
+## 11. Cloth over cloth (27 December)
+From behind, trousers came through the lower back of a shirt whenever somebody sat or leaned forward. Two causes, both repaired where they were:
+- Where a top lies on the thighs (`Skin::tube`, `lap`), its points were moved to the surface of the thigh, and those behind the hips to a flat end of it: the back of the shirt went forward by up to two centimetres. The end is round now, so what hangs behind the hips stays there.
+- The back of a top is drawn in while its front rides up (`drawnIn` in `drawPerson`), but the trousers under it were not. They follow now and stay eight millimetres inside.
+
+`suite fair` shoots 42,000 rays from behind at the figures who sit, in each pose and in both degrees of detail that are seen from near; none may hit the trousers above the hem. `lab extras` says which ones do (`LAB_SAY=1`: each ray, which corners, and how far off the cloth is).

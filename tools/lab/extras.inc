@@ -24,11 +24,59 @@ static Extra_ extraMeasures(bool rich) {
   o.odd = c.odd, o.bytes = c.at.size() * 2;
   return o;
 }
+// What is worn below does not come through what is worn above it: rays from behind at the backs of all who sit, from the hem up to the shoulders.
+struct Poke {
+  int n = 0, through = 0;
+  std::string where;
+};
+static Poke pokes(bool talk = false) {
+  Poke o;
+  extras.dress();
+  for (int b = 0; b < Extras::BODIES; b++)
+    for (int f = Extras::SIT; f < Extras::RISE; f++) {
+      if (f >= Extras::STAND && f < Extras::SIP) continue;
+      for (int far_ = 0; far_ < 2; far_++) {
+        Mesh m;
+        MB mb(&m);
+        drawPerson(mb, Extras::pose(extras.look[b], b, f), extras.look[b], far_ ? 2 : 1);
+        int here = 0;
+        for (float y = .09f; y < .42f; y += .02f)
+          for (float z = -.15f; z < .16f; z += .02f) {
+            float best = 1e9f, cloth = 1e9f;  // cloth: how far ahead what covers it lies
+            size_t hit = 0, over = 0;
+            for (size_t i = 0; i + 2 < m.i.size(); i += 3) {  // the ray goes along +x: a point in a triangle of the y-z plane
+              const vec3 p = m.v[m.i[i]].p, q = m.v[m.i[i + 1]].p, r = m.v[m.i[i + 2]].p;
+              const float d = (q.y - p.y) * (r.z - p.z) - (r.y - p.y) * (q.z - p.z);
+              if (fabsf(d) < 1e-9f) continue;
+              const float u = ((y - p.y) * (r.z - p.z) - (r.y - p.y) * (z - p.z)) / d, v = ((q.y - p.y) * (z - p.z) - (y - p.y) * (q.z - p.z)) / d;
+              if (u < 0 || v < 0 || u + v > 1) continue;
+              const float x = p.x + (q.x - p.x) * u + (r.x - p.x) * v;
+              const uint8_t *c = m.v[m.i[i]].c;
+              if (x < best) best = x, hit = i;
+              if (c[0] == c[1] && c[1] == c[2] && x < cloth) cloth = x, over = i;
+            }
+            if (best > 1e8f) continue;
+            const uint8_t *c = m.v[m.i[hit]].c;
+            const uint8_t *t = m.v[0].c;  // the first that is drawn of anybody are his trousers, round the hips
+            const bool top = !(abs(c[0] * t[2] - c[2] * t[0]) < 6 * t[2] && abs(c[1] * t[2] - c[2] * t[1]) < 6 * t[2]);
+            o.n++, here += !top;
+            if (!top && talk) printf("  body %d %d moment %d: at y %.2f z %.2f, x %.3f vertices %u %u %u, colour %d %d %d; the top at %.3f, vertices %u %u %u\n", b, far_, f, y, z, best, m.i[hit], m.i[hit + 1], m.i[hit + 2], c[0], c[1], c[2], cloth, m.i[over], m.i[over + 1], m.i[over + 2]);
+          }
+        o.through += here;
+        if (here) o.where += fmt(" %d/%d/%d:%d", b, far_, f, here);
+      }
+    }
+  return o;
+}
 static const char *const MOMENT[Extras::MOMENTS] = {"sit -60", "sit -30", "sit", "sit 30", "sit 60", "lean -60", "lean -30", "lean", "lean 30", "lean 60", "stand -60", "stand -30", "stand", "stand 30", "stand 60",
                                                     "sip", "clap", "clap 2", "rise", "up", "up 2", "bravo", "bravo 2", "walk", "walk 2", "walk 3", "walk 4", "walk 5", "walk 6", "walk 7", "walk 8",
                                                     "run", "run 2", "run 3", "run 4", "run 5", "run 6", "run 7", "run 8", "chains", "fly", "astride"};
 // lab extras [hour]: all moments of one body beside each other, then the six bodies in each degree of detail.
 static void extraPictures(float hour) {
+  {
+    const Poke k = pokes(getenv("LAB_SAY") != nullptr);
+    printf("from behind, %d of %d rays hit what is worn below (body/far/moment:how many)%s\n", k.through, k.n, k.where.c_str());
+  }
   if (getenv("LAB_SAY")) {  // which bodies have more in one moment than in another
     extras.dress();
     for (int b = 0; b < Extras::BODIES; b++)

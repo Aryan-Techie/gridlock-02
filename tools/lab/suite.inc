@@ -1094,6 +1094,8 @@ static void partCraft() {
 // The figures on the rides and in the stands: made of the same points in every moment, or the card would blend an elbow with a knee.
 static void extraLimits() {
   people_();
+  const Poke k = pokes();
+  court.want(fmt("of %d rays from behind at people who sit, so many hit the trousers under the top (body/far/moment:how many)", k.n) + k.where, (float)k.through, 0, 0);
   for (bool rich : {false, true}) {
     const Extra_ e = extraMeasures(rich);
     const std::string n = rich ? "figures, near ones rich: " : "figures at LOW: ";

@@ -34044,7 +34044,7 @@ struct Skin {  // lofted cloth and limbs, plus trim laid on the last tube
         d -= ld[q] * t;
         e = len(d);
         if (e < lr)
-          P[k] = la[q] + ld[q] * t + norm(projPlane(d + norm(o) * .05f - u * (.10f * std::max(0.f, dot(ld[q], c.b) / (len(c.b) + 1e-6f))), ld[q])) * lr;
+          P[k] = la[q] + ld[q] * t + norm(d + projPlane(norm(o) * .05f - u * (.10f * std::max(0.f, dot(ld[q], c.b) / (len(c.b) + 1e-6f))), ld[q])) * lr;  // round the thigh, and round its end: what hangs behind the hips stays there
       }
     }
     uint32_t base = (uint32_t)mb->out->v.size();
@@ -34261,6 +34261,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
     float b = v > .44f ? lerp(1.f, bk, .4f) : bk;
     return Sec{c, r * (w.x * lo * b + ex), f, w.y * lo * b + ex, w.z * lo * b + ex, col, mt, 0, v, .18f + .75f * crush * expf(-(v - .07f) * (v - .07f) * 60)};
   };
+  auto drawnIn = [&](float v) { return 1 - .22f * lift * smooth(.10f, -.10f, v); };  // the back of a top, when its front rides up
   auto over = [&](Sec c, float v) {  // a hem below the hips hangs over the thighs instead of cutting into them
     if (tt == 3) return c;
     for (int q = 0; q < 2 && v < .03f; q++) {
@@ -34274,7 +34275,7 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
     c.sq = smooth(.06f, -.08f, v) * .9f;
     float up_ = lift * smooth(.10f, -.10f, v);
     c.b = c.b + up * up_;
-    c.k *= 1 - .22f * up_;
+    c.k *= drawnIn(v);
     return c;
   };
   // a point on the pair of thighs and shins, for coats and skirts that hang around both
@@ -34299,8 +34300,8 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
     vec3 body = L.wear & WR_VEST ? vec3{.80f, .30f, .04f} : T;
     const float lo = tt == 0 ? 1.06f : tt == 5 ? 1.24f : 1.13f, hem = tt == 3 ? -.10f : tt == 4 ? -.16f : L.skirt ? -.02f : -.09f;
     g[n++] = ring(-.16f, .8f, 0, L.pants);
-    g[n++] = ring(-.07f, 1.05f, .004f, L.pants);
-    g[n++] = ring(.05f, 1, 0, L.pants);
+    g[n++] = ring(-.07f, 1.01f, .002f, L.pants);
+    g[n++] = ring(.05f, .9f, 0, L.pants);  // under the top
     if (L.skirt) {
       g[0] = ring(.05f, 1.02f, .004f, L.pants);
       g[1] = drape(.45f, .10f, L.pants);
@@ -34390,12 +34391,14 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
   const int fabP = trouserCloth(L), fabT = topCloth(L);
   bool bare = L.skirt;
   vec3 pc = tt == 3 ? T : L.pants;
+  const float hem = tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0;  // of what he wears on top
   {  // what a long coat hides has the coat's colour, so nothing dark shows through it in mid stride
     const float V[] = {-.182f, -.165f, -.135f, -.09f, -.03f, .04f, .10f};
     for (float v : V)
       {
         g[n] = ring(v, (1.02f + lift * (bare || tt == 3 ? 0 : 1.6f) * smooth(-.105f, -.16f, v)) * (v < -.17f ? .72f : 1), .002f, pc * (1 - .25f * smooth(-.10f, -.18f, v)));
         g[n].a = g[n].a * (1 - .66f * smooth(-.075f, -.18f, v) * sat(1 - lift * 2.5f));  // between the legs only the middle is left of it: a seat, not a box
+        g[n].k *= lerp(1.f, drawnIn(v) - .13f, smooth(hem - .05f, hem + .02f, v));       // behind it stays inside what is worn over it
         n++;
       }
     sk.cloth(fabP, GB_ANY, .98f * bk);
@@ -34510,7 +34513,6 @@ static void drawPerson(MB &m, const Skel &s, const Look &L, int lod, const Grasp
   V = Q ? VT : VS;
   nv = Q ? 13 : 10;
   n = 0;
-  float hem = tt == 0 ? (L.skirt ? -.02f : -.090f) : tt == 1 ? -.075f : tt == 2 || tt == 3 ? -.10f : tt == 4 ? -.17f : tt == 5 ? -.045f : tt == 6 ? -.055f : 0;
   lo = tt == 0 ? 1.05f : tt == 1 ? 1.10f : tt == 2 ? 1.11f : tt == 3 ? 1.10f : tt == 4 ? 1.07f : tt == 5 ? 1.16f : 1.09f;
   ex = tt == 5 ? .022f : tt == 0 ? .008f + .010f * (L.baggy > 1.3f) : .012f;
   if (tt == 3) {
