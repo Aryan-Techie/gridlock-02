@@ -3118,7 +3118,16 @@ enum Omit : uint32_t {
   NO_CARS = 2048,
   NO_PLANTS = 4096,
   NO_PROPS = 8192,      // what stands on the pavement
+  NO_HALF = 16384,      // the half-size depth at all: only where nothing reads it
+  NO_RESOLVE = 32768,   // the four samples of a point become one. Only where there is one: the last pass then takes the picture as the main pass has left it
   NO_FAMILY = 1 << 16,  // << FM_...: one family of materials in the main pass
+};
+// And nothing of these kinds shows that stands at least `from` and less than `to` metres from the eye. The families of the still city have the first bits, 1 << FM_...
+enum { FAR_PLANTS = 64, FAR_PEOPLE = 128, FAR_CARS = 256, FAR_THINGS = 512 };
+struct Unseen {
+  uint32_t kinds = 0;
+  float from = 0, to = 0;
+  bool hides(uint32_t kind, float d) const { return kinds & kind && d >= from && d < to; }
 };
 struct Renderer {
   static const int CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
@@ -3149,7 +3158,8 @@ struct Renderer {
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0, haloVao = 0, haloVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
-  uint32_t omit = 0;  // see Omit
+  uint32_t omit = 0;  // see Omit, and only the speed test sets it
+  Unseen unseen;
   std::vector<Puddle> pud;
   vec4 rip[8], ship[8];  // ship: the four nearest ones: where, how fast along z, how broad; how long, how high their waves
   const float nearZ = .16f, farZ = 9600;  // as far as the last ridge behind the hills
@@ -4291,7 +4301,9 @@ struct Renderer {
       if (!m->n || cu.out(m->c, m->h) || (maxD < 1e8f && gap(m->c, m->h) > maxD) || (veil && veil->hides(m->c, m->h))) continue;
       for (auto &q : m->ch) {
         if (q.ring > ring || (m->ch.size() > 1 && (cu.out(q.c, q.h) || (veil && veil->hides(q.c, q.h))))) continue;
-        int l = level(std::max(fine, small * gap(q.c, q.h)));
+        const float away = gap(q.c, q.h);
+        if (veil && unseen.hides(1u << q.fam, away)) continue;
+        int l = level(std::max(fine, small * away));
         uint32_t n = q.n[l], at = q.first[l];
         if (!n) continue;
         auto &r = runs[q.fam];
@@ -4841,7 +4853,7 @@ struct Renderer {
     }
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
-    if (omit & NO_BREAK) halfDepth();
+    if (omit & NO_BREAK && !(omit & NO_HALF)) halfDepth();
     laps(Laps::MAIN);
     // post
     vec3 sp = v.eye + sun * 100.f;
@@ -4899,13 +4911,15 @@ struct Renderer {
         glBindVertexArray(emptyVao);
       }
     }
-    full(hdr);
-    common(resolve, v.eye, fw, fh);
-    tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
-    tex(TU_D, GL_TEXTURE_2D, airT.tex);
-    tex(TU_E, GL_TEXTURE_2D, aoB.tex);
-    resolve.f("uMist", mist ? 1.f : 0.f);
-    tri();
+    if (!(omit & NO_RESOLVE)) {
+      full(hdr);
+      common(resolve, v.eye, fw, fh);
+      tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
+      tex(TU_D, GL_TEXTURE_2D, airT.tex);
+      tex(TU_E, GL_TEXTURE_2D, aoB.tex);
+      resolve.f("uMist", mist ? 1.f : 0.f);
+      tri();
+    }
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
     if (!(omit & NO_REFLECTIONS) && (raining || (river && !lite) || (fr.envA.x > .05f && q().shine && !lite))) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
@@ -4978,7 +4992,7 @@ struct Renderer {
     glViewport(0, 0, outW, outH);
     glBindVertexArray(emptyVao);
     common(post, v.eye, (float)outW, (float)outH);
-    tex(TU_A, GL_TEXTURE_2D, hdr.tex);
+    tex(TU_A, GL_TEXTURE_2D, omit & NO_RESOLVE ? msCol : hdr.tex);
     tex(TU_D, GL_TEXTURE_2D, bloom[0].tex);
     tex(TU_E, GL_TEXTURE_2D, aoB.tex);
     post.v3("uSunS", ss);
@@ -7929,7 +7943,7 @@ struct Flora {
     for (const Grove::Bed &b : g.bed) {
       const vec3 d = b.c - eye;
       const float L = std::max(0.f, len(d) - b.r);
-      if (L > W[1] + 12 || (L > 55 && dot(d, fwd) < -b.r)) continue;  // from behind only those near by throw a shadow into the picture
+      if (L > W[1] + 12 || (L > 55 && dot(d, fwd) < -b.r) || R.unseen.hides(FAR_PLANTS, L)) continue;  // from behind only those near by throw a shadow into the picture
       for (int i = b.a, to = L < W[2] ? b.e : b.t; i < to; i++) {
         const Plant &q = g.p[i];
         const float D = len(q.p - eye);
@@ -33380,7 +33394,7 @@ struct World {
         if (q.broken && gTime >= q.brokenAt) continue;
         vec3 d = q.p - eye;
         float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30) || (R.omit & NO_PROPS && q.kind != PR_LAMP)) continue;
+        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30) || ((R.omit & NO_PROPS || R.unseen.hides(FAR_THINGS, L)) && q.kind != PR_LAMP)) continue;
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, gTime > q.burntAt ? -.93f * smooth(q.burntAt, q.burntAt + 9, gTime) : 0});
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
@@ -57734,6 +57748,7 @@ inline void Garage::draw(const Snap &s, const View &vw) {
     const float D = near[e].first, Z = D * zoom;
     const int k = o.kind;
     const VehSpec &sp = VEH[k];
+    if (R.unseen.hides(FAR_CARS, D)) continue;
     fx.under(o, D);
     R.thin = vw.live && D < 16 && at != s.veh ? (int)(3 * inTheWay(
                                                               o.p, o.q, {0, sp.cy, 0}, sp.half, vw, s.mode != PM_ENTER,
@@ -64292,7 +64307,7 @@ struct Life {
       if (o.id < 0) continue;
       vec3 d = o.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f), m = L < 25 ? 3.2f : 1.4f;
-      if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1) continue;
+      if (L > 135 || z < -m || fabsf(dot(d, rt)) > std::max(z, 0.f) * tx * 1.03f + m || fabsf(dot(d, up)) > std::max(z, 0.f) * ty * 1.03f + m + 1 || R.unseen.hides(FAR_PEOPLE, L)) continue;
       q[n++] = {L * zoom, i};
     }
     std::sort(q, q + n, [](const D &a, const D &c) { return a.d < c.d; });
@@ -64318,7 +64333,7 @@ struct Life {
       k.p = spot(l, o.s, o.lat / 16.f);
       vec3 d = k.p + vec3{0, .9f, 0} - v.eye;
       float L = len(d), z = dot(d, f);
-      if (z < 0 || fabsf(dot(d, rt)) > z * tx + 1.5f || fabsf(dot(d, up)) > z * ty + 2) continue;
+      if (z < 0 || fabsf(dot(d, rt)) > z * tx + 1.5f || fabsf(dot(d, up)) > z * ty + 2 || R.unseen.hides(FAR_PEOPLE, L)) continue;
       k.yaw = toYaw(l.d) + o.turn * (PI / 127);
       k.id = o.id;
       k.kit = o.kit & KT_ALL;
