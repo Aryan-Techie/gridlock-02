@@ -1884,7 +1884,7 @@ void main(){ vC=aCol; vQ=aQ; vK=aK; vS=aPS.w; vP=aPS.xyz; vL=vec3(0.); vH=vN=vec
     for(int k=0;k<5&&uSoft>.5&&abs(vO)>.25;k++){ vec3 p=vH.xyz+(k==0?vec3(0.):k<3?t*(float(k)*2.-3.):b*(float(k)*2.-7.))*vH.w*.5; float h=stands(p); if(abs(h)<.25) vO=stands(p+vN.xyz*h); } }      // round the middle if somebody stands before it
   if(aK.x<7.5||(aK.x>13.5&&aK.x<14.5)||aK.x>15.5){ vL=uPal[17].rgb*lampGlow(vP); vec3 sp=vec3(0.); lamps(vP,vec3(0.,1.,0.),vec3(0.,1.,0.),1.,3.,vL,sp); vL/=max(1.,max(vL.r,vL.g)); } gl_Position=uVP*vec4(aPS.xyz,1.); }
 )GLSL";
-// kinds: 0 water drop, 1 vapour or dust, 2 spark, 3 leaf, 4 water jet (q.y = seconds in flight), 5 falling water sheet, 6 flame, 7 mark on the ground, 8
+// kinds: 0 water drop, 1 vapour or dust, 2 spark, 3 leaf, 4 water jet (q.y = seconds in flight; seeds from 10 on: a strand of a waterfall, which holds together longer), 5 falling water sheet, 6 flame, 7 mark on the ground, 8
 // contact shadow, 9 crumbs of glass and trim, 10 the star at the muzzle of a gun, 11 a billow of an explosion (c.r how hot it still is, c.g how pale its smoke),
 // 12 flames that stand on what burns (q.y = 0 at the foot, 1 at the top; c.r how strong, c.g how quick), 13 burnt ground (c.r how much of it still glows, c.g 0
 // the singed rim, 1 the char), 14 a bullet hole (c.a how fresh; q.y which one of uHole: middle and radius, the way the wall looks and what it is made of),
@@ -1941,7 +1941,7 @@ void main(){ float r=length(vQ),a,k=vK.x,sd=vK.y; vec3 c=vC.rgb;
   else if(k>6.5){ float e=max(abs(vQ.x),length(vQ)*step(.001,abs(vQ.y)+abs(dFdx(vQ.y))+abs(dFdy(vQ.y)))),n=nsl(vP.xz*.9+sd,0.); a=smoothstep(1.,.62,e+(n-.5)*.35)*(.72+.5*(n-.3)); c*=sky*1.1+uSunCol*sh*.5; }      // 7 tyre mark, scorch
   else if(k<3.5){ float w=.62*(1.-vQ.x*vQ.x)*(.85+.3*vQ.x); a=smoothstep(w,w-.12,abs(vQ.y)); c*=(.75+.35*smoothstep(.0,.12,abs(vQ.y)))*(sky*1.1+uSunCol*sh*(.42+.5*pow(mu,3.))); }
   else { float t=vQ.y,e=k<4.5?abs(vQ.x):0.; vec2 u=k<4.5?vec2(vQ.x*.035+sd,(t-uTime)*.42):vec2(vQ.x*.16,(t*.55-uTime)*.30);      // moving water: long streaks that travel with the flow and tear apart as it falls
-    float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?smoothstep(.10,vK.y<0.?.6:.8,t):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
+    float n=nsl(u*vec2(1.,.55),0.)*.55+nsl(u*vec2(3.1,1.4)+.37,0.)*.45,br=k<4.5?(sd>9.5?.10+.42*smoothstep(0.,1.7,t):smoothstep(.10,vK.y<0.?.6:.8,t)):smoothstep(.05,.5,t)*.75; a=smoothstep(.30+br*.30,.44+br*.36,n+(1.-br)*.22)*smoothstep(1.,.35,e+(n-.5)*.9*br);
     a*=k<4.5?.70+.45*n:mix(.60,1.,smoothstep(.02,.40,t)); float gl=smoothstep(.60,.74,n); c=c*(sky*1.05+uSunCol*sh*(.12+.55*pow(mu,5.)))*(.78+.5*n)+(uSunCol*sh+vL)*gl*.30; }
   a*=vC.a*a_; if(a<.004) discard; o=vec4(fogged(c,vP)*a,a); }
 )GLSL";
@@ -5755,6 +5755,39 @@ static float hillBase(float x, float z) {
   const HillBody b = hillBody(x, z);
   return hillFine(x, z, ravines(x, z, b, {(hillBody(x + E, z).h - hillBody(x - E, z).h) / (2 * E), (hillBody(x, z + E).h - hillBody(x, z - E).h) / (2 * E)}));
 }
+// The falls beside Lake Wannago: a brook comes down the foot of the mountain, leaps over a ledge into the gorge it has cut for itself, rests in a pool and runs on to the lake. The land, the water, the
+// spray, the sound and the tests all ask this plan where things are.
+namespace falls {
+static const vec2 POOL{-2624, 132}, LIP{-2634.6f, 131.2f};
+static const float POOL_R = 7.2f, POOL_Y = LAKE_Y + 3.4f;
+// The brook below: where it runs, how high its water stands (y), and above, where it comes from.
+static const vec3 RUN[] = {{-2618, POOL_Y - .02f, 134.6f}, {-2606, LAKE_Y + 2.8f, 137}, {-2594, LAKE_Y + 2.1f, 138.6f}, {-2582, LAKE_Y + 1.45f, 140.4f}, {-2571, LAKE_Y + .9f, 143.5f}, {-2561, LAKE_Y + .45f, 148.5f},
+                           {-2552, LAKE_Y + .12f, 153.5f}, {-2543, LAKE_Y - .05f, 158.5f}},
+                  FEED[] = {{-2634.6f, 0, 131.2f}, {-2641, 0, 130}, {-2650, 0, 131.6f}, {-2661, 0, 129}, {-2674, 0, 131}, {-2688, 0, 128.5f}};
+template <size_t N>
+static float off(const vec3 (&w)[N], float x, float z, float &y, float &side) {  // how far beside such a brook a place lies; y: its water there, side: above 0 on its right, looking down the RUN
+  float best = 1e18f;
+  for (size_t i = 0; i + 1 < N; i++) {
+    const float ex = w[i + 1].x - w[i].x, ez = w[i + 1].z - w[i].z, t = sat(((x - w[i].x) * ex + (z - w[i].z) * ez) / (ex * ex + ez * ez)), dx = x - w[i].x - ex * t, dz = z - w[i].z - ez * t, D = dx * dx + dz * dz;
+    if (D < best) best = D, y = lerp(w[i].y, w[i + 1].y, t), side = ex * dz - ez * dx;
+  }
+  return sqrtf(best);
+}
+static const float X0 = -2700, X1 = -2536, Z0 = 104, Z1 = 172;  // nothing of it lies outside
+static float cut(float x, float z, float y) {                   // the land at a place, y, with the gorge cut into it
+  if (x < X0 || x > X1 || z < Z0 || z > Z1) return y;
+  const float rough = landNoise(x * .31f, z * .31f), r = len(vec2{x, z} - POOL);
+  float w = 0, side = 0, q = 0;
+  if (const float d = off(FEED, x, z, w, side); d < 2.6f && x < LIP.x + 1) y -= .5f * smooth(2.6f, .8f, d);  // the notch it comes through
+  const float d = off(RUN, x, z, w, side), floor_ = side > 0 ? 3.2f : 6.4f;                                  // room for the trail on one side of it
+  float top = w + .42f + std::max(0.f, d - floor_) * (1.5f + 1.5f * rough);
+  if (r < 34) top = std::min(top, POOL_Y + .45f + std::max(0.f, r - POOL_R - .9f) * (5.4f + 2.f * rough));  // and round the pool walls of rock
+  if (const float a = sat(1 - (y - top) / 1.6f); y > top) q = a * a * .4f, y = top + std::min(q, y - top);  // the edge above is worn round
+  y = std::min(y, w - .38f + std::max(0.f, d - 1.1f) * .75f);
+  if (r < POOL_R + 1) y = std::min(y, POOL_Y - 1.15f + 1.35f * powf(r / POOL_R, 4));
+  return y;
+}
+}  // namespace falls
 // Roads, trails and level places. A line is a curve with a point every three metres, the height of its middle, how far it leans to the side in bends, and half its width at each point.
 enum HillKind : uint8_t { HK_ROAD, HK_GRAVEL, HK_TRAIL };
 struct HillLine {
@@ -5851,7 +5884,7 @@ static const vec2 FIRE_ROAD[] = {{-2258, 262}, {-2252, 277}, {-2259, 293}, {-226
     {-2205, -997}, {-2207, -980}, {-2211, -962}, {-2219, -946}, {-2226, -930}, {-2219, -919}};
 static const vec2 TRAIL_FALLS[] = {{-2292, 166}, {-2305, 167}, {-2318, 169}, {-2331, 171}, {-2344, 172}, {-2357, 173}, {-2370, 174}, {-2379, 167}, {-2384, 155}, {-2390, 144}, {-2400, 128},
     {-2412, 125}, {-2423, 130}, {-2436, 133}, {-2449, 135}, {-2462, 136}, {-2475, 138}, {-2488, 138}, {-2501, 137}, {-2514, 137}, {-2527, 136}, {-2540, 136}, {-2553, 135}, {-2566, 134},
-    {-2572, 140}};
+    {-2578, 134}, {-2590, 133}, {-2602, 131.5f}, {-2611, 129}};
 static const vec2 TRAIL_RIM[] = {{-2392, 118}, {-2395, 127}, {-2385, 133}, {-2380, 145}, {-2375, 157}, {-2365, 163}, {-2352, 159}, {-2345, 149}, {-2347, 137}, {-2347, 124}, {-2347, 111},
     {-2347, 98}, {-2347, 85}, {-2346, 72}, {-2345, 59}, {-2343, 46}, {-2341, 33}, {-2341, 20}, {-2346, 8}, {-2352, -3}, {-2360, -14}, {-2370, -22}, {-2380, -30}, {-2389, -39}, {-2398, -49},
     {-2407, -59}, {-2415, -69}, {-2423, -79}, {-2429, -90}, {-2435, -102}, {-2440, -114}, {-2443, -127}, {-2444, -139}, {-2454, -144}, {-2463, -134}, {-2472, -124}, {-2482, -116},
@@ -6074,6 +6107,13 @@ Hills::Hills() {
       }
     });
   }
+  for (int j = (int)((falls::Z0 - Z0) * .5f); j < (int)((falls::Z1 - Z0) * .5f) + 1; j++)  // the gorge of the falls, before the trail is laid into it
+    for (int i = (int)((falls::X0 - X0) * .5f); i < (int)((falls::X1 - X0) * .5f) + 1; i++) {
+      const float y = falls::cut(X0 + i * 2.f, Z0 + j * 2.f, g[idx(i, j)]);
+      if (y > g[idx(i, j)] - .02f) continue;
+      g[idx(i, j)] = y;
+      for (int e = 0; e < 4; e++) cell[(size_t)((j - (e >> 1)) >> 1) * (NX >> 1) + ((i - (e & 1)) >> 1)] = 1;
+    }
   auto land = [&](float x, float z) { return tri(x, z, [&](int i, int j) { return g[idx(i, j)]; }); };
   auto lay = [&](const char *name, HillKind kind, const vec2 *q, int n, float hw, int even, float most, float a, float b, const std::vector<const HillLine *> &on) {
     HillLine l{name, kind, curve(q, n), {}, {}, {}};
@@ -6185,7 +6225,8 @@ static float hillYard(float x, float z) {
   const vec2 q{x, z}, e = q - LEAP;
   const float s = dot(e, LEAP_WAY), o = fabsf(e.x * LEAP_WAY.y - e.y * LEAP_WAY.x);
   float g = s > -185 && s < 20 ? smooth(4.6f, 6.8f, o) : 1;
-  static const struct { vec2 c; float r; } Y[] = {{CABIN, 9}, {LOOKOUT, 11}, {MAST, 7}, {CAMP, 8}, {PAD, 17}, {{-2274, 250}, 9}, {{-2290, 243}, 6}, {{-2985, -422}, 7}};
+  static const struct { vec2 c; float r; } Y[] = {{CABIN, 9}, {LOOKOUT, 11}, {MAST, 7}, {CAMP, 8}, {PAD, 17}, {{-2274, 250}, 9}, {{-2290, 243}, 6}, {{-2985, -422}, 7},
+                                                    {falls::POOL, 13}, {{-2606, 135}, 9}, {{-2592, 137}, 8}, {{-2578, 139}, 8}};
   for (auto &c : Y) g = std::min(g, smooth(c.r - 2, c.r, len(q - c.c)));
   return g;
 }
@@ -8367,6 +8408,7 @@ struct Emitter {
   vec3 p;
 };  // 0 hydrant, 1 fountain, 2 steam, 3 food cart smoke, 4 plain fountain plume, 5 lantern, 6 street lamp bulb
 static const int EM_WINDOW = 7;  // and the free place in Sal's shop window, where Places puts what stands there just now
+static const int EM_FALLS = 9;   // the ledge of the falls beside the lake
 static const int EM_AWNING = 8;  // a stretch of an awning, which a fire below it can reach
 // Places that can be heard: a door with a band behind it, a kitchen, the dryers of a laundry, an arcade; a food cart, a neon sign, the organ of a carousel. EM_VENUE + kind is its door.
 enum VenueKind { VE_BLUES, VE_HOUSE, VE_LATIN, VE_KITCHEN, VE_LAUNDRY, VE_ARCADE, VE_GRILL, VE_SIGN, VE_ORGAN, VE_N };
@@ -30895,7 +30937,7 @@ struct Kit {
     }
 
     // ---- what people have put there ----
-    enum Board { B_PARK, B_LAKE, B_VIEW, B_TOP, B_BEND, B_LANDING, B_DEER, B_KEEP, B_RULES, B_LEAP, B_CABIN, B_CAMP, B_TRAIL, BOARDS = B_TRAIL + 6 };
+    enum Board { B_PARK, B_LAKE, B_VIEW, B_TOP, B_BEND, B_LANDING, B_DEER, B_KEEP, B_RULES, B_LEAP, B_CABIN, B_CAMP, B_FALLS, B_TRAIL, BOARDS = B_TRAIL + 6 };
     inline static vec4 board[BOARDS];
     static void paint() {
       auto &A = gAtlas;
@@ -30954,6 +30996,13 @@ struct Kit {
         p.text("CAMPING BY PERMIT", F_ROCK, 25, 130, 74, cream, 236);
         p.text("SNORING BY AGREEMENT", F_HELV, 16, 130, 34, gold, 230);
       });
+      board[B_FALLS] = A.add(280, 180, [=](Paint &p) {
+        p.all(brown), p.frame(cream, 6, 4);
+        p.text("WANNAGO FALLS", F_ROCK, 31, 140, 138, cream, 250);
+        p.text("HEIGHT 40 FT", F_HELV, 22, 140, 98, cream, 250);
+        p.text("NO SWIMMING. NO BARRELS.", F_HELV, 16, 140, 64, gold, 250);
+        p.text("WE KNOW ABOUT THE BARREL.", F_HELV, 16, 140, 38, gold, 250);
+      });
       static const char *TRAIL[] = {"FALLS TRAIL", "CARDIAC TRAIL", "HOGBACK TRAIL", "SLEEPING COP TRAIL", "HAWK TRAIL", "SUMMIT PATH"};
       for (int i = 0; i < 6; i++) board[B_TRAIL + i] = A.add(300, 56, [=](Paint &p) { p.all(0x6e4a2c), p.frame(cream, 4, 3), p.text(TRAIL[i], F_ROCK, 26, 150, 28, cream, 278); });
     }
@@ -30981,7 +31030,7 @@ struct Kit {
       else
         m.cyl({0, -.7f, 0}, {0, up + h, 0}, r, r, wood ? 8 : 6);
       m.st = wood ? S(0x5a3a22, M_WOOD, .9f, 0, .35f) : S(0x7c8084, M_METAL, .5f);
-      m.box({0, up + h * .5f, r + .025f}, {w * .5f, h * .5f, .022f});
+      m.box({0, up + h * .5f, r + .017f}, {w * .5f, h * .5f, .014f});  // the lettering stands two centimetres off it: a board simplified for the distance moves by as much as one, and swallowed the last line
       Kit::decal(m, {-w * .5f + .02f, up + .02f, r + .050f}, {w - .04f, 0, 0}, {0, h - .04f, 0}, board[b]);
       if (both) Kit::decal(m, {w * .5f - .02f, up + .02f, r + .001f}, {-w + .04f, 0, 0}, {0, h - .04f, 0}, board[b]);
       k.solid(SOL_BOX, p, {std::max(.06f, w * .5f), 0, .08f}, yaw - PI / 2, p.y, p.y + up + h, p.y + up + h, wood ? SF_WOOD : SF_METAL, true);
@@ -31383,8 +31432,67 @@ struct Kit {
       };
       run({FX, FZ1}, {FX, FZ0}, 0), run({FX, FZ0}, {HILL_X - 2, FZ0}, PI / 2), run({HILL_X - 2, FZ1}, {FX, FZ1}, -PI / 2);
     }
+    // The water of the falls: the pool, the brook above and below. Near by the curtain is drawn by Fx (streams), from afar it is a white sheet.
+    void water(bool fine) {
+      using namespace falls;
+      MB m = k.mb();
+      auto wet = [&](vec3 p) { return m.vert(p, {0, 1, 0}, {p.y - H.y(p.x, p.z), 1}); };
+      if (here(POOL.x, POOL.y)) {
+        m.st = S(0x24403e, M_RIVER, .05f, 0, .22f);
+        const int N = fine ? 24 : 12;
+        const uint32_t c = wet({POOL.x, POOL_Y, POOL.y});
+        for (int r = 1; r < 3; r++)
+          for (int i = 0; i <= N; i++) wet({POOL.x + cosf(i * TAU / N) * r * (POOL_R + .5f) / 2, POOL_Y, POOL.y + sinf(i * TAU / N) * r * (POOL_R + .5f) / 2});
+        for (int i = 0; i < N; i++) {
+          const uint32_t a = c + 1 + i, b = a + N + 1;
+          m.tri(c, a + 1, a), m.tri(a, a + 1, b + 1), m.tri(a, b + 1, b);
+        }
+        const vec3 lip{LIP.x, H.y(LIP.x, LIP.y) + .10f, LIP.y};
+        if (fine)
+          k.emit.push_back({EM_FALLS, lip});
+        else {
+          const vec3 d = norm(vec3{POOL.x - LIP.x, 0, POOL.y - LIP.y}), o = vec3{-d.z, 0, d.x} * 1.35f;
+          m.st = S(0xc4ced0, M_PLAIN, .8f);
+          for (int i = 0; i < 5; i++) {
+            auto at = [&](int j) { const float t = sqrtf(2 * (lip.y - POOL_Y) / 9.8f) * j / 5; return lip + d * (2.1f * t) - vec3{0, 4.9f * t * t, 0}; };
+            m.quad(at(i + 1) - o * 1.2f, at(i + 1) + o * 1.2f, at(i) + o, at(i) - o), m.quad(at(i + 1) + o * 1.2f, at(i + 1) - o * 1.2f, at(i) - o, at(i) + o);
+          }
+        }
+        if (fine) {
+          Rng r(77);
+          for (int i = 0; i < 11; i++) {  // stones that have come down
+            const float a = -.9f + i * .47f, R = POOL_R + r.r(.3f, 1.5f), h = r.r(.35f, .95f);
+            const vec3 p = on(POOL.x + cosf(a) * R, POOL.y + sinf(a) * R);
+            if (fabsf(a - .35f) < .35f || p.y > POOL_Y + 1.6f) continue;  // not where the brook leaves, nor up the wall
+            m.st = S(rgb(0x6a655c) * r.r(.8f, 1.05f), M_ROCK, .95f, 0, 1);
+            m.ball(p + vec3{0, h * .15f, 0}, {h * 1.25f, h * .85f, h}, 9, 7);
+            k.solid(SOL_BOX, p, {h * .9f, 0, h * .7f}, a, p.y - .5f, p.y + h * .8f, p.y + h * .8f, SF_CONCRETE, true);
+          }
+          sign(-2607.5f, 129.4f, .2f, 1.4f, .90f, B_FALLS, 1.0f);
+        }
+      }
+      auto ribbon = [&](const vec3 *w, int n, float half, bool lies) {  // lies: on the land, else at the height it is given
+        for (int i = 0; i + 1 < n; i++) {
+          const vec3 e = w[i + 1] - w[i];
+          const int cuts = std::max(1, (int)(len(flat(e)) / (fine ? 3 : 7)));
+          for (int c = 0; c < cuts; c++) {
+            const vec3 a = w[i] + e * ((float)c / cuts), b = w[i] + e * ((c + 1.f) / cuts), mid = (a + b) * .5f;
+            if (!here(mid.x, mid.z)) continue;
+            const uint32_t v = (uint32_t)m.out->v.size();
+            for (const vec3 &q : {a, b}) {
+              const vec3 o = norm(vec3{-e.z, 0, e.x}) * half;
+              const float y = lies ? H.y(q.x, q.z) + .16f : q.y;
+              wet({q.x - o.x, y, q.z - o.z}), wet({q.x + o.x, y, q.z + o.z});
+            }
+            m.tri(v, v + 1, v + 3), m.tri(v, v + 3, v + 2), m.tri(v, v + 3, v + 1), m.tri(v, v + 2, v + 3);
+          }
+        }
+      };
+      m.st = S(0x2a4642, M_RIVER, .05f, 0, .16f);
+      ribbon(RUN, (int)(sizeof RUN / sizeof *RUN), 2.0f, false), ribbon(FEED, (int)(sizeof FEED / sizeof *FEED), 1.1f, true);
+    }
     void places(bool fine) {
-      leap(fine), deck(fine), mast(fine), cabin(fine), dock(fine);
+      leap(fine), deck(fine), mast(fine), cabin(fine), dock(fine), water(fine);
       if (fine) roadside(), lot(), camp(), landing(), border();
     }
 
@@ -41366,7 +41474,7 @@ struct Fx {
   enum { DROP, VAPOUR, SPARK, LEAF, JET, SHEET, FLAME, MARK, SHADE, CRUMBS, STAR, BILLOW, BLAZE, CHAR, HOLE, TONGUE, FOAM };  // matches the particle shader
   std::vector<Particle> ps;
   Rng r{321};
-  float acc[16] = {};
+  float acc[20] = {};
   int ripI = 0;
   float trail = 0;
   struct Quad {
@@ -41986,6 +42094,14 @@ struct Fx {
               r.r(.2f, .45f), r.r(.003f, .009f), .006f, water, .75f, DROP, 9.8f);
         }
       }
+      if (e.kind == EM_FALLS) {  // where the water comes down: drops that jump, spray that drifts off, foam that swims away
+        const vec3 d = norm(vec3{falls::POOL.x - falls::LIP.x, 0, falls::POOL.y - falls::LIP.y}), sd{-d.z, 0, d.x}, at = vec3{e.p.x, falls::POOL_Y, e.p.z} + d * (2.1f * sqrtf(2 * (e.p.y - falls::POOL_Y) / 9.8f));
+        for (int i = rate(16, 260, dt); i > 0; i--)
+          add(at + sd * r.r(-2.4f, 2.4f) + d * r.r(-.5f, .5f) + vec3{0, .1f, 0}, sd * r.r(-1.7f, 1.7f) + d * r.r(-.6f, 2.2f) + vec3{0, r.r(1.4f, 4.6f), 0}, r.r(.4f, .95f), r.r(.006f, .017f), .012f, water, .7f, DROP, 9.8f, .2f);
+        for (int i = rate(17, 26, dt); i > 0; i--)
+          add(at + sd * r.r(-2.4f, 2.4f) + vec3{0, r.r(.2f, 1.4f), 0}, sd * r.r(-.9f, .9f) + d * r.r(.1f, 1.7f) + vec3{0, r.r(.3f, 1.3f), 0}, r.r(1.5f, 3.f), .55f, 2.7f, water, .11f, VAPOUR, .05f, .8f);
+        for (int i = rate(18, 7, dt); i > 0; i--) foam(at + sd * r.r(-2.4f, 2.4f) + d * r.r(-.4f, 3.4f), r.r(.7f, 1.5f), r.r(.5f, .9f));
+      }
       if (e.kind == 1) {  // fountain: spray off the plume, drops shaken from the rim jets, splashes in the pool
         for (int i = rate(1, 170, dt); i > 0; i--) {
           float a = r.r(0, TAU), q = r.r(.5f, 1.3f);
@@ -42123,9 +42239,30 @@ struct Fx {
     for (auto &e : W.emit) {
       vec3 d = e.p - v.eye;
       float L = len(d);
-      if (L > 110 || dot(d, f) < -5) continue;
+      if (L > (e.kind == EM_FALLS ? 260 : 110) || dot(d, f) < -5) continue;
       int hi = L < 30 ? 2 : 1;
       float T = gTime;
+      if (e.kind == EM_FALLS) {  // a curtain of strands over the ledge, and the brook white with haste above it
+        const vec3 d_ = norm(vec3{falls::POOL.x - falls::LIP.x, 0, falls::POOL.y - falls::LIP.y}), sd{-d_.z, 0, d_.x};
+        const float t1 = sqrtf(2 * (e.p.y - falls::POOL_Y + .1f) / 9.8f);
+        for (int i = 0; i < 22; i++) {  // it spreads as it falls, as water does that has struck stone
+          const float q = (i - 10.5f) / 10.5f, h = sinf(i * 2.4f);
+          jet(v, f, e.p + sd * (q * 1.35f) + vec3{0, .06f, 0}, d_ * (2.0f + .42f * h + .06f * sinf(T * 2.3f + i)) + sd * (q * (.75f + .25f * sinf(i * 1.3f))), t1, .15f, .52f, .60f, 10 + i * .137f, 5 * hi);
+        }
+        const Hills &H = hills();
+        for (size_t i = 0; i + 1 < sizeof falls::FEED / sizeof *falls::FEED && L < 90; i++) {
+          const vec3 a = falls::FEED[i], b = falls::FEED[i + 1], w = norm(vec3{-(b.z - a.z), 0, b.x - a.x});
+          for (int c = 0; c < 4; c++) {
+            const vec3 p0 = lerp(a, b, c / 4.f), p1 = lerp(a, b, (c + 1) / 4.f);
+            const float y0 = H.y(p0.x, p0.z) + .20f, y1 = H.y(p1.x, p1.z) + .20f, s0 = -(i * 4 + c) * .75f, s1 = s0 - .75f;
+            for (float o : {-.55f, .0f, .55f}) {
+              vec3 k[4] = {vec3{p1.x, y1, p1.z} + w * (o - .34f), vec3{p1.x, y1, p1.z} + w * (o + .34f), vec3{p0.x, y0, p0.z} + w * (o + .34f), vec3{p0.x, y0, p0.z} + w * (o - .34f)};
+              float q[4][2] = {{-1, s1}, {1, s1}, {1, s0}, {-1, s0}};
+              if (const float z = dot((k[0] + k[2]) * .5f - v.eye, f); z > .2f) quad(z, k, q, {.90f, .95f, 1.f}, .42f, JET, i * .31f + c * .17f + o, .12f);
+            }
+          }
+        }
+      }
       if (e.kind == 0)
         for (int i = 0; i < 12; i++) {
           float q = (i - 5.5f) / 5.5f, h = sinf(i * 2.4f);
@@ -53239,11 +53376,12 @@ struct Ears {
     float g[3] = {};
     vec3 at[3];
     for (const Emitter &e : W.emit) {
-      int k = e.kind == 0 ? 0 : e.kind == 1 || e.kind == 4 ? 1 : e.kind == 2 ? 2 : -1;
+      const bool big = e.kind == EM_FALLS;
+      int k = e.kind == 0 || big ? 0 : e.kind == 1 || e.kind == 4 ? 1 : e.kind == 2 ? 2 : -1;
       if (k < 0) continue;
       vec3 d = e.p - p;
-      if (fabsf(d.x) + fabsf(d.z) > 90) continue;
-      float a = fall(len(d), k == 2 ? 3.2f : e.kind == 4 ? 4.f : 6.f);
+      if (fabsf(d.x) + fabsf(d.z) > (big ? 180 : 90)) continue;
+      float a = fall(len(d), big ? 15.f : k == 2 ? 3.2f : e.kind == 4 ? 4.f : 6.f);
       if (a > g[k]) {
         g[k] = a;
         at[k] = e.p;
@@ -59926,6 +60064,12 @@ struct WalkNet {
       for (float a = z.x + 4; a < z.y; a += 38) p.push_back({-471.5f, CURB, a});
       auto n = strip(p, PIER, -3.2f, 3.2f);
       for (size_t i = 1; i < n.size(); i += 3) tie(n[i], 20, PIER, 1 << PIER);
+    }
+    {  // round the lawns of the green pier, out over the river and back
+      const vec3 in{-471.5f, CURB, 171}, back{-471.5f, CURB, 211.2f};
+      const int a = split(nearest(in, 4), in), b = split(nearest(back, 4), back);
+      const auto n = strip({{-484, CURB, in.z}, {-645.3f, CURB, in.z}, {-645.3f, CURB, back.z}, {-484, CURB, back.z}}, PIER, -1.6f, 1.6f);
+      join(a, n.front(), PIER, -1.6f, 1.6f), join(n.back(), b, PIER, -1.6f, 1.6f);
     }
     {
       const float x = avX(A1) + 8 + 2.4f;
@@ -89424,7 +89568,7 @@ struct Chart {
              {fair::NAME, {-1474, 540}, 0},          {"THE MUD BOWL", {fair::AX, fair::AZ}, 1},
              {"QUARRY MOTOCROSS", {-1696, 606}, 0},  {"EXPORT TERMINAL", {-1208, 585}, 0},    {"CLIFF ROAD", {-1352, 110}, 1},
              {"MARINA", {-1222, -399}, 1},           {"COFFEE WORKS", {-1240, -165}, 1},      {"TANK FARM", {-1291, 830}, 1},
-             {"SLANT TOWER", mid(ALEX, 53), 1},      {"KNUCKLE MOUNTAIN", LOOKOUT, 0},        {"LAKE WANNAGO", LAKE, 0},
+             {"SLANT TOWER", mid(ALEX, 53), 1},      {"KNUCKLE MOUNTAIN", LOOKOUT, 0},        {"WANNAGO FALLS", falls::POOL, 1},        {"LAKE WANNAGO", LAKE, 0},
              {"BOAT LANDING", {-2262, 262}, 1},      {"THE LEAP", LEAP, 1},                   {"CABIN", CABIN, 1},
              {"CAMP", CAMP, 1},                      {"FIRE ROAD 9", {-2853, -1034}, 1}};
     for (int law = 0; law < 2; law++) {

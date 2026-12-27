@@ -93,11 +93,18 @@ The woods were silent, because only the park and the lawns of New Jersey counted
 ### Places, and a reason to go there
 Lake Wannago Leap (a jump from the hairpin, 206 m far in a sports car), the lookout with its mast on the top, a cabin with a shotgun, a camp with a rifle, picnic lots, boards, viewers for a dollar (`PR_VIEWER`), a landing place for the helicopter beside the summit (-2992, -303), a floating dock with two Marlins and two Skeeters on the lake. The map draws hills, lake, trails and marks.
 
+`suite land` (31 limits, 26 December) holds all of this: the leap ends in the lake, sports car and van arrive on the mountain without losing the ground, a boat can be taken at the dock, what is drawn lies on what carries, and the falls below.
+
+### The falls (26 December)
+At the end of the Falls Trail a brook comes down the foot of the mountain, leaps eleven metres over a ledge into a gorge, rests in a pool and runs past the cabin into the lake. **One plan, `namespace falls`,** says where all of it is; land, water, spray, sound and tests ask it.
+- The gorge is cut into the net of heights before the trail is laid (`falls::cut`), so feet, wheels and the picture agree there as everywhere. Its wall is as steep as a net of two metres allows.
+- The curtain is made of 22 strands (`Fx::streams`, a jet with a seed above 10 holds together longer in the shader); drops, spray and foam where it comes down; from farther than a near tile it is a white sheet. Pool and brook are river water.
+- It is heard from 180 m as an open hydrant is, only bigger. `lab see falls fallsall fallspool fallsnight`.
+
 ### Seen and measured
 - Seen (drawn by the processor, Medium): roads, rim, lake, lot, top, woods from 60, 150 and 300 m above and from the forest floor, all places; by day, at 18:00, at night, in rain. From the air at Low and High as well.
 - Without a driver: 380,000 triangles and 370 calls in the wood, 1.1 million and 595 on the rim with all of the city in view. Midtown as before.
 - Not measured: time on a graphics card.
 
 ### Open
-- The Falls Trail beside the lake has no falls yet: a gorge, falling water, mist, its sound.
-- A part "land" for the suite. A close look at LOW and HIGH in the wood.
+- A close look at LOW and HIGH in the wood.

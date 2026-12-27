@@ -275,4 +275,18 @@ static void plants(float hour) {
   show("plants_firs", a, {-2, 1.7f, 9.5f}, {2, 5.2f, 0}, 75);
   t->plants = keep;
 }
+// lab heights x0 x1 z0 z1 step: the land outside the city in metres above the lake, as a table; steep places are marked: / more than 1 in 2, # more than 1 in 1
+static void heights(float x0, float x1, float z0, float z1, float g) {
+  const Hills &H = hills();
+  printf("       ");
+  for (float x = x0; x <= x1; x += g) printf("%6.0f", x);
+  for (float z = z0; z <= z1; z += g) {
+    printf("\n%6.0f ", z);
+    for (float x = x0; x <= x1; x += g) {
+      const float s = hillSpot(x, z).steep;
+      printf("%5.1f%c", H.y(x, z) - LAKE_Y, s > 1 ? '#' : s > .5f ? '/' : ' ');
+    }
+  }
+  printf("\n");
+}
 }  // namespace lab

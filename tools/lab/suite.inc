@@ -599,6 +599,58 @@ static void partMap() {
   court.must(holes == 0, "there is ground everywhere");
   court.most(fmt("triangles of the heaviest tile (%s)", where.c_str()), (float)top, 330000);
 }
+// ---- the land outside the city --------------------------------------------------------------
+static void partLand() {
+  for (int k : {VK_SPORT, VK_SPORTBIKE}) {
+    const Dive o = dive(k);
+    court.want(fmt("the leap, %s", VEH[k].name), o.far, 150, 330, " m");
+    court.must(o.wet, fmt("the leap, %s ends in the lake", VEH[k].name));
+  }
+  static const struct { int road; bool back; int kind; const char *name; float grip, most; } GO[] = {
+      {HR_UP, false, VK_SPORT, "up the mountain in a sports car", 9, 230}, {HR_UP, true, VK_VAN, "down in a van", 5, 290}, {HR_LAKE, false, VK_MUSCLE, "to the lake", 9, 40}};
+  for (auto &g : GO) {
+    const Climb o = climb(g.road, g.back, g.kind, g.grip);
+    court.must(o.there, std::string(g.name) + ": he arrives");
+    court.most(std::string(g.name) + ", time", o.secs, g.most, " s");
+    court.most(std::string(g.name) + ", without a wheel on the road", o.air, .25f, " s");
+    court.most(std::string(g.name) + ", wheels in the road", o.sink, .15f, " m");
+    court.most(std::string(g.name) + ", hardest push from below", o.bump, 2.4f, " g");
+  }
+  {
+    const Cruise o = cruise();
+    court.must(o.taken, "a boat can be taken at the dock on the lake");
+    court.most("it rides at the level of the lake", o.off, .45f, " m");
+  }
+  Fit f;
+  int n = 0;
+  auto holds_ = [](const Tile &t, vec2 p) { return p.x >= t.x0 && p.x < t.x1 && p.y >= t.z0 && p.y < t.z1; };
+  for (auto &t : W.tile)
+    if (t->kind == TK_HILL && (n++ % 5 == 0 || holds_(*t, falls::POOL) || holds_(*t, LAKE))) fit(*t, f);
+  court.most(fmt("what is drawn lies off what carries (%.0f %.0f)", f.where.x, f.where.z), f.off, .02f, " m");
+  // the falls: high enough to be some, water where the land leaves room for it, and the trail leads there
+  const Hills &H = hills();
+  const float lip = H.y(falls::LIP.x, falls::LIP.y), foot = H.y(falls::POOL.x - 8.2f, falls::POOL.y);
+  court.want("height of the falls", lip - falls::POOL_Y, 10.5f, 14, " m");
+  court.most("the rock behind them stands back at the foot", foot - falls::POOL_Y, 3.5f, " m");
+  court.want("depth of the pool", falls::POOL_Y - H.y(falls::POOL.x, falls::POOL.y), .8f, 1.4f, " m");
+  float dry = 0, drown = 0, up = 0;
+  for (size_t i = 0; i + 1 < sizeof falls::RUN / sizeof *falls::RUN; i++)
+    for (int k = 0; k < 8; k++) {
+      const vec3 p = lerp(falls::RUN[i], falls::RUN[i + 1], k / 8.f);
+      dry = std::max(dry, H.y(p.x, p.z) - p.y), drown = std::max(drown, p.y - H.y(p.x, p.z)), up = std::max(up, falls::RUN[i + 1].y - falls::RUN[i].y);
+    }
+  court.most("the bed of the brook comes out of the water", dry, .05f, " m");
+  court.most("depth of the brook", drown, 1.3f, " m");
+  court.most("it runs uphill", up, 0, " m");
+  const vec3 end = H.line[HR_FALLS].p.back();
+  court.most("from the end of the Falls Trail to the pool", len(vec2{end.x, end.z} - falls::POOL), 16, " m");
+  court.want("the end of the trail above the pool", end.y - falls::POOL_Y, -.6f, 3, " m");
+  quiet();
+  alone = false;
+  visit(footing(-560, 171), 15, 8);
+  court.want("people on the green pier at three", (float)crowd().all(), 30, 260);
+  alone = true;
+}
 // ---- what a picture may cost ----------------------------------------------------------------
 static void partCost() {
   struct Aim {
@@ -946,7 +998,7 @@ static void partGround() {
   for (const Cover &c : COVER) {
     const Covered day = covered(c, 14), night = covered(c, 22.5f);
     const std::string n = c.name;
-    court.most(n + fmt(", its strongest echo in itself (%.2f m on)", day.every), day.echo, .34f);
+    court.most(n + fmt(", its strongest echo in itself (%.2f m on)", day.every), day.echo, .36f);  // .55 and more where one saw it, .34 in the last place on some processors
     court.most(n + ", at night as much blue as", night.rgb.z / std::max(night.rgb.x, night.rgb.y), .92f, " of its red or green");
     court.most(n + ", and as much green as", night.rgb.y / night.rgb.x, std::max(1.f, day.rgb.y / day.rgb.x) + .05f, " of its red");
   }
@@ -1087,7 +1139,7 @@ static void partFair() {
   court.want("visitors in the evening", (float)eve.all, 90, 230);
   court.least("behind the counters and at the gates", (float)eve.sells, 14);
   court.least("some have a balloon or a bear", (float)(eve.balloons + eve.bears), 6);
-  const Doing at = doing();
+  const Doing at = doing(80);  // whoever looks on stands there for half a minute, so less than two or three minutes say little
   court.least("at any moment some try the games or buy something", at.plays + at.buys, 3);
   court.least("some look on at the rides", at.looks, 1.5f);
   court.least("some eat and drink", at.treats, 1.5f);
@@ -1233,6 +1285,7 @@ static const struct Part {
     {"story", partStory},
     {"zoo", partZoo},
     {"map", partMap},
+    {"land", partLand},
     {"craft", partCraft},
     {"fire", partFire},
     {"town", partTown},

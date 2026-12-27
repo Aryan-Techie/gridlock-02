@@ -53,3 +53,8 @@ aireast    1900 300  -300   30  -18   70  15   0
 airnorth    616 250  -900  -90  -14   70  15   0
 airnight    616 250  1000   90  -18   70  22   0
 fifthend    792 1.8  1010   92    3   60  15   0
+# the falls at the end of the Falls Trail
+falls     -2603 ~1.7  134   182   9   66  15   0
+fallsall  -2572 ~5    139   187   4   60  15   0
+fallspool -2614 ~1.9  139   208  14   74  16.5 0
+fallsnight -2603 ~1.7 134   182   9   66  22   0

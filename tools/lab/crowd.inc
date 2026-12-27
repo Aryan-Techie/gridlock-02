@@ -68,7 +68,7 @@ static void crowds() {
     const char *name;
     float x, z;
   } PLACES[] = {{"the skate block", -10, 10},  {"theater district", 440, 60}, {"midtown", 595, 330},  {"garment district", 180, 640}, {"hell's kitchen", -330, 60},
-                {"the east side", 1130, 250}, {"the upper side", 180, -1010},    {"park", 420, -1160},     {"piers", -690, -270},          {"palisade heights", -1550, 80},
+                {"the east side", 1130, 250}, {"the upper side", 180, -1010},    {"park", 420, -1160},     {"the promenade", -471, 60},    {"the green pier", -560, 171}, {"palisade heights", -1550, 80},
                 {"the fair", -1489, 478}};
   static const float HOURS[] = {4, 8, 13, 18, 22};
   printf("%-18s", "bodies+figures/stay");

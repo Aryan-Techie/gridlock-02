@@ -41,7 +41,7 @@ static const struct Test {
   std::function<int(const Args &)> run;
 } TESTS[] = {
     // held against limits
-    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map save sound models zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
+    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map land save sound models zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
     // driving
     {"drive", "[kind]", false, [](const Args &q) { const int k = q.whole(2, -1); return drive(k < 0 ? 0 : k, k < 0 ? VK_SPORTBIKE : k + 1), 0; }},
     {"crash", "", false, [](const Args &) { return crash(), 0; }},
@@ -137,6 +137,7 @@ static const struct Test {
     {"smooth", "", false, [](const Args &) { return smooth_(), 0; }},
     {"hitch", "[km/h]", false, [](const Args &q) { return hitch(q.num(2, 110)), 0; }},
     {"land", "", false, [](const Args &) { return land(), 0; }},
+    {"heights", "x0 x1 z0 z1 step", false, [](const Args &q) { return heights(q.num(2, -2640), q.num(3, -2520), q.num(4, 80), q.num(5, 200), q.num(6, 8)), 0; }},
     {"portraits", "", true, [](const Args &) { return portraits(), 0; }},
     {"plants", "[hour]", true, [](const Args &q) { return plants(q.num(2, 15)), 0; }},
     {"cost", "[place]", false, [](const Args &q) { return cost(q.word(2)), 0; }},
