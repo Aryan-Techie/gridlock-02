@@ -534,6 +534,7 @@ static void *glFind(const char *n) {
   if ((intptr_t)p <= 3 && (intptr_t)p >= -1) p = (void *)GetProcAddress(GetModuleHandleW(L"opengl32.dll"), n);
   return p;
 }
+void *gwGL(const char *name) { return glFind(name); }
 bool gwOpen(int w, int h, const char *title, void (*on)(const GwEvent &)) {
   const HINSTANCE in = GetModuleHandleW(nullptr);
   WNDCLASSEXW c = {sizeof c};

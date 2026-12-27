@@ -247,7 +247,10 @@ static void *find(const char *n) {
 }  // namespace nothing
 
 void *esFind(const char *name, void *(*get)(const char *));  // es.cpp
+static void *(*anyGL)(const char *) = nullptr;
+void *gwGL(const char *name) { return anyGL ? anyGL(name) : nullptr; }
 void gwLoadGL(void *(*get)(const char *), bool es) {
+  anyGL = get;
 #define X(n, T) \
   if (!(gw_##n = (T)(get ? es ? esFind(#n, get) : get(#n) : nothing::find(#n)))) gwFail("The graphics driver lacks " #n ".");
 #include "../windows/gl_functions.inc"

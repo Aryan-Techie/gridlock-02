@@ -131,6 +131,7 @@ int gwMark();                  // the graphics chip notes when it has done all t
 double gwMarkTime(int mark);   // when that was, on the clock of gwNow(); waits for it, and may be asked once for every mark. 0: it never came
 double gwWorked(bool all);     // seconds a core has worked for this thread, or for all threads of the program together
 float gwCore(int &core);       // the core this thread is on, and at how many GHz it runs just now; 0 where the system does not say
+void *gwGL(const char *name);  // an OpenGL function that the game itself never calls, or null
 #ifdef __ANDROID__
 void gwSwapEvery(int n);  // show a picture on every n-th beat of the screen
 // Fingers: what is 0 down, 1 moved, 2 up, 3 taken away by the system; x and y are shares of the picture from the top left.

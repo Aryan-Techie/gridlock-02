@@ -27,8 +27,13 @@ struct Window {
   }
   void event(const GwEvent &e) {
     if (e.type == GwEvent::PLACE) fresh = true;
-    if (e.type == GwEvent::AWAY) away();
     if (e.type == GwEvent::CLOSE) quit = true;
+    if (bench.on) {  // it has a game of its own, which nobody pauses or saves
+      bench.broken |= e.type == GwEvent::PLACE || e.type == GwEvent::AWAY;
+      bench.key |= e.type == GwEvent::KEY && e.down;
+      return;
+    }
+    if (e.type == GwEvent::AWAY) away();
     if (e.type == GwEvent::KEY && ready) {
       if (e.code == 53 && e.down && game.mode == Game::TITLE && front.page == Front::HOME) {  // "back" on the title leaves
         quit = true;
@@ -74,7 +79,8 @@ struct Window {
   }
   void loading(float k) {
     static double t0 = now(), said = -1;
-    if (const double t = now(); t - said > .9 || said < 0) said = t, fprintf(stderr, "loading %.0f%% after %.1f s\n", k * 100, t - t0);
+    static const bool all = getenv("GRIDLOCK_BENCH");
+    if (const double t = now(); all || t - said > .9 || said < 0) said = t, fprintf(stderr, "loading %.0f%% after %.1f s\n", k * 100, t - t0);
     gwPump();
     place();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -91,6 +97,10 @@ void Window::run() {
     if (!window.ready) return;
     x *= ink.W, y *= ink.H;
     const int m = game.mode;
+    if (bench.on) {
+      bench.key |= what == 2;
+      return;
+    }
     if (what == 0)
       touch.down(id, x, y, m);
     else if (what == 1)
@@ -105,7 +115,8 @@ void Window::run() {
   saves.open(Saves::folder());
   game.init([this](float k) { loading(k); });
   game.warm(0, pw, ph, 1, [this](float k) { loading(.95f + .05f * k); });
-  fprintf(stderr, "loaded in %.1f s\n", now() - t0);
+  bench.loaded = now() - t0;
+  fprintf(stderr, "loaded in %.1f s, %d programs for the graphics chip took %.1f s of them\n", bench.loaded, gProgs.n, gProgs.took);
   game.in = Input();
   R.scale = gov.scale;
   gov.every = gov.least = gwHz() > 100 ? 2 : 1;
@@ -118,6 +129,16 @@ void Window::run() {
     ears.away = !gwActive();
     if (!gwSeen()) continue;
     if (!gwActive() && game.mode == Game::PLAY) away();
+    if (bench.due()) {
+      bench.run(pw, ph, [this] {
+        gwPump();
+        place();
+        return !quit;
+      });
+      gwSwapEvery(gov.every);
+      last = 0;
+      continue;
+    }
     picture();
   }
   saves.quit();

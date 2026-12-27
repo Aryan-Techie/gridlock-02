@@ -77,7 +77,7 @@ struct Window {
       return;
     }
     if (e.type == GwEvent::TICK) {
-      if (ready) picture();
+      if (ready && !bench.on) picture();
       return;
     }
     if (e.type == GwEvent::METER) {
@@ -90,6 +90,10 @@ struct Window {
         return;
       }
       quit |= e.code == 1 ? sure() : true;
+      return;
+    }
+    if (bench.on) {  // it has a game of its own, which nobody pauses
+      bench.key |= (e.type == GwEvent::KEY || e.type == GwEvent::LEFT) && e.down;
       return;
     }
     if (e.type == GwEvent::AWAY) {
@@ -243,7 +247,8 @@ void Window::run() {
   saves.open(Saves::folder());
   game.init([this](float k) { loading(k); });
   game.warm(0, pw, ph, scale, [this](float k) { loading(.95f + .05f * k); });
-  fprintf(stderr, "loaded in %.1f s\n", now() - t0);
+  bench.loaded = now() - t0;
+  fprintf(stderr, "loaded in %.1f s, %d programs for the graphics chip took %.1f s of them\n", bench.loaded, gProgs.n, gProgs.took);
   fflush(stderr);
   game.in = Input();
   held.none(game.in);
@@ -261,6 +266,14 @@ void Window::run() {
       if (gwActive() && gwPointerInside()) grab(true);
     }
     if (menus != m0) labels();  // back in the street the mouse looks around again
+    if (bench.due()) {
+      bench.run(pw, ph, [this] {
+        gwPump();
+        place();
+        return !quit;
+      });
+      continue;
+    }
     const bool here = gwActive(), see = gwSeen();
     ears.away = !here || (hidden > 0 && now() - hidden > 1);
     if (!here) away();

@@ -439,7 +439,7 @@ static struct Laps {
   };
   bool on = false;
   double took[N] = {}, work[N] = {};  // seconds by the clock, and those of them in which this thread had a core. The rest it has waited for the driver or for its helpers
-  Clock::time_point at;
+  Clock::time_point at, when[N];      // when: a mark was passed the last time
   double had = 0;
   static double worked() {
 #ifdef GW_PLATFORM
@@ -456,7 +456,7 @@ static struct Laps {
     const auto t = Clock::now();
     const double w = worked();
     took[p] += std::chrono::duration<double>(t - at).count(), work[p] += w - had;
-    at = t, had = w;
+    at = when[p] = t, had = w;
   }
 } laps;
 
@@ -2173,7 +2173,12 @@ static GLuint compileStage(GLenum t, const char *name, const char *src, bool com
   }
   return s;
 }
+static struct {
+  int n = 0;
+  double took = 0;
+} gProgs;  // how many the driver has translated, and the seconds that took: on a phone it is most of the start
 static Prog makeProg(const char *name, const char *vs, const char *fs, const std::string &defs = "", bool vsCommon = false, bool fsCommon = true) {
+  const auto began = std::chrono::steady_clock::now();
   Prog p;
   p.id = glCreateProgram();
   GLuint a = compileStage(GL_VERTEX_SHADER, name, vs, vsCommon, defs), b = compileStage(GL_FRAGMENT_SHADER, name, fs, fsCommon, defs);
@@ -2202,6 +2207,10 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
     GLint l = glGetUniformLocation(p.id, q.first);
     if (l >= 0) glUniform1i(l, q.second);
   }
+  const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - began).count();
+  gProgs.n++, gProgs.took += s;
+  static const bool say = getenv("GRIDLOCK_BENCH");
+  if (say) fprintf(stderr, "BENCH program name=\"%s\" ms=%.0f\n", name, s * 1000);
   return p;
 }
 
@@ -91022,10 +91031,20 @@ struct Front {
       case 9:
         gWatch.on = !gWatch.on;
         break;
+      case 10:
+        test = true;
+        break;
     }
   }
-  int look = -1;  // the quality he has chosen, or -1: nobody has yet
-  static const int OPT_N = 10, OPT_H = 40;
+  int look = -1;      // the quality he has chosen, or -1: nobody has yet
+  bool test = false;  // he wants to know how fast this machine is: the window starts shared/bench.inc
+  static const int OPT_N = 11;
+#ifdef GW_PLATFORM
+  int opts() const { return title ? OPT_N : OPT_N - 1; }  // the test takes the city for itself, so nobody finds it in the middle of a game
+#else
+  int opts() const { return OPT_N - 1; }
+#endif
+  float optH = 40;  // how high a line of that page is
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"},
@@ -91039,6 +91058,7 @@ struct Front {
            : i == 6 ? T[cars]
            : i == 8 ? Q[look < 0 ? R.tier : look]
            : i == 9 ? gWatch.on ? "SHOWN" : "OFF"
+           : i == 10 ? "START"
            : player.belt ? "ON, ALWAYS"
                          : "OFF";
   }
@@ -91195,15 +91215,15 @@ struct Front {
     }
     if (page == OPTIONS) {
       if (dy) {
-        opt = (opt + dy + OPT_N) % OPT_N;
+        opt = (opt + dy + opts()) % opts();
         tick_();
       }
-      if (mv && at >= 200 && at < 200 + OPT_N) opt = at - 200;
+      if (mv && at >= 200 && at < 200 + opts()) opt = at - 200;
       if (dx)
         option(opt, dx);
       else if (ok)
         option(opt, 1);
-      else if (ck && at >= 200 && at < 200 + OPT_N) {
+      else if (ck && at >= 200 && at < 200 + opts()) {
         opt = at - 200;
         option(opt, mouse.x < valueX ? -1 : 1);
       }
@@ -91301,10 +91321,10 @@ struct Front {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = title ? 262 : 160,
-                bh = std::min(H - by - 74, page == OPTIONS ? 98 + OPT_N * OPT_H - 14.f
-                                           : page == STATS ? 404.f
-                                                           : 999.f);
+    const bool many = title && page == OPTIONS;  // its lines need all the room there is below the name
+    const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = many ? 184 : title ? 262 : 160, room = H - by - (many && gTouch ? 24 : 74);
+    optH = std::min(40.f, (room - 84) / opts());
+    const float bh = std::min(room, page == OPTIONS ? 84 + opts() * optH : page == STATS ? 404.f : 999.f);
     if (title) {
       float z = std::min(142.f, W_ * .105f);
       if (page == HOME) {
@@ -91364,22 +91384,23 @@ struct Front {
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_HEART, IC_MAP, IC_WRENCH};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture", "Speed test, about a minute"};
+    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_HEART, IC_MAP, IC_WRENCH, IC_FLAG};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
-    for (int i = 0; i < OPT_N; i++) {
-      float yy = y + 96 + i * OPT_H;
+    for (int i = 0; i < opts(); i++) {
+      const float yy = y + 76 + (i + .5f) * optH, vh = std::min(30.f, optH - 5);
       bool on = i == opt;
-      if (on) ink.box(x + 18, yy - OPT_H * .5f + 1, w - 36, OPT_H - 2, 8, C(0x34313b));
+      if (on) ink.box(x + 18, yy - optH * .5f + 1, w - 36, optH - 2, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
-      ink.box(vx, yy - 15, vw, 30, 6, C(on ? Ink::CAB : 0x24222a));
+      ink.box(vx, yy - vh * .5f, vw, vh, 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
-      for (float s : {-1.f, 1.f}) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - OPT_H * .5f, w - 36, OPT_H, 200 + i});
+      for (float s : {-1.f, 1.f})
+        if (i != 10) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      spots.push_back({x + 18, yy - optH * .5f, w - 36, optH, 200 + i});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -92436,6 +92457,10 @@ struct Pacer {
     flip = b;
   }
 };
+
+#ifdef GW_PLATFORM
+#include "shared/bench.inc"
+#endif
 
 #if defined(_WIN32) && !defined(GAME_TEST)
 #include "windows/window.inc"
