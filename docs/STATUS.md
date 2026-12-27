@@ -24,13 +24,13 @@ How to work: `AGENTS.md`. How to test: `tools/README.md`.
 | Animals, fire | 18 kinds, by place and hour, from cats in the streets to a bear in the hills; fire that spreads by what burns | `reports/wild.md` |
 | Events | the Clifftop Fair above the Hudson: big wheel, flying chairs, carousel, all to ride, food to buy, two hundred visitors in the evening; the Mud Bowl beside it with Crunch Night: ten drivers with names, numbers and painted cars, heats from six in the evening until one, a gate, a crew for the wrecks, a thousand people in the stands who clap, jump up and run from a shot, and a car for hire to drive in it himself | `reports/events.md` |
 | People | the streets fill and empty with the hour, quiet between two and five at night, also on the promenade and the green pier; near ones talk, shop and call the police, far ones run from a shot too | `reports/world.md`, `lab crowds` |
-| Land | a mountain with a road, a lake, woods, a waterfall, places to find; from the air a city that goes on beyond the map | `reports/wild.md`, `reports/gfx_city.md` 12 |
+| Land | a mountain with a road, a lake, woods, a waterfall, clear water with the net of sunlight on its bed, places to find; from the air a city that goes on beyond the map | `reports/wild.md`, `reports/gfx_city.md` 12 |
 | Speed | far people and cars on several cores, tiles sent in slices, cheaper shadows; processor limits in the suite | `reports/gfx_speed.md` |
 
 The Mac: nobody has built the game there since the work on Windows and Android began.
 
 ## How it is kept whole
-- `bash tools/lab/lab.sh suite` plays every system of the game by script and holds what comes out against limits, about 1,130 of them. Limits for times are stretched by how slow the machine is at that moment (`pace()`). GitHub does the same on every push, builds the Windows game and the app, and starts the app in Android.
+- `bash tools/lab/lab.sh suite` plays every system of the game by script and holds what comes out against limits, 1,110 of them, and 42 more on pictures it draws (`LAB_SEE=1`). Limits for times are stretched by how slow the machine is at that moment (`pace()`). GitHub does the same on every push, builds the Windows game and the app, and starts the app in Android.
 - `bash tools/lab/lab.sh` without a word lists all tests. `tour` shows the game as a player sees it, `see` takes pictures of places, `film <job>` of every stage of a job.
 - A limit says what the game is meant to be. If a change breaks one, either the change is wrong or the aim has moved, and then the limit is changed on purpose, with a reason.
 
@@ -42,7 +42,7 @@ In this order, unless a look at the game says otherwise. Small enough for one co
 2. *Twelve effects everywhere*, realistic and still quick, on the phone as well: grain, relief, matt and shiny parts, shade in corners, soft shadows, light through thin things, mirrors in water, light patterns on the bed of the water, bright rims, dusty air, glow, film-like tones. Which of them exist and where they are missing stands in `GRAPHICS.md`.
 
 **Open ends of what was built last**
-3. The mountain, the wood and the lake at LOW and HIGH have not been looked at closely.
+3. The processor time of a picture in midtown is close to its limit (6.7 to 7.1 of 7 ms in the lab, which is built with less optimisation than the game). What takes it: a quarter is packing people and cars for the graphics card (`brew`), a tenth looking for walls that hide something (`Renderer::hang`). `perf record` on `lab cost midtown` shows it.
 4. Queens from the air has plain streets without markings and cars.
 5. Grass close to the eye: single blades, and low sun that shines through them (`reports/gfx_city.md` 13).
 
