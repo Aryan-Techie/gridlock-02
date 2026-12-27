@@ -3158,8 +3158,9 @@ struct Renderer {
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0, haloVao = 0, haloVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
-  uint32_t omit = 0;  // see Omit, and only the speed test sets it
+  uint32_t omit = 0;  // see Omit. Only the speed test sets this and the next two
   Unseen unseen;
+  float coarse = 1;  // how many times as large as usual a detail has to be to show
   std::vector<Puddle> pud;
   vec4 rip[8], ship[8];  // ship: the four nearest ones: where, how fast along z, how broad; how long, how high their waves
   const float nearZ = .16f, farZ = 9600;  // as far as the last ridge behind the hills
@@ -4604,7 +4605,7 @@ struct Renderer {
     M.m[13] = 2 * plane;
     mat4 RVP = P * Vm * M;
     vec3 rcam{v.eye.x, 2 * plane - v.eye.y, v.eye.z};
-    const float px = 2 * tanf(v.fov * .5f) / H * std::max(q().small, lite ? 2.8f : 0.f) * (lite && !tier ? 1.3f : 1), crude = std::max(q().crude, lite ? 6.f : 0.f);
+    const float px = 2 * tanf(v.fov * .5f) / H * std::max(q().small, lite ? 2.8f : 0.f) * (lite && !tier ? 1.3f : 1) * coarse, crude = std::max(q().crude, lite ? 6.f : 0.f);
     auto TX = [crude](int c) { return R[c] / SM * crude; };
     const Cull view(VP, true);
     hang(view, VP, v.eye);

@@ -42,7 +42,7 @@ class Run:
                 self.done = True
 
     def same(self):  # only runs with the same settings can be compared
-        return tuple(self.begin.get(k) for k in ('version', 'chip', 'screen', 'scale', 'tier', 'lite', 'floor', 'near', 'pictures'))
+        return tuple(self.begin.get(k) for k in ('version', 'chip', 'screen', 'scale', 'tier', 'lite', 'look', 'near', 'pictures'))
 
 
 def mean(v):
@@ -75,7 +75,7 @@ def main(a):
                     break
     was = Run(old) if old else None
     b = now.begin
-    more = (', lite' if b['lite'] == '1' else '') + {'1': ', flat colours', '2': ', short shaders'}.get(b.get('floor'), '') + (', nothing beyond %s m' % b['near'] if b.get('near', '0') != '0' else '')
+    more = (', lite' if b['lite'] == '1' else '') + (', ' + b['look'] if b.get('look', 'own') != 'own' else '') + (', nothing beyond %s m' % b['near'] if b.get('near', '0') != '0' else '')
     print('%s, %s, %s %% of the lines, tier %s%s, %s pictures in each place, started in %s s' % (b['chip'], b['screen'], b['scale'], b['tier'], more, b['pictures'], b['loaded']))
     for r in runs:
         print('%s  %s' % (os.path.basename(r.path), '  ->  '.join(h.split(' ', 1)[1] if ' ' in h else h for h in r.heat)))

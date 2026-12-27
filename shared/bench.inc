@@ -16,7 +16,8 @@
 //   tier=0             the quality, 0 to 2
 //   lite               with the last resort of the renderer
 //   floor              the city in flat colours under one light and nothing else, the least that can be drawn of it: how quick the game could be at best
-//   floor=2            a step above that, what a weak phone might show: a short shader with two pictures, one look at the shadows, the sky and the haze, and smooth edges
+//   look=tex+sun+tone  in short shaders made of these pieces, see bench_looks.inc
+//   looks              the long form then tries what every such piece costs, and not the parts of a picture
 //   near=150           nothing that stands farther away than so many metres
 //   far                the long form tries what lies near, in the middle and far away, kind by kind, and not the parts of a picture
 //   trace              more pictures of which every pass is timed by itself, for tools/phone/counters.py
@@ -30,9 +31,10 @@ static std::string plus(std::string &s, const char *k, double v, int digits = 2)
 
 // ---- what it is asked for ----
 struct Order {
-  bool deep = false, lite = false, far = false, trace = false, quit = false;
+  bool deep = false, lite = false, far = false, looks = false, trace = false, quit = false;
   float scale = 0, near = 0;  // 0: as this kind of machine usually draws; everything
-  int n = 0, rounds = 4, tier = -1, bare = 0;
+  int n = 0, rounds = 4, tier = -1;
+  std::string look;  // empty: the game's own picture
   std::vector<std::string> only, parts;
   static bool in(const std::vector<std::string> &v, const char *n) { return std::find(v.begin(), v.end(), n) != v.end(); }
   void read(const char *s) {
@@ -55,7 +57,9 @@ struct Order {
       const float x = (float)atof(v.c_str());
       if (k == "long") deep = true;
       if (k == "lite") lite = v != "0";
-      if (k == "floor") bare = x > 1.5f ? 2 : 1;
+      if (k == "floor") look = "flat+tone+one+nosky";
+      if (k == "look") look = v;
+      if (k == "looks") looks = deep = true;
       if (k == "far") far = deep = true;
       if (k == "near" && x > 0) near = x;
       if (k == "trace") trace = true;
@@ -67,8 +71,9 @@ struct Order {
       if (k == "only") list(only);
       if (k == "parts") list(parts), deep = true;
       w.clear();
-      if (!*s) return;
+      if (!*s) break;
     }
+    if (looks && look.empty()) look = "tex+sun+above+haze+tone";
   }
 };
 
@@ -236,7 +241,7 @@ static std::vector<Target> targets(int pw, int ph) {
   for (int c = 0; c < 4; c++) o.push_back({R.smFb[c], fmt("shadow%d", c), Renderer::SM, Renderer::SM, "d16", 1});
   for (int c = 0; c < 2; c++) o.push_back({R.keepFb[c], fmt("keep%d", c + 1), Renderer::SM, Renderer::SM, "d16", 1});
   o.push_back({R.roofFb, "roof", 512, 512, "d24", 1});
-  o.push_back({R.msFb, "scene", R.W, R.H, "rgba16f+d32f", 4});
+  o.push_back({R.msFb, "scene", R.W, R.H, R.omit & NO_RESOLVE ? "look+d24" : "rgba16f+d32f", 4});
   add(R.zT, "halfdepth", "r32f"), add(R.aoT, "occlusion", "rg16f"), add(R.aoB, "blur", "rg8"), add(R.airT, "air", "r11g11b10f"), add(R.hdr, "resolve", "rgba16f");
   add(R.halfT, "half", "rgba16f"), add(R.ssrT, "reflections", "rgba16f"), add(R.refl, "mirror", "rgba16f"), add(R.eyeT, "meter", "rgba16f");
   for (int i = 0; i < Renderer::BL; i++) add(R.bloom[i], fmt("glow%d", i + 1), "r11g11b10f");
@@ -354,6 +359,8 @@ static struct Fresh {
   PFNGLBINDFRAMEBUFFERPROC bind = nullptr;
   PFNGLINVALIDATEFRAMEBUFFERPROC drop = nullptr;
   bool on = false, deep = false;
+  GLenum rate = 0;  // how many points of the main pass share a colour, if the driver knows how to
+  void(APIENTRY *share)(GLenum) = nullptr;
   GLuint now = 0;
   std::vector<GLuint> all, left;
   bool ready() { return drop || (drop = (PFNGLINVALIDATEFRAMEBUFFERPROC)gwGL("glInvalidateFramebuffer")); }
@@ -372,7 +379,10 @@ static void freshOn() {
       const GLenum z = GL_DEPTH_ATTACHMENT;
       fresh.drop(t, 1, &z);
     }
-    if (t != GL_READ_FRAMEBUFFER) fresh.now = f;
+    if (t != GL_READ_FRAMEBUFFER) {
+      if (fresh.rate && (f == R.msFb) != (fresh.now == R.msFb)) fresh.share(f == R.msFb ? fresh.rate : 0x96A6);  // one by one again
+      fresh.now = f;
+    }
     fresh.bind(t, f);
     const auto i = std::find(fresh.left.begin(), fresh.left.end(), f);
     if (t == GL_READ_FRAMEBUFFER || i == fresh.left.end()) return;
@@ -445,48 +455,7 @@ static std::function<void()> dressed(const Words &w) {  // what changes the scen
   };
 }
 
-// The least that can be drawn of the city: its shapes in flat colours under one light, one sample a point in 32 bits, and no other pass but the one that brings that to the screen. No
-// setting of the graphics can be quicker with the same shapes, and what the processor still does meanwhile none of them takes away. The second step shows what a short shader costs: one that
-// needs few registers, reads two pictures and the shadow once, with the haze and the sky, and with four samples that never leave the tile.
-static struct Bare {
-  int step = 0;
-  std::function<void()> dress;
-  Prog last[2];
-  void set(int want) {
-    static const uint32_t OUT = NO_FIRST | NO_BREAK | NO_HALF | NO_FLOATS | NO_OCCLUSION | NO_AIR | NO_REFLECTIONS | NO_METER | NO_GLOW | NO_RESOLVE;
-    static const char *const AT = "vec3 Ng=normalize(cross(dFdx(vP),dFdy(vP)));", *const POST = "vec2 u=q; float t=uTime;";
-    static const std::string FLAT = std::string("oC=vec4(vC.rgb*(.45+.55*max(dot(normalize(vN.xyz),uSun),0.)),1.); return; ") + AT, SHORT = std::string(R"GLSL(
-  vec3 n_=normalize(vN.xyz),v_=uCam-vP; float f_=length(v_); int i_=vId&255; if(dot(n_,v_)<0.) n_=-n_;
-#ifdef P_CUT
-  if(i_==12){ float p_=float((vId>>8)&255)/255.; vec2 X=dFdx(vUV),Y=dFdy(vUV); if(textureGrad(uLeaf,vec3(leafUV(vUV,p_,X,Y),leafLayer(p_,length(dFdx(vP))/max(length(X),1e-7))),X,Y).a<.5) discard; }
-#endif
-  vec2 q_=abs(n_.y)>.7?vP.xz:vec2(vP.x+vP.z,vP.y); int c_=f_<11.?0:f_<44.?1:f_<160.?2:3; vec3 t_=(uSh[c_]*vec4(vP+n_*(.03+f_*.004),1.)).xyz*.5+.5;
-  float s_=max(dot(n_,uSun),0.)*texture(uShadow,vec4(t_.xy,float(c_),t_.z-.0003));
-  vec3 k_=vC.rgb*(.55+.45*texture(uNoise,q_*.11).r+.45*texture(uWear,q_*.37).r)*(mix(uPal[9].rgb,uPal[8].rgb,n_.y*.5+.5)+uSunCol*s_)+vC.rgb*(float((vId>>16)&255)/255.*8.*uGain);
-  oC=vec4(fogged(k_,vP),1.); return;
-  )GLSL") + AT, COPY = std::string("o=vec4(sqrt(texture(uTex,q).rgb),1.); return; ") + POST, TONE = std::string("o=vec4(sqrt(aces(texture(uTex,q).rgb*uExp)),1.); return; ") + POST;
-    if (want == step) return;
-    if (step) {
-      std::swap(R.post, last[step - 1]), dress();
-      if (fresh.on) freshOff();
-      storeOff();
-      R.omit = 0, step = 0;
-    }
-    if (!want) return;
-    const Words scene = {{AT, (want > 1 ? SHORT : FLAT).c_str()}}, post = {{POST, (want > 1 ? TONE : COPY).c_str()}};
-    Prog &l = last[want - 1];
-    if (!store.ready() || !(dress = dressed(scene)) || !(l.id || reword(post, [&] { l = makeProg("post", VS_FULL, FS_POST); }))) return;
-    step = want;
-    R.omit = want > 1 ? OUT : OUT | NO_MAPS | NO_SKY;
-    store.attachMs = (decltype(store.attachMs))gwGL("glFramebufferTexture2DMultisampleEXT");
-    if (want > 1)
-      storeOn(store.attachMs && offers("GL_EXT_multisampled_render_to_texture2") ? INSIDE : ONE, GL_R11F_G11F_B10F, GL_DEPTH_COMPONENT24);
-    else
-      storeOn(ONE, GL_RGBA8, GL_DEPTH_COMPONENT24);
-    if (fresh.ready()) freshOn(), fresh.deep = true;
-    std::swap(R.post, l), dress();
-  }
-} bare;
+#include "bench_looks.inc"
 
 static std::vector<Cut> cuts(bool far) {
   std::vector<Cut> o;
@@ -769,6 +738,7 @@ struct Bench {
   // ---- time ----
   void show(Shot &c, float dt, float share_) {
     fresh.picture();
+    load.draw();
     R.lite = o.lite || R.lite, R.gpuMs = 0;
     game.draw(view, dt, 0, *pw, *ph, share_);
     c.sent = std::chrono::duration<double>(laps.when[Laps::SEND].time_since_epoch()).count() + skew;
@@ -904,7 +874,7 @@ struct Bench {
       std::string q = fmt("pass place=%s i=%d name=%s", s.name, (int)i, t ? t->name.c_str() : "other");
       if (p.nth) q += fmt("+%d", p.nth);
       if (t) q += fmt(" size=%dx%d form=%s samples=%d", t->w, t->h, t->form, t->samples);
-      const bool z = t && strstr(t->form, "d32f"), only = t && t->form[0] == 'd';
+      const bool z = t && strstr(t->form, "+d"), only = t && t->form[0] == 'd';
       const GLbitfield need = z ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : only ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT;
       q += fmt(" begins=%s calls=%ld triangles=%ld figures=%ld sent=%ld programs=%ld", (p.wiped & need) == need ? "cleared" : p.copied ? "copied" : "loaded", p.calls, p.tris, p.figures, p.sent, p.progs);
       plus(q, "driver", p.driver * 1000), plus(q, "alone", alone[i]), plus(q, "row", row[i]);
@@ -979,11 +949,18 @@ struct Bench {
     for (auto &p : tap.pass) calls += p.calls, tris += p.tris;
   }
   bool dissect(const Spot &s) {
-    if (cut.empty()) cut = cuts(o.far);
+    if (cut.empty() && !o.looks) cut = cuts(o.far);
+    if (cut.empty()) {
+      cut.push_back({"lines100", "ALL THE LINES", [] {}, [] {}, 1, true, {}, {}});
+      cut.push_back({"lines55", "55 % OF THE LINES", [] {}, [] {}, .55f, true, {}, {}});
+      for (auto &q : looks.tries(o.look))
+        cut.push_back({q.first, q.first, [w = q.second] { looks.set(w); }, [w = o.look] { looks.set(w); }, 0, Looks::remakes(o.look, q.second), {}, {}});
+    }
     for (Cut &c : cut) c.with.clear(), c.without.clear();
     std::vector<Cost> whole;
     long calls, tris, c, t;
     count(calls, tris);
+    if (o.looks) load.start(15);
     for (Cut &q : cut) {
       if (!o.parts.empty() && !Order::in(o.parts, q.name.c_str())) continue;
       q.on(), count(c, t), q.off();
@@ -995,9 +972,10 @@ struct Bench {
       laps.on = true;
       const bool ok = turns(s, q);
       laps.on = false;
-      if (!ok) return false;
+      if (!ok) return load.n = 0, false;
       whole.insert(whole.end(), q.with.begin(), q.with.end());
     }
+    load.n = 0;
     static const char *KEY[] = {"chip", "draw", "work", "mcycles"};
     double d[2], m;
     std::string l = fmt("whole place=%s", s.name);
@@ -1045,7 +1023,7 @@ struct Bench {
     const float r = ink.W - 40;
     ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER), 1);
     const int lines = (int)(*ph * share + .5f);
-    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, o.bare > 1 ? "SHORT SHADERS" : o.bare ? "FLAT COLOURS" : Q[tier], o.lite ? " lite" : "",
+    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, looks.now.empty() ? Q[tier] : looks.now.c_str(), o.lite ? " lite" : "",
                                                    o.near > 0 ? fmt(", nothing beyond %.0f m", o.near).c_str() : "", o.n), 1);
     ink.checkRow(40, 68, ink.W - 80, 4, .85f);
   }
@@ -1144,7 +1122,7 @@ struct Bench {
     if (o.tier >= 0) R.choose(o.tier);
     tier = R.tier;
     R.budget = 1e9f, R.lite = false;
-    bare.set(o.bare);
+    if (!o.look.empty() && looks.ready()) looks.set(o.look);
     if (o.near > 0) R.unseen = {~0u, o.near, 1e9f};
 #ifdef __ANDROID__
     const float usual = .8f;
@@ -1156,8 +1134,8 @@ struct Bench {
     share = o.scale > 0 ? o.scale : usual;
     if (!o.n) o.n = many;
     skew = gwNow() - std::chrono::duration<double>(Laps::Clock::now().time_since_epoch()).count();
-    say(fmt("begin version=2 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d floor=%d near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
-            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, bare.step, o.near, o.n, gwNow(), loaded));
+    say(fmt("begin version=3 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
+            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, looks.now.empty() ? "own" : looks.now.c_str(), o.near, o.n, gwNow(), loaded));
     gwHold(false);
     static const char *const DEEP[] = {"title", "street", "times", "rain", "derby"};
     bool ok = true;
@@ -1174,7 +1152,7 @@ struct Bench {
       if (r.s) memory(s.name, all.empty()), all.push_back(r);
       if (ok && o.deep && (!o.only.empty() || std::find_if(std::begin(DEEP), std::end(DEEP), [&](const char *n) { return !strcmp(n, s.name); }) != std::end(DEEP))) ok = dissect(s);
     }
-    bare.set(0);
+    looks.end();
     R.omit = 0, R.unseen = Unseen(), game.plain = false;
     gwHold(true);
     say(fmt("end at=%.6f%s", gwNow(), ok ? "" : " stopped=1"));
