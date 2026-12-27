@@ -1331,6 +1331,71 @@ static void partDerby() {
   hero.cash = 500;
   court.must(!press(K_ACT, 3, [] { return hero.veh >= 0; }) && hero.cash == 500 && crunch.phase == CrunchNight::SHUT, "at one in the afternoon there is no derby");
 }
+// The speed test of the game itself, see speed.inc
+static void partBench() {
+  GLuint ids[FM_N + 5];
+  auto programs = [](GLuint *o) {
+    for (int f = 0; f < FM_N; f++) o[f] = R.scene[f].id;
+    o[FM_N] = R.resolve.id, o[FM_N + 1] = R.linz.id, o[FM_N + 2] = R.half.id, o[FM_N + 3] = R.ssrMix.id, o[FM_N + 4] = R.post.id;
+  };
+  programs(ids);
+  const float scale = R.scale;
+  const int tier = R.tier;
+  const bool lite = R.lite, off = saves.off;
+  R.tier = 0;  // as on a phone, for which it is made
+  std::vector<Said> once;
+  for (int turn = 0; turn < 2; turn++) {
+    speedTest("short,n=48");
+    const std::vector<Said> place = said("place"), drawn = said("driver");
+    court.want("places the short test gets to", (float)place.size(), 8, 8);
+    if (!turn) {
+      once = drawn;
+      for (auto &d : drawn) court.least(fmt("triangles of a picture, %s", d.word("place").c_str()), d["triangles"], 100000);
+      for (auto &p : place) {
+        const std::string name = p.word("name");
+        court.must(!std::isnan(p["work"]) && p.k.count("out") == 0, name + " is measured, and he keeps his car");
+        if (name == "street" || name == "times" || name == "rain") court.want("km/h on foot, " + name, p["kmh"], 3, 15);
+        if (name == "fast" || name == "chase") court.least("km/h at the wheel, " + name, p["kmh"], name == "fast" ? 70 : 25);
+      }
+      continue;
+    }
+    // Two starts of the program show the same but for ten triangles or so. A second run in one and the same game is later by the clock of the world, by which ships and trains go
+    for (size_t i = 0; i < drawn.size() && i < once.size(); i++)
+      for (const char *k : {"calls", "triangles"})
+        court.want(fmt("%s in the second run, %s, against the first", k, drawn[i].word("place").c_str()), drawn[i][k] / once[i][k], .85f, 1.15f);
+  }
+  speedTest("long,n=4,rounds=1,only=street");
+  court.want("shader words that a part looks for and does not find", (float)said("lost").size(), 0, 0);
+  auto part = [](const std::string &name) {
+    for (auto &s : said("without"))
+      if (s.word("part") == name) return s;
+    return Said();
+  };
+  for (const char *p : {"lines55", "first", "sky", "glow", "menus", "figures", "cars", "props", "base", "ground", "wall", "rich", "cut", "maps"}) {
+    const Said s = part(p);
+    if (!strncmp(p, "lines", 5))
+      court.must(!s.k.empty(), "another number of lines is tried");
+    else
+      court.least(fmt("calls that are spared without %s", p), s["calls"], 1);
+  }
+  for (const char *p : {"shadowreads", "lamps", "mirrors", "haze", "water", "plain", "narrow", "grading", "slant", "onesample", "colour32", "depth24", "cover", "backs"}) court.must(!part(p).k.empty(), fmt("the part %s is tried", p));
+  speedTest("far,n=4,rounds=1,only=street");
+  float before = 1e9f;
+  for (const char *p : {"all40", "all150", "all500"}) {
+    const float t = part(p)["triangles"];
+    court.want(fmt("triangles that are spared, %s", p), t, 1, before);
+    before = t;
+  }
+  speedTest("floor,n=4,only=street");
+  const std::vector<Said> bare = said("driver");
+  court.want("calls of a picture in flat colours, against all of it", bare.empty() ? 0 : bare[0]["calls"] / once[1]["calls"], .2f, .9f);
+  GLuint now[FM_N + 5];
+  programs(now);
+  court.must(std::equal(ids, ids + FM_N + 5, now), "the shaders are the old ones again");
+  court.must(!R.omit && !R.unseen.kinds && R.scale == scale && R.lite == lite && saves.off == off, "nothing stays left out, and the settings are the old ones");
+  court.must(game.mode == Game::TITLE && front.title, "it ends on the title page");
+  R.tier = tier;
+}
 static const struct Part {
   const char *name;
   void (*f)();
@@ -1357,6 +1422,7 @@ static const struct Part {
     {"kerb", partKerb},
     {"lots", partLots},
     {"holes", partHoles},
+    {"bench", partBench},
     {"feet", partFeet},
     {"save", partSave},
     {"models", partModels},

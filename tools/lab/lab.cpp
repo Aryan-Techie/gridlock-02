@@ -24,6 +24,7 @@
 #include "derby.inc"
 #include "extras.inc"
 #include "faces.inc"
+#include "speed.inc"
 #include "suite.inc"
 
 namespace lab {
@@ -143,6 +144,7 @@ static const struct Test {
     {"plants", "[hour]", true, [](const Args &q) { return plants(q.num(2, 15)), 0; }},
     {"cost", "[place]", false, [](const Args &q) { return cost(q.word(2)), 0; }},
     {"sizes", "", false, [](const Args &) { return sizes(), 0; }},
+    {"bench", "[words]", true, [](const Args &q) { return speedTest(q.word(2) ? q.word(2) : "short,n=8"), 0; }},
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
 };
 }  // namespace lab
