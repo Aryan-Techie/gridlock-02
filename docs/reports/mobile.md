@@ -1,6 +1,6 @@
 # Android: how the port works, and what is left
 
-State: 24 December 2026. **The whole game is an app**: one APK, no Java, no engine, the same `gridlock.cpp`. Every push builds it on GitHub and starts it in a real Android 14 (emulator), where it loads, plays and survives being sent away and called back. **No phone has run it yet.** What each file does and how to build: `android/README.md`.
+State: 24 December 2026. **The whole game is an app**: one APK, no Java, no engine, the same `gridlock.cpp`. Every push builds it on GitHub and starts it in a real Android 14 (emulator), where it loads, plays and survives being sent away and called back. On 27 December it ran on a real phone for the first time: everything works, but far too slowly. Results: `phone_measurements.md`; what is done about it: `../PHONE.md`. What each file does and how to build: `android/README.md`.
 
 (The plan this grew from is in the history of this file up to commit 74ab9e6; it also holds a map of the renderer at `baseline`.)
 
@@ -24,7 +24,8 @@ State: 24 December 2026. **The whole game is an app**: one APK, no Java, no engi
 How fast it is and how warm it gets, what a real driver makes of the shaders, how the controls feel, how late the sound comes. `adb logcat -s gridlock` shows the chip, the time of loading and every five seconds pictures a second and how finely they are drawn.
 
 ## Next
-1. The owner's phone: install the APK, play ten minutes, read the log.
+0. `../PHONE.md` comes first and takes in the points below.
+1. The owner's phone: play ten minutes, read the log.
 2. Memory: the pages of the sign texture packed as ASTC 4x4 at the start by a small encoder of our own (some 220 MB down to 56).
 3. A quicker second start: shader programs kept as binaries, the painted pages kept with the number of the build.
 4. If tiles of the chip's memory turn out to be the limit: resolving the four samples in place (`EXT_multisampled_render_to_texture2`), no reading back between passes.

@@ -1,5 +1,7 @@
 # Graphics: how it hangs together, and how to work on it
 
+**New direction since 27 December 2026** (`PHONE.md`, steps 2, 5 and 6): the phone gets a renderer of its own; colours become strong and clean, and water clear and blue instead of grey-green. What stands below describes the game as it is, not where it goes.
+
 State: 27 December 2026. The four areas of 23 December (light, city, actors, speed) are merged; their reports `reports/gfx_*.md` keep the reasons, the measurements on the GTX 1650 and designs that are not built yet.
 
 ## A picture, step by step (`Renderer::render`)

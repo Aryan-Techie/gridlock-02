@@ -1,0 +1,224 @@
+run 1 of 1: floor,scale=80,far,trace,only=street+times+chase+derby, into work/bench/1227-230925.log
+work/bench/1227-230925.pb, 41774255 bytes
+Mali-G615 MC2, 2400x1080, 80 % of the lines, tier 0, flat colours, 48 pictures in each place, started in 19.7 s
+1227-230925.log  BATTERY=29.3 GPU=53.119 SKIN=30.333  ->  BATTERY=30.3 GPU=41.69 SKIN=30.231
+
+place   a second    ms  middle  slowest  graphics  steps  scene  driver  worked  Mcycles      limit
+street      59.0  17.0    17.0     26.5      16.6    1.4    8.1     6.2    15.6     35.9  PROCESSOR
+times       60.8  16.4    15.7     31.1      14.9    1.5    8.5     5.0    14.8     36.8  PROCESSOR
+chase       58.3  17.1    17.6     27.0      15.9    1.1    8.0     5.9    15.0     35.8  PROCESSOR
+derby       48.2  20.8    24.8     39.6      20.7    1.3    5.0     6.6    13.2     33.4   GRAPHICS
+
+milliseconds of the graphics chip that a picture is quicker without a part (± between the rounds)
+part             street      times      chase      derby
+everything         14.4       14.2       14.1       17.6
+all40          3.5 ±3.2   3.2 ±1.1   1.3 ±1.0   9.3 ±0.1
+all150        -0.7 ±2.4   2.3 ±1.2   1.8 ±1.1   7.2 ±0.1
+buildings500   1.2 ±0.7   3.2 ±1.1  -1.6 ±1.2   5.1 ±0.5
+all500         0.4 ±1.1  -1.0 ±1.3   0.3 ±1.8   6.3 ±0.2
+buildings0     1.0 ±1.4   0.3 ±0.3   2.9 ±1.5   0.5 ±0.6
+plants500      1.5 ±0.6   1.6 ±0.7  -0.8 ±0.5   1.2 ±0.2
+people40       0.5 ±0.8   0.8 ±1.4   1.7 ±2.6   0.5 ±0.3
+streets40      0.2 ±1.0  -0.3 ±1.3   2.6 ±1.9   0.0 ±0.0
+things0        0.5 ±0.7   1.0 ±0.9   1.0 ±1.7   0.0 ±0.0
+buildings40   -0.2 ±1.0  -0.2 ±1.5   0.6 ±2.7   1.0 ±1.0
+streets500    -0.7 ±0.7   0.6 ±1.1   0.1 ±1.6   1.1 ±1.1
+things40       0.2 ±0.4  -0.6 ±1.3   1.3 ±0.9   0.0 ±0.0
+buildings150  -0.2 ±0.4  -0.3 ±1.7   0.8 ±1.3   0.7 ±1.3
+cars40         0.1 ±0.3   0.3 ±1.5  -0.1 ±1.8   0.6 ±0.5
+streets0       0.1 ±1.2  -0.1 ±0.7   0.1 ±0.5   0.2 ±0.3
+streets150    -2.1 ±1.0   0.0 ±2.2   1.3 ±2.6   1.0 ±1.4
+people150      0.0 ±0.0   0.0 ±0.0   0.0 ±0.0   0.0 ±0.0
+people500      0.0 ±0.0   0.0 ±0.0   0.0 ±0.0   0.0 ±0.0
+cars500        0.0 ±0.0   0.0 ±0.0   0.0 ±0.0   0.0 ±0.0
+things500      0.0 ±0.0   0.0 ±0.0   0.0 ±0.0   0.0 ±0.0
+cars0         -0.1 ±0.4   1.0 ±0.4  -0.6 ±1.9  -0.5 ±0.1
+things150     -0.1 ±1.2  -0.3 ±0.7  -1.1 ±1.6   0.0 ±0.0
+people0        0.6 ±1.3  -0.8 ±1.2  -1.4 ±3.1   0.0 ±0.0
+plants150      0.8 ±0.9  -2.0 ±2.9  -1.3 ±0.1   0.7 ±0.2
+cars150        0.6 ±0.3  -2.6 ±5.0   0.1 ±0.6  -1.1 ±1.0
+plants0        0.5 ±0.5  -0.4 ±1.0  -1.9 ±1.6  -1.4 ±0.5
+plants40      -1.3 ±1.4  -0.9 ±2.5  -0.8 ±1.5  -0.3 ±0.6
+
+and milliseconds that the thread which draws works, calls, thousands of triangles (while the graphics chip is slow the processor idles at some low clock, and its
+milliseconds mean little: ask for "floor" as well to see what a part costs it)
+part                     street              times              chase              derby
+everything    12.57   593   440  12.36   506   400  11.63   514   378  11.44   335  1075
+all40          1.59   483   255   2.49   382   180  -0.40   354   227   3.47   248   900
+all150         0.20   305   149   1.18   214    91   3.71   167   118   1.57   159   853
+buildings500   1.77   115    60   1.68    84    52  -2.54    67    81   0.88    81   658
+all500         0.96   171    71   0.29   131    60   0.58   105    94   2.01   122   796
+buildings0     0.37    30    95  -0.01    23    57   1.01    27    37  -0.00    11    27
+plants500      1.55    27     8   0.87    21     5  -0.21    19    10  -0.13    20    94
+people40      -0.08     0    10   0.34     0     9   0.83     0     4   0.46     0     4
+streets40     -0.61    14     0  -0.30    14     1   3.56    20     1   0.00     0     0
+things0        0.07    11     6   2.06     4     8   1.61    15     8   0.00     0     0
+buildings40   -0.77    52    52   0.04    52    20   0.55    53    25  -0.19    32    25
+streets500     0.01    29     3   0.36    26     2   1.14    19     4   0.05    21    45
+things40       0.07    46    28  -1.01    11     5   2.09    42    40   0.00     0     0
+buildings150   0.52    79    41  -0.04    40    13   0.80    21    10   0.47    15    38
+cars40        -0.23    13     5   0.12    36    54  -0.03    23    35  -0.07    17    11
+streets0       0.36     9     0   0.61    13     0   0.27    18     0  -0.05     1     0
+streets150     0.51    15     1  -0.93    16     1  -0.57    10     1   0.10     4     0
+people150      0.00     0     0   0.00     0     0   0.00     0     0   0.00     0     0
+people500      0.00     0     0   0.00     0     0   0.00     0     0   0.00     0     0
+cars500        0.00     0     0   0.00     0     0   0.00     0     0   0.00     0     0
+things500      0.00     0     0   0.00     0     0   0.00     0     0   0.00     0     0
+cars0          1.23    30    33   0.95    44   118  -0.15    62    63  -0.10    12    11
+things150      1.09     3    24  -0.49     1     0  -0.26     3     5   0.00     0     0
+people0        1.16     0     8  -1.93     0     8   0.10     0     5   0.00     0     0
+plants150      1.56    27     3  -1.05    15     1  -1.51     7     1  -0.11     5    18
+cars150        0.45     5     9  -1.85     9    16  -0.75     3     7   0.29    11     1
+plants0        0.66     7    11  -1.01     6     1  -3.34     7     0  -0.10     2     0
+plants40       0.04    16    10   0.10     8     1  -1.90    12     3   0.18    13     8
+
+megabytes with the graphics chip
+place   textures  buffers  of them  city near  city far
+street     431.4    324.4     2854      106.2     128.5
+times      431.4    268.9     2850       50.8     128.5
+chase      431.4    255.6     2846       38.1     128.5
+derby      433.4    258.4     2922       32.6     136.6
+the largest textures: signs 290.73, wear 22.37, shadows 16.78, leaves 16.78, resolve 13.25, portraits 12.58, keptshadows 8.39, scenedepth 6.62, scenecolour 6.62, letters 5.59, half 4.40, reflections 3.31, mirror 3.31, words 2.80
+the program as the system counts it, megabytes: TOTAL 1332, TOTAL PSS 1332, GL mtrack 914, Graphics 914, Native Heap 375, Code 30, .so mmap 21, .apk mmap 15, System 8
+
+A picture in every place
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+street          16.96  571     9.7      68     37    92     13    2   22   49.8    1.3   30.4    10.0    27.3   24.5    6.1    446   197   832   435    446   4.34   16    66
+times           16.44  464     7.6      64     42    90     14    2   19   35.3    1.1   20.6     7.3    21.1   17.3    5.5    416   188   599   308    455   4.34   11    75
+chase           17.14  456     7.8      66     44    91     14    3   19   38.9    3.5   21.3     7.8    22.1   18.8    5.4    378   173   631   332    486   4.32   11    69
+derby           20.75  983    20.4      86     47    93     11    2   25  126.3    2.7   81.7    21.0    48.7   59.5    3.5   1075   341  2240   913    478   4.32   39   295
+
+street, every pass by itself
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+scene           17.53  507     8.9      67     29    88      8    0   24   42.6    0.0   25.7     9.5    23.1   22.2    3.0    407   192   714   415    209   1.68   34    20
+window           2.17  448     1.0      20     67    87     56   18   10    3.9    1.1    2.5     0.1     0.6    1.3    0.4     25     1    75     4    199   2.36    0   127
+
+times, every pass by itself
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+scene           16.43  412     6.8      64     31    87      9    0   22   29.5    0.0   17.2     6.6    17.5   15.2    3.0    370   172   498   291    214   1.73   23    28
+window           2.30  408     0.9      18     71    87     57   18   10    3.4    0.9    2.3     0.1     0.5    1.2    0.4     23     1    68     2    201   2.38    0    59
+
+chase, every pass by itself
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+scene           15.38  455     7.0      66     29    87      9    0   23   30.9    0.0   17.8     7.3    18.7   16.8    2.9    345   173   531   323    199   1.67   27    19
+window           2.77  463     1.3      16     76    92     47   19   11    6.4    3.1    2.9     0.2     0.8    1.4    0.3     26     2    77     6    266   2.46    0    98
+
+derby, every pass by itself
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+scene           22.50  851    19.2      75     23    86      8    0   26  113.6    0.4   75.1    19.7    45.8   56.8    2.4   1023   340  2086   909    228   1.70   82   119
+window           2.13  591     1.3      26     63    89     44   16   10    6.2    1.7    4.1     0.1     0.4    2.1    0.1     41     1   123     3    232   2.48    0   256
+
+street, pictures that stand still
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+everything      16.32  586     9.6      71     41    92     13    2   22   48.9    1.3   29.5    10.0    23.9   23.9    3.1    440   193   813   420    433   4.33   16   104
+
+street, what a picture is spared without a part
+               Mcycles    +-   readMB  writeMB    l/sMB   kprims     kpos   kwarps
+all40              4.9   0.7     27.1     12.7     13.6    200.9    421.8     70.2
+all150             2.4   0.3     15.1      6.0      6.1     75.0    202.3     50.5
+all500             1.6   1.0      9.8      4.0      4.9     78.3    171.4     -1.3
+buildings40        1.1   0.5      6.8      3.0      2.9     46.1     93.1     14.1
+things40           1.0   0.2      3.8      3.2      3.2     57.6     95.3    -14.1
+buildings500       1.0   0.1      6.1      1.9      2.7     38.1    106.1      1.3
+buildings0         0.8   0.7      9.2      2.9      3.0     75.5    105.2     27.0
+people0            0.7   0.6      3.0      1.6      1.3     27.7     43.6      0.4
+things150          0.6   0.1     -3.2     -0.2     -0.2    -26.8    -24.2    -19.8
+cars0              0.6   0.5      5.1      2.5      2.5     59.4     83.4     10.3
+streets150         0.6   0.6     -5.1     -2.7     -2.6    -56.9    -86.6    -14.8
+buildings150       0.6   0.3      5.9      2.1      2.2     32.5     76.4      6.1
+plants500          0.6   0.4      2.4      1.3      1.6     26.6     50.8     -4.3
+things0            0.5   0.5      2.2      1.3      1.5     30.6     51.5     -4.8
+people40           0.4   0.6      3.7      1.9      2.1     47.8     69.8      4.1
+plants0            0.3   0.2      3.1      1.2      1.1     24.2     38.4     18.7
+plants40           0.3   0.5      2.4      1.1      0.9      8.8     20.0     12.8
+plants150          0.3   0.5      1.0      0.7      0.6      6.5     18.3      5.8
+cars150            0.2   0.3      2.4      1.7      1.7     37.4     53.5      7.9
+streets40          0.2   0.3      3.5      1.9      1.9     40.6     64.4     -7.4
+cars40             0.0   0.2      0.5      0.2      0.3     11.2      7.6     -6.3
+streets0          -0.1   0.2     -1.2      0.5     -0.7    -16.2    -25.0     37.9
+streets500        -0.6   0.3     -0.9     -0.9     -0.9    -19.2    -28.8      8.5
+
+times, pictures that stand still
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+everything      16.42  426     7.0      67     43    92     15    3   21   34.5    1.0   20.4     7.0    18.0   16.7    3.1    399   172   586   292    438   4.35   11    40
+
+times, what a picture is spared without a part
+               Mcycles    +-   readMB  writeMB    l/sMB   kprims     kpos   kwarps
+all40              3.0   0.1     17.7      8.7      8.6    167.6    285.8     82.9
+all150             1.7   0.3     12.0      5.6      5.9    111.8    208.2     21.5
+all500             1.4   0.6      6.9      2.9      3.5     62.2    125.1     12.2
+cars0              1.0   0.2      7.9      3.4      2.8     88.1     91.1     31.8
+streets0           0.7   0.3      0.8      2.2      0.7     18.7     21.3     48.2
+buildings500       0.7   0.7      5.8      2.3      2.8     50.0    100.9      7.0
+cars40             0.6   0.6      3.5      2.6      2.4     53.3     65.6      2.6
+people40           0.6   0.3      2.2      1.3      1.2     30.6     38.6      2.8
+buildings0         0.5   0.1      4.0      1.5      1.6     44.9     56.0     22.9
+buildings150       0.4   0.8      3.2      1.8      1.9     39.0     63.5      0.6
+plants40           0.4   0.4      2.0      1.0      1.3     36.4     40.4      8.4
+plants150          0.2   0.1      0.4     -0.1      0.2      1.9      4.1      3.3
+things0            0.2   0.2      0.3      0.0      0.1      2.0      1.4      1.4
+buildings40        0.1   0.3      1.9      0.8      0.7      3.6     23.5     19.8
+plants500          0.1   0.4     -1.3     -1.0     -0.8    -29.9    -28.2      2.4
+streets40          0.1   0.4     -2.5     -1.4     -1.4    -35.5    -45.5      1.8
+things40           0.0   0.4      1.1      0.6      0.6     12.5     20.4      0.2
+things150          0.0   0.3      0.5      0.3      0.3     11.0      9.4     -2.8
+streets500         0.0   0.2      1.5      0.9      0.9     23.0     31.2     -2.3
+people0           -0.1   0.4      2.2      1.1      1.1     31.6     36.7     -0.1
+streets150        -0.1   0.4     -0.1     -0.2     -0.2     -6.2     -6.4     -1.0
+plants0           -0.2   0.3     -0.4     -0.3     -0.4    -10.9    -12.5      6.6
+cars150           -0.6   0.5     -1.6     -1.3     -1.4    -38.4    -48.4     -6.0
+
+chase, pictures that stand still
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+everything      16.40  467     7.7      68     45    92     15    3   21   39.8    3.5   21.9     7.8    19.9   18.7    3.0    378   176   630   332    491   4.35   11    60
+
+chase, what a picture is spared without a part
+               Mcycles    +-   readMB  writeMB    l/sMB   kprims     kpos   kwarps
+all40              3.1   0.1     20.3      9.2      9.2    160.0    304.3     95.3
+all150             1.6   0.3     11.5      4.7      5.6     97.3    196.9     14.7
+all500             1.3   0.6      9.7      3.5      4.5     82.5    169.8      9.3
+streets40          1.1   0.4      2.4      1.8      1.9     43.5     62.9      1.4
+cars0              0.9   0.4      7.6      3.9      3.2     86.7     91.7     21.4
+buildings40        0.8   0.4      3.5      1.5      1.8     33.5     65.7     14.3
+things40           0.8   0.4      2.3      2.6      2.6     37.0     67.7      9.5
+streets0           0.5   0.3      1.8      2.5      1.3     31.5     39.8     48.9
+streets500         0.5   0.8      1.5      1.0      1.2     20.9     41.1      0.6
+buildings150       0.5   0.4      2.3      1.3      1.5     28.0     52.0      0.3
+things0            0.5   0.5      1.7      1.3      1.4     30.6     46.9      7.8
+buildings500       0.5   0.6      7.4      2.2      2.8     55.9    112.9     -6.4
+plants500          0.2   0.2      0.1      0.1      0.4     -2.9      8.1      3.6
+streets150         0.2   0.6      1.9      1.4      1.3     31.0     43.6     -2.3
+cars40             0.1   0.5      2.7      1.6      1.2     29.9     35.9      6.3
+plants40           0.1   0.4      1.5      0.6      0.3     -2.0      5.3      3.9
+buildings0         0.1   0.6      4.3      1.9      1.9     48.3     65.0      6.3
+cars150            0.0   0.5     -0.6     -0.3     -0.4     -9.6    -15.1      1.4
+people0           -0.0   0.3     -1.4     -1.3     -1.3    -21.7    -39.2     -8.2
+things150         -0.2   0.4     -0.6     -0.2     -0.1     -8.4     -5.3     -3.4
+people40          -0.3   0.3      2.8      1.4      0.7     13.3     21.7      1.3
+plants0           -0.3   0.5      1.1      0.3      0.2      6.8      8.0      0.4
+plants150         -0.5   0.1      0.7     -0.1     -0.6    -12.0    -18.8      0.7
+
+derby, pictures that stand still
+                   ms  MHz Mcycles corner% point% core% arith% tex% l/s% readMB of tex of l/s of tile writeMB  l/sMB tileMB kprims kseen  kpos  kvar kwarps Mpixel fat% late%
+everything      18.69 1021    19.1      85     45    93     11    2   26  121.3    2.4   78.3    21.0    45.7   57.1    2.5   1027   329  2143   874    486   4.40   37   278
+
+derby, what a picture is spared without a part
+               Mcycles    +-   readMB  writeMB    l/sMB   kprims     kpos   kwarps
+all40             12.3   0.2     84.2     28.6     37.4    614.7   1380.6    142.2
+all150            11.2   0.5     83.0     27.8     37.6    616.1   1403.3     74.7
+all500            10.4   0.1     79.4     26.3     36.1    596.1   1371.9     68.5
+buildings500       8.2   0.5     67.3     22.7     30.4    515.9   1158.0     45.5
+plants500          2.6   0.1     15.8      6.6      9.2    104.6    295.2    -12.3
+buildings40        1.8   1.0      6.0      3.0      3.1     55.7    102.0      7.8
+plants150          1.2   0.3      4.4      2.2      2.3     23.3     58.6      1.0
+streets500         1.1   0.8      2.6     -0.3      0.7     23.7     49.1    -10.5
+buildings150       0.8   1.3      1.0      0.3     -0.6      2.1    -29.4     20.7
+people40           0.5   0.5      2.1      1.2      1.1     22.6     38.5     -5.6
+cars40             0.4   0.3      3.1      1.2      1.3     30.1     49.8      1.9
+buildings0         0.4   0.7      2.7      1.3      1.4     28.9     48.2     37.6
+streets150         0.3   1.4      0.8      0.2      0.1      2.8      8.2      3.9
+streets0           0.1   0.2     -2.9     -1.5     -1.7    -35.9    -65.2      5.1
+cars0             -0.1   0.4      0.5     -0.0      0.3      3.8      5.7     -1.9
+plants40          -0.2   0.5     -0.2     -0.2     -0.4    -16.3    -25.0     -2.3
+cars150           -0.3   0.6      0.4     -0.1      0.3      6.8     10.9     -2.9
+plants0           -1.4   0.3     -4.0     -1.7     -2.4    -45.6    -89.1     -0.7

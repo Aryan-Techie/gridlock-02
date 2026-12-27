@@ -2,7 +2,7 @@
 # Several at once, each in a worktree of its own, on a branch side/<topic> that never leaves this machine. Whoever leads joins what is done, one after the other.
 #   side.sh <topic>        in a worktree: starts (or starts again) from the newest state of the common branch; compiler and packages are shared, and the last build of the lab is taken along
 #   side.sh join <topic>   on the common branch: takes over its commits one by one, so that the history stays a line. What does not fit is resolved, then: git cherry-pick --continue
-set -e; cd "$(git rev-parse --show-toplevel)"; B=ccr-6219c4dc-81r04n; . "$(dirname "$(readlink -f "$0")")/env.sh"
+set -e; cd "$(git rev-parse --show-toplevel)"; B=phone; . "$(dirname "$(readlink -f "$0")")/env.sh"
 if [ "$1" = join ]; then
   [ "$BR" = "$B" ] || { echo "not on $B"; exit 1; }
   n=$(git rev-list --count --no-merges "HEAD..side/$2"); echo "$n commits of side/$2"; [ "$n" = 0 ] && exit 0

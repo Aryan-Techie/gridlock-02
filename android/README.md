@@ -16,6 +16,8 @@ The whole game, not a smaller one: the same `gridlock.cpp`, with this folder in 
 
 **Needs:** Android 8 or later, a 64-bit processor, OpenGL ES 3.1.
 
+**How fast it is:** OPTIONS, speed test, about a minute, ends with a page to photograph; with a cable `bash tools/phone/bench.sh` (the words it takes stand at the top of `shared/bench.inc`). Results so far: `docs/reports/phone_measurements.md`.
+
 **Without a phone:** `bash tools/phone/phone.sh` runs this code on Linux against a small stand-in of Android, `LAB_ES=1 bash tools/lab/lab.sh <test>` draws any scene through OpenGL ES.
 
 **What the phone says:** `adb logcat -s gridlock` shows the graphics chip, how long loading took, and every five seconds the pictures a second and how finely they are drawn.

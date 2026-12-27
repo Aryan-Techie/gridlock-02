@@ -1,14 +1,17 @@
 # Status, 27 December 2026
 
-Everything is on **one branch, `ccr-6219c4dc-81r04n`**: the four graphics branches are merged there, and all that came after. `main` is still the last state that was tested in the running game. **Nothing on the branch has run on a graphics card yet**: it was built, played by script and looked at on machines without one. The Windows program itself was started there too (Wine, drawn by the processor): title, a new game, the first steps. Whoever has an old and a new program tells them apart by the title screen, which says at the bottom right on which day it was built.
+**The subject now is the phone: `PHONE.md`.** It comes before the list "Next" below.
+
+Everything is on `main`, and work goes on in the branch `phone`. On 27 December the game of e64ccec was started for the first time on the owner's PC (GTX 1650, runs, speed not measured) and on his phone (all of it runs, far too slow: 8 to 13 pictures a second at 80 % of the lines). The speed test that measured this is in the game now, OPTIONS, and `reports/phone_measurements.md` holds the results. Its newest part, `shared/bench_looks.inc`, is unfinished and nothing of it has been through a driver. Before that everything was built, played by script and looked at on machines without a graphics card. The Windows program itself was started there too (Wine, drawn by the processor): title, a new game, the first steps. Whoever has an old and a new program tells them apart by the title screen, which says at the bottom right on which day it was built.
 
 How to work: `AGENTS.md`. How to test: `tools/README.md`.
 
 ## What only the owner can do
-1. Start the newest build. The ZIP from the first page of the repository is `main` and therefore the OLD game. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
-2. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen, on Windows F3 the pictures a second. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
-3. Listen: guns, engines, crashes, animals, boats. They were judged by spectrum and loudness only, never by ear.
-4. Try the phone, keyboard and gamepad by hand. Say what feels wrong; a test cannot feel.
+1. Run the parcels of `PHONE.md` on the phone and send back the screenshots.
+2. Start the newest build. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
+3. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen, on Windows F3 the pictures a second. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
+4. Listen: guns, engines, crashes, animals, boats. They were judged by spectrum and loudness only, never by ear.
+5. Try the phone, keyboard and gamepad by hand. Say what feels wrong; a test cannot feel.
 
 ## What is built
 | Subject | State | Read |
@@ -34,7 +37,7 @@ The Mac: nobody has built the game there since the work on Windows and Android b
 - `bash tools/lab/lab.sh` without a word lists all tests. `tour` shows the game as a player sees it, `see` takes pictures of places, `film <job>` of every stage of a job.
 - A limit says what the game is meant to be. If a change breaks one, either the change is wrong or the aim has moved, and then the limit is changed on purpose, with a reason.
 
-## Next
+## Next, after `PHONE.md`
 In this order, unless a look at the game says otherwise. Small enough for one commit each, unless marked (large).
 
 **First: the owner's wishes of 25 December**

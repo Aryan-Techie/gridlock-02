@@ -1,0 +1,344 @@
+0 MCU active cycles
+1 Any iterator active cycles
+2 Command load/store unit active
+3 Command load/store operations
+4 Total command load/store active cycles
+5 Command execution unit active
+6 GPU active cycles
+7 Command execution unit LSU stalls
+9 Command execution unit ready blocked
+10 Command stream 0 active
+11 Command stream 0 IRQ active
+12 Command stream 0 prefetch stall
+13 Command stream 0 wait stall
+14 Command stream 1 active
+15 Command stream 1 IRQ active
+16 Command stream 1 prefetch stall
+17 Command stream 1 wait stall
+18 Command stream 2 active
+19 Command stream 2 IRQ active
+20 Command stream 2 prefetch stall
+21 Command stream 2 wait stall
+22 Command stream 3 active
+23 Command stream 3 IRQ active
+24 Command stream 3 prefetch stall
+25 Command stream 3 wait stall
+26 Compute iterator active
+27 Compute IRQ active
+28 Compute IRQs
+29 Compute jobs
+30 Compute tasks
+31 Total compute active cycles
+32 Compute endpoint drain stall cycles
+33 Compute endpoint ready stall cycles
+34 Vertex iterator active
+35 Vertex IRQ active
+36 Vertex IRQs
+37 Vertex jobs
+38 Vertex tasks
+39 Total vertex active cycles
+40 Vertex endpoint drain stall cycles
+41 Vertex endpoint ready stall cycles
+42 Fragment iterator active
+43 Fragment IRQ active
+44 Fragment IRQs
+45 Fragment jobs
+46 Fragment tasks
+47 Total fragment active cycles
+48 Fragment endpoint ready stall cycles
+49 Fragment tile map read stall cycles
+50 Sent messages
+51 Received messages
+52 Command execution unit commands
+53 MMU flush count
+54 GPU interrupt pending cycles
+55 GPU interrupt count
+58 Command execution unit state transfer stalls
+59 Rasterized coarse quads
+82 L2 cache flush requests
+83 L2 cache flush cycles
+84 MMU lookup requests
+85 MMU L3 table read requests
+86 MMU L2 table read requests
+87 MMU L3 lookup TLB hits
+88 MMU L2 lookup TLB hits
+94 Input internal read requests
+95 Input internal evict requests
+96 Input internal clean unique requests
+97 Input internal read stall cycles
+98 Input internal write requests
+99 Input internal write stall cycles
+100 Input internal snoop requests
+101 Input internal snoop stall cycles
+102 Output internal read requests
+103 Output internal snoop requests
+104 Output internal snoop responses
+105 Output internal read stall cycles
+106 Output internal write requests
+107 Any lookup requests
+108 Read lookup requests
+109 Write lookup requests
+110 Input external snoop lookup requests
+111 Output external read transactions
+112 Output external ReadNoSnoop transactions
+113 Output external ReadUnique transactions
+114 Output external read beats
+115 Output external read stall cycles
+116 Output external outstanding reads 0-25%
+117 Output external outstanding reads 25-50%
+118 Output external outstanding reads 50-75%
+119 Output external read latency 0-127 cycles
+120 Output external read latency 128-191 cycles
+121 Output external read latency 192-255 cycles
+122 Output external read latency 256-319 cycles
+123 Output external read latency 320-383 cycles
+124 Output external write transactions
+125 Output external WriteNoSnoopFull transactions
+126 Output external WriteNoSnoopPartial transactions
+127 Output external WriteSnoopFull transactions
+128 Output external WriteSnoopPartial transactions
+129 Output external write beats
+130 Output external write stall cycles
+131 Output external outstanding writes 0-25%
+132 Output external outstanding writes 25-50%
+133 Output external outstanding writes 50-75%
+134 Input external snoop transactions
+135 Input external snoop stall cycles
+136 Input external snoop transactions that hit with no data response
+137 Input external snoop transactions that hit with data response
+138 Input external snoop transactions triggering L1 snoop
+139 Tiler active cycles
+140 Tiler jobs
+141 Tiler suspends
+142 Tiler resumes
+143 Triangle primitives
+144 Line primitives
+145 Point primitives
+146 Visible front-facing primitives
+147 Visible back-facing primitives
+148 Visible primitives
+151 Sample test killed primitives
+152 Tile list initial allocations
+153 Tile list overflow allocations
+154 Output internal read beats
+156 Internal port 0 write beats
+157 Internal port 1 write beats
+159 IDVS position shading requests
+160 IDVS position shading outstanding cycles
+161 IDVS position shading stall cycles
+162 IDVS position FIFO full cycles
+163 Vertex prefetcher stall cycles
+164 Position cache hit requests
+166 Position cache line availability stall cycles
+167 Position fetcher read cycles
+168 Position fetcher read stall cycles
+170 Bounding box generator busy stall cycles
+172 Varying cache hits
+173 Varying cache misses
+174 Varying cache line deallocation requests
+175 IDVS varying shading requests
+176 IDVS varying shading stall cycles
+177 Tile iterator busy stall cycles
+178 Compressor busy stall cycles
+179 Compressor stream reset requests
+181 Pointer cache hits
+182 Pointer cache misses
+183 Pointer cache line miss stall cycles
+184 Pointer cache line evict stall cycles
+185 Pointer manager pointer writeback stall cycles
+186 Pointer manager read stall cycles
+187 Pointer manager data writeback stall cycles
+188 Write buffer active cycles
+189 Write buffer hits
+190 Write buffer misses
+191 Write buffer no free line stall cycles
+192 Write buffer outstanding transaction stall cycles
+193 Write buffer write stall cycles
+196 Fragment active cycles
+198 UTLB0 lookup requests
+199 UTLB0 lookup hits
+200 UTLB0 lookup cache full stall cycles
+201 Main MMU lookup requests
+202 UTLB1 lookup requests
+203 UTLB1 lookup hits
+204 UTLB1 lookup cache full stall cycles
+205 Main MMU lookup requests
+207 Any active cycles
+210 Ray tracing triangle batches tested
+211 Rasterized primitives
+212 Forward pixel kill buffer active cycles
+213 Fragment front-end starvation cycles
+214 Fragment warps
+216 Rasterized fine quads
+217 Partial rasterized fine quads
+218 Early ZS tested quads
+219 Early ZS updated quads
+220 Early ZS killed quads
+221 Late ZS tested quads
+222 Late ZS killed quads
+223 Tiles
+224 Unchanged tiles killed
+225 FPK occluder quads
+226 Non-fragment active cycles
+227 Non-fragment tasks
+228 Non-fragment warps
+229 Non-fragment front-end starvation cycles
+230 Execution core active cycles
+231 Warps using more than 32 registers
+232 Full quad warps
+235 Diverged instructions
+236 Processing unit starvation cycles
+241 Arithmetic FMA instructions
+242 Arithmetic CVT instructions
+243 Arithmetic SFU instructions
+244 Message instructions
+245 Instruction cache misses
+246 Ray tracing box nodes tested
+247 Blend shader instructions
+253 Texture filtering cycles
+257 Texture quads
+265 Ray tracing triangle batches tested with 1-4 rays
+266 Ray tracing triangle batches tested with 5-8 rays
+267 Texture message read beats
+268 Texture message write beats
+269 Ray tracing triangle batches tested with 9-12 rays
+270 Texture descriptor stalls
+271 Texture fetch stalls
+272 Texture filtering stalls
+273 Texture filtering cycles using 8x bilinear
+274 Texture filtering cycles using 4x trilinear
+275 Load/store full read issues
+276 Load/store partial read issues
+277 Load/store full write issues
+278 Load/store partial write issues
+279 Load/store atomic issues
+280 Varying instructions
+281 32-bit interpolation cycles
+282 16-bit interpolation cycles
+283 Attribute instructions
+285 Fragment front-end read beats from L2 cache
+286 Fragment front-end read beats from external memory
+287 Load/store read beats from L2 cache
+288 Load/store read beats from external memory
+289 Texture read beats from L2 cache
+290 Texture read beats from external memory
+291 Miscellaneous read beats from L2 cache
+292 Load/store write beats to L2 memory system
+293 Internal load/store writeback write beats
+294 Internal load/store other write beats
+295 Tile buffer write beats to L2 memory system
+297 Facing test culled primitives
+298 Frustum plane test culled primitives
+299 Late primitive assembly hit requests
+300 Vertex cache read stall cycles
+301 Incoming read transaction stall cycles
+302 Narrow arithmetic instructions
+303 Ray tracing triangle batches tested with 13-16 rays
+304 Ray tracing box nodes tested with 1-4 rays
+305 Ray tracing box nodes tested with 5-8 rays
+306 Ray tracing box nodes tested with 9-12 rays
+307 Ray tracing box nodes tested with 13-16 rays
+308 Ray tracing opaque triangle hits
+309 Ray tracing non-opaque triangle hits
+310 Ray tracing first hit terminations
+311 Ray tracing miss
+312 Ray tracing rays started
+313 Ray tracing box tester issue cycles
+314 Ray tracing triangle tester issue cycles
+315 Texture messages
+316 Command load/store unit utilization
+317 Command execution unit utilization
+318 Narrow arithmetic percentage
+319 Fragment shading rate
+320 Fragment warp occupancy
+321 Ray tracing unit utilization
+323 32-bit interpolation slots
+324 16-bit interpolation slots
+65535 GPU cycles
+65536 GPU utilization
+65540 Fragment iterator utilization
+65541 Microcontroller utilization
+65542 Vertex iterator utilization
+65543 Compute iterator utilization
+65544 Interrupt pending utilization
+65545 Tiler utilization
+65546 Pixels
+65547 L2 cache read miss rate
+65548 Output external read bytes
+65549 Output external read stall rate
+65550 Output external outstanding reads 75-100%
+65551 Output external read latency 384+ cycles
+65552 L2 cache write miss rate
+65553 Output external write bytes
+65554 Output external write stall rate
+65555 Output external outstanding writes 75-100%
+65556 Total input primitives
+65557 Visible primitives rate
+65560 Sample test cull rate
+65562 Culled primitives
+65565 Position shader thread invocations
+65566 Varying shader thread invocations
+65567 Fragment utilization
+65569 Fragment FPK buffer utilization
+65570 Fragment quads shaded
+65572 Fragment threads
+65575 Fragment cycles per thread
+65577 Partial coverage rate
+65578 Early ZS tested quad percentage
+65579 Execution core utilization
+65580 Early ZS killed quad percentage
+65581 FPK killed quads
+65582 FPK killed quad percentage
+65583 Late ZS tested quad percentage
+65584 Late ZS killed quad percentage
+65585 Fragments per pixel
+65586 Unchanged tile kill rate
+65588 FPK non-occluder quads
+65589 Non-fragment utilization
+65591 Non-fragment threads
+65593 Non-fragment cycles per thread
+65594 Early ZS updated quad percentage
+65596 Shader core usage
+65597 All registers warp rate
+65598 Full quad warp rate
+65599 Warp divergence percentage
+65603 SFU pipe utilization
+65609 Texture samples
+65618 Texture input bus utilization
+65619 Texture output bus utilization
+65620 Texture 4x accesses percentage
+65626 Texture filtering cycles per instruction
+65627 Load/store read issues
+65628 Load/store write issues
+65629 Load/store total issues
+65630 Varying cycles
+65631 Load/store read bytes from L2 cache
+65632 Load/store bytes read from L2 per access cycle
+65633 Load/store read bytes from external memory
+65634 Load/store bytes read from external memory per access cycle
+65635 Texture read bytes from L2 cache
+65636 Texture bytes read from L2 per texture cycle
+65637 Texture read bytes from external memory
+65638 Texture bytes read from external memory per texture cycle
+65639 Load/store write bytes
+65641 Load/store bytes written to L2 per access cycle
+65642 Tile buffer write bytes
+65643 Arithmetic unit utilization
+65644 Texture unit utilization
+65645 Varying unit utilization
+65646 Load/store unit utilization
+65653 External bus beat size
+65654 L2 cache slice count
+65655 Shader core count
+65658 Shader blend path percentage
+65659 Front-end read bytes from L2 cache
+65660 Front-end read bytes from external memory
+65661 Texture unit filtering utilization
+65664 Varying cache hit rate
+65665 FPK occluder quad percentage
+65666 Position threads per input primitive
+65667 Varying threads per input primitive
+65668 Arithmetic instruction issues
+65671 Facing plane test cull rate
+65672 Frustum plane test cull rate
+65673 Cycles per pixel

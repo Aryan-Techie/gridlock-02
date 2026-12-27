@@ -3,13 +3,13 @@
 An open-world crime, driving and skating game set in New York in 2002, in one C++17 file: `gridlock.cpp`, about 93,000 lines. Its city, models, textures, music and most sounds are generated at start. `windows/` and `android/` are the ports, `shared/` is what both use, `voices/` and `sounds/` hold CC0 recordings. The section index is the banners: `grep -nE '^//  [0-9]+\.' gridlock.cpp`.
 
 ## The first minutes
-**All work is on the branch `ccr-6219c4dc-81r04n`.** `main` is an older state with older instructions.
+**Work happens on the branch `phone`**, made from `main`. `main` holds the same state as of 27 December 2026; the branch `ccr-6219c4dc-81r04n` is finished and merged, do not go on there. If a machine insists on a branch of its own, make it from `phone` and bring the work back into `phone`.
 ```sh
-B=ccr-6219c4dc-81r04n; git fetch origin $B && (git switch $B 2>/dev/null || git switch -c $B FETCH_HEAD)
+B=phone; git fetch origin $B && (git switch $B 2>/dev/null || git switch -c $B FETCH_HEAD)
 bash tools/dev/ready.sh                               # a new machine: compiler, Mesa, shader compiler; two minutes
 LAB_B=1 bash tools/lab/lab.sh > work/build.log 2>&1 & # the lab, a minute and a half on four cores; meanwhile read
 ```
-Read in this order: this file, `docs/STATUS.md` (what is done and what comes next), the report of your area in `docs/reports/` (the box at its top says what is built; what follows is often the older study), `tools/README.md` for the lab.
+Read in this order: this file, `docs/PHONE.md` (**the subject now**, step by step), `docs/STATUS.md` (what is done and what comes after), the report of your area in `docs/reports/` (the box at its top says what is built; what follows is often the older study), `tools/README.md` for the lab.
 
 ## Goal
 A full GTA-style game with original content that looks great and still runs well. Skating stays, but it is not the focus. High for gaming PCs, Medium for average ones, Low for built-in graphics and phones; Low is still the whole game.
@@ -20,7 +20,9 @@ A full GTA-style game with original content that looks great and still runs well
 - Everything gets better on a loop, one thing at a time, across all subjects: how it plays, every gun and how it handles, every car and how it drives, sound, water, buildings, people, animals, land, police, Android, speed. No jitter. Always choose next what a player would notice most.
 - Driving is fun: damage shows, but the car still drives; nobody flies out of it in a small crash.
 - **No patching.** Find the cause and repair that. Think in the long run, write what an experienced programmer would still like to read in a year, and leave a test behind that would have caught the mistake.
-- The work does not stop, and it does not wait for permission. Whatever only the owner can do goes into `docs/STATUS.md`.
+- Since 27 December: the phone first. It gets a renderer of its own, 60 pictures a second also on weak phones, big controls as in a real open-world game, and then PC and phone get strong clean colours and beautiful water. All of it in `docs/PHONE.md`, which goes before older wishes where they differ.
+- **One at a time.** One lead and one worker, one step after the other, each fully tested before the next begins.
+- The work does not stop, and it does not wait for permission. The one exception is the gate in `docs/PHONE.md`. Whatever only the owner can do goes into `docs/STATUS.md`.
 - Now and then one or two short plain sentences about what is being done. The owner is not a programmer.
 
 ## Rules
@@ -34,6 +36,7 @@ A full GTA-style game with original content that looks great and still runs well
 8. Limits on a GTX 1650 Max-Q at 950 lines: 13 ms GPU, 6 ms CPU, 60 MB more memory than the tag `baseline`, no longer start. Anything costly is paid for by a saving or sits behind a quality tier (`R.tier`).
 9. Report honestly what was seen and measured and what was not. After every merge compare pictures by eye before believing a time: a comment once switched off all shadows and made everything look faster.
 10. Never push to `main` and never force-push. `main` moves only after a test in the running game, and the owner says when.
+11. Nobody without a phone states how fast something is on a phone. Such questions go to the owner as a parcel (`docs/PHONE.md`).
 
 ## The loop
 1. Choose the next thing (`docs/STATUS.md`, "Next", or what looked worst in the last pictures). Read how it works now before writing.
@@ -62,19 +65,20 @@ A full GTA-style game with original content that looks great and still runs well
 - "Not a car" does not mean motorcycle: `VehSpec::two()`, `boat()`, `heli()`, `craft()` say what one is.
 - Whatever moves in the world must be in `Snap`, or replays do not show it.
 
-## Several at once
-Each works in a git worktree of their own, on a subject of their own, and one leads.
-- `bash tools/dev/side.sh <topic>` in the worktree puts it on the branch `side/<topic>`, from the newest state of the common branch. `commit.sh` does not push such a branch. Nobody but the lead pushes, and nobody but the lead writes `docs/STATUS.md`; the others send the lines for it with their report.
-- The lead joins on the common branch: `side.sh join <topic>`, a build, the whole suite, a look at the pictures, then a push. Afterwards the other one starts again from there with `side.sh <topic>`.
-- Small commits, joined often: what is on a side branch exists on this machine only.
-- The cores belong to all: check the types first, put several changes into one build, play single tests and parts of the suite (`suite road kerb`), small pictures, the whole suite once before the report. Limits of `cost` and `sound` count only when the machine is quiet.
+## One at a time
+Since 27 December the owner wants one worker at a time, so that everything is tested properly.
+- The lead chooses the step in `docs/PHONE.md`, gives one worker a clear order (goal, files, limits, what counts as done), and does not start another one meanwhile.
+- The worker commits small steps on `side/<topic>` (`bash tools/dev/side.sh <topic>` in a worktree of its own) or directly on `phone`, does not push from a side branch, and reports what was seen, measured, guessed and not done.
+- The lead reads the changes, builds, plays the suite, looks at the pictures by eye, joins (`side.sh join <topic>`), pushes `phone`, waits for GitHub's three runs, writes `docs/STATUS.md`, and only then starts the next one.
+- What is on a side branch exists on that machine only. Machines in the cloud vanish: join and push often, at the latest before a pause.
 
 ## Branches
 | Branch | Holds |
 |---|---|
-| `ccr-6219c4dc-81r04n` | everything: the four graphics branches and all that came after. Work here |
-| `main` | the last state that was tested in the running game |
-| `gfx-light`, `gfx-city`, `gfx-actors`, `gfx-speed` | older graphics work, all of it merged into the branch above |
+| `phone` | the work now. Work here |
+| `main` | the last state that was started on the PC and on the phone; moves when the owner says so |
+| `ccr-6219c4dc-81r04n` | where everything was built until 27 December, merged into `main` |
+| `gfx-light`, `gfx-city`, `gfx-actors`, `gfx-speed` | older graphics work, all of it merged into `main`, except the unfinished try c43283a on `gfx-light` |
 | `pictures` | pictures, measurements, source recordings; no code |
 
-Tag `baseline` is the state all line numbers in the older reports refer to. If a machine insists on a branch of its own, make it from `ccr-6219c4dc-81r04n` and merge back into that.
+Tag `baseline` is the state all line numbers in the older reports refer to. 

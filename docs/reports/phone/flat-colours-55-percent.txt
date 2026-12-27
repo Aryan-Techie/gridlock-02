@@ -1,0 +1,26 @@
+run 1 of 1: floor,scale=55, into work/bench/1227-225734.log
+Mali-G615 MC2, 2400x1080, 55 % of the lines, tier 0, flat colours, 48 pictures in each place, started in 20.8 s
+1227-225734.log  BATTERY=27.9 GPU=52.065 SKIN=28.822  ->  BATTERY=28.5 GPU=46.925 SKIN=29.436
+
+place   a second    ms  middle  slowest  graphics  steps  scene  driver  worked  Mcycles      limit
+title       57.7  17.3    17.6     29.3      17.2    0.8    5.0     8.2    13.9     28.6   GRAPHICS
+street      61.8  16.2    16.6     26.2      15.8    1.4    7.3     5.8    14.5     33.5   GRAPHICS
+times       65.6  15.2    15.8     24.4      14.9    1.5    7.1     5.0    13.7     34.4   GRAPHICS
+rain        59.9  16.7    17.1     29.7      15.8    1.5    7.2     5.8    14.4     32.7   GRAPHICS
+fast        61.8  16.2    16.8     24.7      15.5    1.4    7.2     5.9    14.6     29.1   GRAPHICS
+chase       62.7  15.9    16.1     27.9      15.4    1.8    7.3     5.6    14.8     33.3   GRAPHICS
+derby       55.4  18.1    19.6     28.4      18.1    1.4    5.1     6.9    13.6     34.4   GRAPHICS
+river       63.0  15.9    16.0     27.1      14.2    1.4    8.0     5.0    14.6     30.7  PROCESSOR
+
+megabytes with the graphics chip
+place   textures  buffers  of them  city near  city far
+title      407.4    224.4     2826        7.3     128.5
+street     407.4    310.0     2846       91.7     128.5
+times      407.4    268.8     2850       50.8     128.5
+rain       407.4    280.5     2866       63.0     128.5
+fast       407.4    244.8     2962       24.4     128.5
+chase      407.4    258.7     2954       38.1     128.5
+derby      409.5    261.2     3030       32.6     136.6
+river      409.5    264.0     2948       42.9     128.5
+the largest textures: signs 290.73, wear 22.37, shadows 16.78, leaves 16.78, portraits 12.58, keptshadows 8.39, resolve 6.27, letters 5.59, scenedepth 3.14, scenecolour 3.14, words 2.80, waves 2.80, noise 2.80, cloth 2.80
+the program as the system counts it, megabytes: TOTAL 1241, TOTAL PSS 1241, GL mtrack 828, Graphics 828, Native Heap 341, System 38, Code 30, .so mmap 17, .apk mmap 15
