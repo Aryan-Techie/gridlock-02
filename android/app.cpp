@@ -16,7 +16,11 @@
 #include <android/window.h>
 #include <dlfcn.h>
 #include <jni.h>
+#include <linux/sync_file.h>
+#include <poll.h>
 #include <pthread.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
@@ -59,6 +63,7 @@ static struct App {
   int fullW = 0, fullH = 0, w = 1, h = 1;  // the screen, and the picture that is stretched over it
   void (*on)(const GwEvent &) = nullptr;
   bool gone = false;  // the pause has been told to the game
+  bool loose = false;   // pictures do not wait for the screen, see gwHold
   int every = 1;        // beats of the screen a picture stays
   double beat = 0, due = 0;  // when the screen last began a picture, and when the next one of ours is meant to appear
 } app;
@@ -94,6 +99,24 @@ static void fullScreen(ANativeActivity *a) {
     if (jmethodID m = e->GetMethodID(c, "getRefreshRate", "()F")) app.hz = e->CallFloatMethod(d, m);
     if (e->ExceptionCheck()) e->ExceptionClear();
   }
+  e->PopLocalFrame(nullptr);
+}
+// A speed test can be ordered from a computer: adb shell am start -S -n game.gridlock02/android.app.NativeActivity -e bench short
+static void readOrder(ANativeActivity *a) {
+  JNIEnv *e = a->env;
+  e->PushLocalFrame(16);
+  jclass c = e->GetObjectClass(a->clazz);
+  jmethodID m = e->GetMethodID(c, "getIntent", "()Landroid/content/Intent;");
+  if (jobject i = m ? e->CallObjectMethod(a->clazz, m) : nullptr; i && !e->ExceptionCheck()) {
+    c = e->GetObjectClass(i);
+    m = e->GetMethodID(c, "getStringExtra", "(Ljava/lang/String;)Ljava/lang/String;");
+    if (jstring s = m ? (jstring)e->CallObjectMethod(i, m, e->NewStringUTF("bench")) : nullptr; s && !e->ExceptionCheck())
+      if (const char *t = e->GetStringUTFChars(s, nullptr)) {
+        setenv("GRIDLOCK_BENCH", t, 1);
+        e->ReleaseStringUTFChars(s, t);
+      }
+  }
+  if (e->ExceptionCheck()) e->ExceptionClear();
   e->PopLocalFrame(nullptr);
 }
 static void onResume(ANativeActivity *a) {
@@ -214,6 +237,7 @@ extern "C" __attribute__((visibility("default"))) void ANativeActivity_onCreate(
   if (app.running) return;
   app.running = true;
   if (a->internalDataPath) setenv("HOME", a->internalDataPath, 1);  // saved games go there
+  readOrder(a);
   if (int fd[2]; !pipe(fd)) {
     dup2(fd[1], 1);
     dup2(fd[1], 2);
@@ -273,7 +297,7 @@ static void takeWindow(ANativeWindow *w) {
   app.srf = eglCreateWindowSurface(app.dpy, app.cfg, w, nullptr);
   if (app.srf == EGL_NO_SURFACE) return;
   eglMakeCurrent(app.dpy, app.srf, app.srf, app.ctx);
-  eglSwapInterval(app.dpy, 1);
+  eglSwapInterval(app.dpy, !app.loose);
   eglQuerySurface(app.dpy, app.srf, EGL_WIDTH, &app.w);
   eglQuerySurface(app.dpy, app.srf, EGL_HEIGHT, &app.h);
   SAY("screen %dx%d, picture %dx%d, %.0f Hz", app.fullW, app.fullH, app.w, app.h, app.hz.load());
@@ -483,7 +507,7 @@ static void onBeat(long t, void *) {
 }
 void gwSwap() {
   if (app.srf == EGL_NO_SURFACE) return;
-  if (app.every > 1 && app.beat > 0) {
+  if (app.every > 1 && app.beat > 0 && !app.loose) {
     const double p = 1 / app.hz, t = gwNow(), grid = app.beat + .5 * p;
     app.due = std::max(app.due + p * app.every, t);
     app.due = grid + ceil((app.due - grid) / p - .25) * p;
@@ -492,6 +516,39 @@ void gwSwap() {
   if (!eglSwapBuffers(app.dpy, app.srf) && eglGetError() == EGL_CONTEXT_LOST) gwFail("The graphics chip was taken away.");
 }
 void gwSwapEvery(int n) { app.every = n; }
+void gwHold(bool on) {
+  app.loose = !on;
+  if (app.srf != EGL_NO_SURFACE) eglSwapInterval(app.dpy, on);
+}
+// Hardly a phone's driver has a clock for its chip. But every one can put a fence behind what it has been given, for the screen waits for such fences too, and the
+// system writes down when each was passed. A mark is the file of its fence.
+int gwMark() {
+  typedef void *(*Make)(EGLDisplay, EGLenum, const EGLint *);
+  typedef EGLBoolean (*Drop)(EGLDisplay, void *);
+  typedef EGLint (*File)(EGLDisplay, void *);
+  static const Make make = (Make)eglGetProcAddress("eglCreateSyncKHR");
+  static const Drop drop = (Drop)eglGetProcAddress("eglDestroySyncKHR");
+  static const File file = (File)eglGetProcAddress("eglDupNativeFenceFDANDROID");
+  static const EGLenum FENCE = 0x3144;  // EGL_SYNC_NATIVE_FENCE_ANDROID
+  void *const s = make && drop && file ? make(app.dpy, FENCE, nullptr) : nullptr;
+  if (!s) return -1;
+  glFlush();  // before that it has no file
+  const int f = file(app.dpy, s);
+  drop(app.dpy, s);
+  return f;
+}
+double gwMarkTime(int f) {
+  if (f < 0) return 0;
+  pollfd p = {f, POLLIN, 0};
+  sync_fence_info q[4] = {};
+  sync_file_info i = {};
+  i.num_fences = 4, i.sync_fence_info = (uint64_t)(uintptr_t)q;
+  uint64_t t = 0;
+  if (poll(&p, 1, 5000) == 1 && !ioctl(f, SYNC_IOC_FILE_INFO, &i))
+    for (uint32_t k = 0; k < i.num_fences && k < 4; k++) t = std::max<uint64_t>(t, q[k].timestamp_ns);
+  close(f);
+  return (double)t * 1e-9;
+}
 void gwRumble(float, float) {}
 void gwIcon(const uint8_t *, int) {}
 char gwKeyLabel(char c) { return c; }

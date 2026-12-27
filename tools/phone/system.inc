@@ -283,7 +283,11 @@ static jmethodID GetMethodID(JNIEnv *, jclass, const char *n, const char *sig) {
   names.push_back(std::string(n) + sig);
   return (jmethodID)(names.size() - 1);
 }
-static jobject CallObjectMethodV(JNIEnv *, jobject, jmethodID, va_list) { return (jobject)2; }
+static const char *order() { return getenv("PHONE_BENCH"); }  // what whoever started the app has sent along, if anything
+static jobject CallObjectMethodV(JNIEnv *, jobject, jmethodID m, va_list) { return names[(size_t)m].compare(0, 14, "getStringExtra") || order() ? (jobject)2 : nullptr; }
+static jstring NewStringUTF(JNIEnv *, const char *) { return (jstring)2; }
+static const char *GetStringUTFChars(JNIEnv *, jstring, jboolean *) { return order(); }
+static void ReleaseStringUTFChars(JNIEnv *, jstring, const char *) {}
 static void CallVoidMethodV(JNIEnv *, jobject, jmethodID, va_list) {}
 static bool finishing = false;  // what isFinishing() says
 static jboolean CallBooleanMethodV(JNIEnv *, jobject, jmethodID, va_list) { return finishing; }
@@ -297,6 +301,7 @@ static void DeleteLocalRef(JNIEnv *, jobject) {}
 static JNIEnv *env() {
   static JNINativeInterface t = {};
   t.GetObjectClass = GetObjectClass, t.GetMethodID = GetMethodID, t.CallObjectMethodV = CallObjectMethodV, t.CallVoidMethodV = CallVoidMethodV, t.CallFloatMethodV = CallFloatMethodV;
+  t.NewStringUTF = NewStringUTF, t.GetStringUTFChars = GetStringUTFChars, t.ReleaseStringUTFChars = ReleaseStringUTFChars;
   t.ExceptionCheck = ExceptionCheck, t.ExceptionClear = ExceptionClear, t.PushLocalFrame = PushLocalFrame, t.PopLocalFrame = PopLocalFrame, t.DeleteLocalRef = DeleteLocalRef, t.CallBooleanMethodV = CallBooleanMethodV, t.NewGlobalRef = NewGlobalRef;
   static JNIEnv e;
   e.functions = &t;

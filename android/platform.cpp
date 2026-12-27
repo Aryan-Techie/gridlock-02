@@ -3,6 +3,7 @@
 #include "platform.h"
 
 #include <dlfcn.h>
+#include <sched.h>
 #include <time.h>
 
 #include <algorithm>
@@ -35,6 +36,23 @@ void gwSleep(double s) {
   if (s <= 0) return;
   timespec t = {(time_t)s, (long)((s - std::floor(s)) * 1e9)};
   nanosleep(&t, nullptr);
+}
+
+double gwWorked(bool all) {
+  timespec t;
+  clock_gettime(all ? CLOCK_PROCESS_CPUTIME_ID : CLOCK_THREAD_CPUTIME_ID, &t);
+  return (double)t.tv_sec + (double)t.tv_nsec * 1e-9;
+}
+float gwCore(int &core) {
+  char p[96];
+  long kHz = 0;
+  core = sched_getcpu();
+  snprintf(p, sizeof p, "/sys/devices/system/cpu/cpu%d/cpufreq/scaling_cur_freq", core);
+  if (FILE *f = fopen(p, "r")) {
+    if (fscanf(f, "%ld", &kHz) != 1) kHz = 0;
+    fclose(f);
+  }
+  return (float)kHz * 1e-6f;
 }
 
 #include "../shared/painter.inc"
@@ -279,4 +297,12 @@ void gwIcon(const uint8_t *, int) {}
 char gwKeyLabel(char c) { return c; }
 bool gwWaits() { return true; }
 void gwSetup() {}
+void gwHold(bool) {}
+static std::vector<double> marks;
+int gwMark() {  // Mesa draws on the processor: once it has finished, it is now
+  gw_glFinish();
+  marks.push_back(gwNow());
+  return (int)marks.size() - 1;
+}
+double gwMarkTime(int i) { return i < 0 || i >= (int)marks.size() ? 0 : marks[(size_t)i]; }
 #endif

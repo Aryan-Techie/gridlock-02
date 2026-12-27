@@ -16,6 +16,8 @@
       android:allowBackup="true"
       android:extractNativeLibs="false"
       android:theme="@style/Game">
+    <!-- simpleperf on a computer may look where the processor's time goes, see tools/phone/bench.sh -->
+    <profileable android:shell="true" />
     <activity
         android:name="android.app.NativeActivity"
         android:exported="true"

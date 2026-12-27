@@ -719,11 +719,57 @@ bool gwWaits() {
   static const auto get = (int(WINAPI *)())wglGetProcAddress("wglGetSwapIntervalEXT");
   return get && get() == 1;
 }
+static bool loose = false;  // pictures do not wait for the screen, see gwHold
+void gwHold(bool on) {
+  loose = !on;
+  if (const auto si = (SwapInterval)wglGetProcAddress("wglSwapIntervalEXT")) si(on);
+}
 // The control panel of the graphics driver can switch waiting for the screen off for every program, and then it does not say so when asked for it, only when
 // asked about it. The desktop's own beat takes its place: without one pictures tear, and a moving car drags a double edge behind it.
 void gwSwap() { static const bool waits = gwWaits();
   SwapBuffers(dc);
-  if (!waits && gwSeen()) DwmFlush();
+  if (!waits && gwSeen() && !loose) DwmFlush();
+}
+// ---- what somebody who measures wants to know ----
+// The graphics chip writes down its own time when it comes to a mark. Its clock began to count at another moment than ours; how much later is looked up now and then.
+static std::vector<GLuint> marks;  // queries that have been read and can be used again
+int gwMark() {
+  static const auto stamp = (void(APIENTRY *)(GLuint, GLenum))glFind("glQueryCounter");
+  if (!stamp) return -1;
+  GLuint q = 0;
+  if (marks.empty()) gw_glGenQueries(1, &q);
+  else q = marks.back(), marks.pop_back();
+  stamp(q, 0x8E28);  // GL_TIMESTAMP
+  return (int)q;
+}
+double gwMarkTime(int q) {
+  static const auto get = (void(APIENTRY *)(GLenum, GLint64 *))glFind("glGetInteger64v");
+  if (q <= 0 || !get) return 0;
+  GLuint64 at = 0;
+  gw_glGetQueryObjectui64v((GLuint)q, GL_QUERY_RESULT, &at);
+  marks.push_back((GLuint)q);
+  static double later = 0, looked = -9;
+  if (const double t = gwNow(); t - looked > 2) {
+    GLint64 now = 0;
+    get(0x8E28, &now);
+    looked = gwNow(), later = looked - (double)now * 1e-9;
+  }
+  return (double)at * 1e-9 + later;
+}
+// Windows counts the work of a thread in ticks of the processor's clock, which goes at one speed whatever the cores do. How long a tick is shows after a while.
+double gwWorked(bool all) {
+  static const double t0 = gwNow();
+  static const uint64_t c0 = __builtin_ia32_rdtsc();
+  static double tick = 0, over = 0;
+  if (const double t = gwNow() - t0; t > .01 && over < 5) over = t, tick = t / (double)(__builtin_ia32_rdtsc() - c0);
+  ULONG64 n = 0;
+  if (all) QueryProcessCycleTime(GetCurrentProcess(), &n);
+  else QueryThreadCycleTime(GetCurrentThread(), &n);
+  return (double)n * tick;
+}
+float gwCore(int &core) {
+  core = (int)GetCurrentProcessorNumber();
+  return 0;
 }
 void gwIcon(const uint8_t *px, int n) {
   BITMAPV5HEADER b = {};
@@ -766,6 +812,7 @@ void gwSetup() {
   PROCESS_POWER_THROTTLING_STATE p = {PROCESS_POWER_THROTTLING_CURRENT_VERSION, PROCESS_POWER_THROTTLING_EXECUTION_SPEED, 0};
   SetProcessInformation(GetCurrentProcess(), ProcessPowerThrottling, &p, sizeof p);
   SetPriorityClass(GetCurrentProcess(), ABOVE_NORMAL_PRIORITY_CLASS);
+  gwWorked(false);  // begins to learn how long a tick is
 }
 
 const uint8_t *gwPack(const char *name, size_t &n) {
