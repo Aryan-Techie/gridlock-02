@@ -32,6 +32,7 @@ One table in the game holds every event: place, name, hours, what the weather do
 **The visitors** are the people of the streets (`Life`), not a crowd of their own: the fair adds lanes (`WalkNet::FAIR`) that lead over the street into the town, places to stop (a counter at each stall, the fences of the rides) and clothes. What comes of it:
 - Their number follows `crowd(hour, rain)`: a few at noon, two hundred in the evening, half in the rain. At closing time whoever sits or plays gets up and takes the shortest way out (`WalkNet::home`); sellers go as soon as nobody looks.
 - They carry what they bought: candy floss, a cup, something to eat, a balloon, a bear. After a shot the balloons rise and drift off with the wind.
+- Whoever comes in twos stops at the fences of the rides as well, the two stand side by side (so they do before the shop windows of the city now, where one used to stand between the other and the glass), and they stay for a ride or a little longer: four or five onlookers at any moment, where there was one.
 - Sellers cook, call and hand things over, between their counter and their goods (`fair::keeper`; the man at the duck pond once stood in the water); at every ride somebody takes the money. Food costs him $3 and does him good.
 - Seen from the big wheel they are all still there: people are kept up to 95 m below him, which also filled the streets below a helicopter.
 

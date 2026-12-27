@@ -58,7 +58,7 @@ static Visitors visitors() {
   Visitors o;
   for (const auto &n : life.npc)
     if (n.on && fair::in(n.p.x, n.p.z)) {
-      o.all += !n.vendor, o.sells += n.vendor, o.plays += n.mode == Life::M_ACT && n.act == Life::AC_PLAY, o.looks += n.mode == Life::M_ACT && n.act == Life::AC_WATCH;
+      o.all += !n.vendor, o.sells += n.vendor, o.plays += n.mode == Life::M_ACT && n.act == Life::AC_PLAY, o.looks += n.mode == Life::M_ACT && n.act == Life::AC_WATCH ? 1 + (n.mate >= 0) : 0;  // the other one of two stands beside him
       o.buys += n.mode == Life::M_ACT && n.act == Life::AC_BUY;
       if (!n.vendor) o.balloons += (n.kit & KT_BALLOON) != 0, o.bears += (n.kit & KT_PLUSH) != 0, o.treats += n.hold == HD_FLOSS || n.hold == HD_CUP || n.hold == HD_EAT;
     }
@@ -79,6 +79,20 @@ static Doing doing(int moments = 25) {
     o.plays += (float)v.plays / moments, o.buys += (float)v.buys / moments, o.looks += (float)v.looks / moments, o.treats += (float)v.treats / moments;
   }
   return o;
+}
+static float lookers() {  // how many stand at the fences of the rides at any moment, when he is there himself
+  visit(fair::CAROUSEL + vec3{10, 0, -6}, 20.5f, 30);
+  return doing(60).looks;
+}
+// lab fairseeds [from] [to]: the same evening with other luck each time. What people do hangs on chance, and one machine shows another chance than the next
+static void fairSeeds(int from_, int to) {
+  for (int s = from_; s < to; s++) {
+    life.r = Rng(4242 + s * 7919);
+    visit({-1489, fair::Y, 478}, 20.5f, 40);
+    const Doing a = doing(40);
+    printf("seed %3d: play %.1f, buy %.1f, eat and drink %.1f; ", s, a.plays, a.buys, a.treats);
+    printf("at the fences of the rides %.1f\n", lookers());
+  }
 }
 static const Life::Npc *whoever(const std::function<bool(const Life::Npc &)> &f) {  // the nearest one of that kind
   const Life::Npc *o = nullptr;

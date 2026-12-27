@@ -106,6 +106,7 @@ static const struct Test {
     {"crowds", "", false, [](const Args &) { return crowds(), 0; }},
     {"fair", "[hour]", true, [](const Args &q) { return fairShow(q.num(2, 20.5f)), 0; }},
     {"fairclose", "", false, [](const Args &) { return fairClose(), 0; }},
+    {"fairseeds", "[from] [to]", false, [](const Args &q) { return fairSeeds(q.whole(2, 0), q.whole(3, 4)), 0; }},
     {"fairfolk", "[hour]", true, [](const Args &q) { return fairFolk(q.num(2, 20.5f)), 0; }},
     {"derby", "[hour]", true, [](const Args &q) { return derbyShow(q.num(2, 21)), 0; }},
     {"entry", "[how many] [hour]", true, [](const Args &q) { return derbyJoin(q.whole(2, 1), q.num(3, 21)), 0; }},

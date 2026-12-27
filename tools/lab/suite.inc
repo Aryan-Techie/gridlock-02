@@ -1157,7 +1157,6 @@ static void partFair() {
   court.least("some have a balloon or a bear", (float)(eve.balloons + eve.bears), 6);
   const Doing at = doing(80);  // whoever looks on stands there for half a minute, so less than two or three minutes say little
   court.least("at any moment some try the games or buy something", at.plays + at.buys, 3);
-  court.least("some look on at the rides", at.looks, 1.5f);
   court.least("some eat and drink", at.treats, 1.5f);
   std::string tight;
   const float room = keepersRoom(&tight);
@@ -1174,6 +1173,7 @@ static void partFair() {
   player.toFoot(fair::HUB + vec3{0, fair::WHEEL_R, 0}, PI);
   for (int k = 0; k < 120 * 15; k++) hero.p = fair::HUB + vec3{0, fair::WHEEL_R, 0}, hero.v = {0, 0, 0}, tick();
   court.least("of them seen from the top of the wheel", visitors().all / (float)std::max(1, eve.all), .7f);
+  court.least("where the horses and the chairs go round, people stand at the fences and look on, so many at any moment", lookers(), 2.5f);  // 3.7 to 6.4 on twelve evenings (lab fairseeds)
   visit(mid, 13, 20);
   court.want("visitors at one o'clock", (float)visitors().all, 12, (float)eve.all * .8f);
   visit(mid, 20.5f, 20, .8f);

@@ -61586,7 +61586,7 @@ struct Life {
         if (i < 0) return;
         Npc &n = npc[i];
         n.look = dress(WalkNet::FAIR), n.look.hold = 0, n.look.bag = n.look.bag == 1 ? 1 : 0;
-        n.site = (int)k, n.fuss = n.act == AC_BUY ? r.r(5, 14) : r.r(8, 45);
+        n.site = (int)k, n.fuss = n.act == AC_BUY ? r.r(5, 14) : n.act == AC_WATCH ? r.r(25, 95) : r.r(8, 45);
         s.who = i;
         n.lk = gWardrobe.put(n.look);
         busy_++;
@@ -62729,9 +62729,10 @@ struct Life {
     };
     const bool alone = n.mate < 0, hands = !n.kit && !n.look.hold;
     const vec3 rt = side(l.d);
-    if (alone && !(n.kit & (KT_PRAM | KT_DOG)))
+    if ((alone || fair_) && !(n.kit & (KT_PRAM | KT_DOG)))
       for (size_t k = 0; k < sites.size(); k++) {
         Site &q = sites[k];
+        if (!alone && q.kind != ST_SIGHT) continue;  // at a fence there is room for two
         vec3 d = q.p - n.p;
         const float far_ = fair_ ? 12.f : 8.f;
         if (q.who >= 0 || q.cool > 0 || q.kind == ST_VEND || fabsf(d.x) > far_ || fabsf(d.z) > far_ || fabsf(d.y) > 1.2f || dot(d, l.d) < -1 || crowded(q.p, .5f, i))
@@ -62766,7 +62767,7 @@ struct Life {
            : q.kind == ST_BUS     ? r.r(20, 60)
            : q.kind == ST_BOOTH   ? r.r(14, 40)
            : q.kind == ST_COUNTER ? fair::game(q.trade) ? r.r(14, 40) : r.r(7, 14)
-           : q.kind == ST_SIGHT   ? r.r(14, 50)
+           : q.kind == ST_SIGHT   ? r.r(25, 95)
                                   : r.r(5, 12));
         return;
       }
@@ -63031,7 +63032,8 @@ struct Life {
             turnTo = speed < .05f;
             face = m->yaw;
           } else {
-            n.goal = m->goal + yawDir(m->face) * .85f;
+            const vec3 f = yawDir(m->face);
+            n.goal = m->goal + (m->act == AC_CHAT ? f * .85f : side(f) * (n.lat < 0 ? -.7f : .7f));  // face to face, or side by side before a window and at a fence
             speed = std::min(n.want, len(flat(n.goal - n.p)) * 2);
             turnTo = true;
             face = m->act == AC_CHAT ? m->face + PI : m->face;
@@ -73788,7 +73790,6 @@ struct Fauna {
           }
           if (!found) to = wet ? vec3{pool(q.p).c.x + r.r(-14, 14), pool(q.p).y, pool(q.p).c.y + r.r(-14, 14)} : q.home;
         }
-        if (wet && !open_(to, 3)) to = {pool(q.p).c.x + r.r(-14, 14), pool(q.p).y, pool(q.p).c.y + r.r(-14, 14)};
         fly(q, to);
         if (q.sayT < 3) say(q, voice(q.kind).sfx, .55f, voice(q.kind).pitch * r.r(.95f, 1.1f)), q.sayT = r.r(4, 9);
       }
