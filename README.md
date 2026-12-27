@@ -1,25 +1,28 @@
 # GRIDLOCK '02
 
-New York City, fall 2002. Steal a cab in Hell’s Kitchen, outrun three police launches on the Hudson, jump out of a helicopter over Midtown, or cross the bridge into New Jersey and drive up a mountain. There are seventeen jobs to play through and a whole city to explore between them.
+New York City, fall 2002. Steal a cab in Hell’s Kitchen, outrun three police launches on the Hudson, jump out of a helicopter over Midtown, cross the bridge into New Jersey and drive up a mountain, or take the wheel at Crunch Night in the Mud Bowl. There are seventeen jobs to play through and a whole city to explore between them.
 
 <p align="center">
   <a href="docs/pictures/times-square.jpg"><img src="docs/pictures/times-square.jpg" width="49%" alt="Times Square at night"></a>
   <a href="docs/pictures/harbor-regatta.jpg"><img src="docs/pictures/harbor-regatta.jpg" width="49%" alt="A boat race on the Hudson"></a>
   <a href="docs/pictures/empire-tower.jpg"><img src="docs/pictures/empire-tower.jpg" width="49%" alt="A scenic flight over Midtown"></a>
   <a href="docs/pictures/knuckle-mountain.jpg"><img src="docs/pictures/knuckle-mountain.jpg" width="49%" alt="The city seen from Knuckle Mountain, with Lake Wannago"></a>
+  <a href="docs/pictures/crunch-night.jpg"><img src="docs/pictures/crunch-night.jpg" width="49%" alt="Crunch Night, seen from the stands of the Mud Bowl"></a>
+  <a href="docs/pictures/wannago-falls.jpg"><img src="docs/pictures/wannago-falls.jpg" width="49%" alt="Wannago Falls, at the end of the Falls Trail"></a>
 </p>
 
 The original game is by Bijan Bowen: [OminousIndustries/gridlock-02](https://github.com/OminousIndustries/gridlock-02). This fork grows it into a full GTA-style open-world game in C++, on Windows, macOS and Android. Two pictures of the original: [Hell’s Kitchen](hells-kitchen.jpg), [Midtown](midtown.jpg).
 
 ## What there is to do
 
-- **Drive** eleven kinds of cars, from a taxi to a bus, that each handle in their own way, motorcycles and a BMX. Every parked car can be taken. Damage shows, and the car still drives.
+- **Drive** twelve kinds of cars, from a taxi to a bus, that each handle in their own way, motorcycles and a BMX. Every parked car can be taken. Damage shows, and the car still drives.
 - **Boats, a jet ski, a helicopter** and a parachute.
 - **Fourteen weapons** with their own mechanics, from fists that parry to a scoped rifle and bottles that set the lawn on fire.
 - **Police** with five stars: patrol cars, roadblocks, armoured vans, a helicopter, launches on the river. Get out of sight, then out of the circle on the map.
 - **Seventeen jobs**, six races, taxi shifts, scenic flights, a shooting range, trick spots, tapes and jumps to find.
+- **The Clifftop Fair** above the Hudson: a big wheel, flying chairs and a carousel to ride, stalls, and two hundred visitors in the evening. Beside it the Mud Bowl with **Crunch Night**, a demolition derby from six until one: ten drivers, a thousand people in the stands, and a car for hire.
 - **Skate**: flips, grinds, manuals, plywood ramps.
-- **Outside the town** a mountain with a road, a lake, woods with deer and a bear that prefers to be left alone. In town cats, and they come if you stand still.
+- **Outside the town** a mountain with a road, a lake, a waterfall, woods with deer and a bear that prefers to be left alone. In town cats, and they come if you stand still.
 - Three qualities: High for gaming PCs, Medium, and Low for built-in graphics and phones. Low is still the whole game.
 
 State of the work: [docs/STATUS.md](docs/STATUS.md). How to work on it: [AGENTS.md](AGENTS.md).
@@ -28,7 +31,7 @@ The entire game lives in [`gridlock.cpp`](gridlock.cpp). It generates the street
 
 ## Download it
 
-GitHub builds the game on every push. Open **Actions**, choose the newest run of **windows** (one file, `gridlock.exe`, nothing to install) or **android** (`gridlock02.apk`; the phone asks once whether it may install apps from there), and take the artifact at the foot of the page. Android needs version 8, a 64-bit processor and OpenGL ES 3.1.
+GitHub builds the game on every push. Open **Actions**, choose the newest run of **windows** (one file, `gridlock.exe`, nothing to install) or **android** (`gridlock02.apk`; the phone asks once whether it may install apps from there), and take the artifact at the foot of the page. Android needs version 8, a 64-bit processor and OpenGL ES 3.1. The title screen says at the bottom right on which day the game was built.
 
 ## Run it on macOS
 

@@ -185,7 +185,7 @@ struct Window {
     busy = false;
   }
   // F3: pictures a second, the slowest of the last second as a rate, and what a picture costs the processor and the graphics chip.
-  bool meter = true;
+  bool meter = false;  // F3 shows it
   struct {
     double t0 = 0, last = 0;
     int n = 0;

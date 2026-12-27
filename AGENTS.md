@@ -1,6 +1,6 @@
 # Working on this game
 
-An open-world crime, driving and skating game set in New York in 2002, in one C++17 file: `gridlock.cpp`, about 91,000 lines. Its city, models, textures, music and most sounds are generated at start. `windows/` and `android/` are the ports, `shared/` is what both use, `voices/` and `sounds/` hold CC0 recordings. The section index is the banners: `grep -nE '^//  [0-9]+\.' gridlock.cpp`.
+An open-world crime, driving and skating game set in New York in 2002, in one C++17 file: `gridlock.cpp`, about 93,000 lines. Its city, models, textures, music and most sounds are generated at start. `windows/` and `android/` are the ports, `shared/` is what both use, `voices/` and `sounds/` hold CC0 recordings. The section index is the banners: `grep -nE '^//  [0-9]+\.' gridlock.cpp`.
 
 ## The first minutes
 **All work is on the branch `ccr-6219c4dc-81r04n`.** `main` is an older state with older instructions.

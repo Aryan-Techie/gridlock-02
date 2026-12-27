@@ -1,12 +1,12 @@
 # Status, 27 December 2026
 
-Everything is on **one branch, `ccr-6219c4dc-81r04n`**: the four graphics branches are merged there, and all that came after. `main` is still the last state that was tested in the running game. **Nothing on the branch has run on a graphics card yet**: it was built, played by script and looked at on machines without one.
+Everything is on **one branch, `ccr-6219c4dc-81r04n`**: the four graphics branches are merged there, and all that came after. `main` is still the last state that was tested in the running game. **Nothing on the branch has run on a graphics card yet**: it was built, played by script and looked at on machines without one. The Windows program itself was started there too (Wine, drawn by the processor): title, a new game, the first steps. Whoever has an old and a new program tells them apart by the title screen, which says at the bottom right on which day it was built.
 
 How to work: `AGENTS.md`. How to test: `tools/README.md`.
 
 ## What only the owner can do
-1. Start the newest build. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
-2. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
+1. Start the newest build. The ZIP from the first page of the repository is `main` and therefore the OLD game. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
+2. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen, on Windows F3 the pictures a second. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
 3. Listen: guns, engines, crashes, animals, boats. They were judged by spectrum and loudness only, never by ear.
 4. Try the phone, keyboard and gamepad by hand. Say what feels wrong; a test cannot feel.
 
@@ -22,7 +22,7 @@ How to work: `AGENTS.md`. How to test: `tools/README.md`.
 | Sound | guns, blasts, hits, engines, boats, helicopter, animals, the places of the city (bars, clubs, stadium, bells), the woods by day and by night, recorded doors and tyres | `tools/lab/ear.inc`, `tools/sound` |
 | Android | the whole game: touch, gamepad, pause, sound; starts in a real Android 14 on every push | `reports/mobile.md` |
 | Animals, fire | 18 kinds, by place and hour, from cats in the streets to a bear in the hills; fire that spreads by what burns | `reports/wild.md` |
-| Events | the Clifftop Fair above the Hudson: big wheel, flying chairs, carousel, all to ride, food to buy, two hundred visitors in the evening; the Mud Bowl beside it with Crunch Night: ten drivers with names, numbers and painted cars, heats from six in the evening until one, a gate, a crew for the wrecks, and a car for hire to drive in it himself | `reports/events.md` |
+| Events | the Clifftop Fair above the Hudson: big wheel, flying chairs, carousel, all to ride, food to buy, two hundred visitors in the evening; the Mud Bowl beside it with Crunch Night: ten drivers with names, numbers and painted cars, heats from six in the evening until one, a gate, a crew for the wrecks, a thousand people in the stands who clap, jump up and run from a shot, and a car for hire to drive in it himself | `reports/events.md` |
 | People | the streets fill and empty with the hour, quiet between two and five at night, also on the promenade and the green pier; near ones talk, shop and call the police, far ones run from a shot too | `reports/world.md`, `lab crowds` |
 | Land | a mountain with a road, a lake, woods, a waterfall, places to find; from the air a city that goes on beyond the map | `reports/wild.md`, `reports/gfx_city.md` 12 |
 | Speed | far people and cars on several cores, tiles sent in slices, cheaper shadows; processor limits in the suite | `reports/gfx_speed.md` |
@@ -38,7 +38,7 @@ The Mac: nobody has built the game there since the work on Windows and Android b
 In this order, unless a look at the game says otherwise. Small enough for one commit each, unless marked (large).
 
 **First: the owner's wishes of 25 December**
-1. (large) *Events of different kinds all over the map*, each with vehicles made for it. The fair and the derby are built, he can drive in it too. Next: people in its stands who stand up and cheer, mechanics in the pits. Then a drag race at night, motocross, fireworks, balloons, a rally, and one or two in a small desert. Table, order and state: `reports/events.md`. Main missions come later.
+1. (large) *Events of different kinds all over the map*, each with vehicles made for it. The fair and the derby are built, with an audience, and he can drive in it too. Next: mechanics in the pits. Then a drag race at night, motocross, fireworks, balloons, a rally, and one or two in a small desert. Table, order and state: `reports/events.md`. Main missions come later.
 2. *Twelve effects everywhere*, realistic and still quick, on the phone as well: grain, relief, matt and shiny parts, shade in corners, soft shadows, light through thin things, mirrors in water, light patterns on the bed of the water, bright rims, dusty air, glow, film-like tones. Which of them exist and where they are missing stands in `GRAPHICS.md`.
 
 **Open ends of what was built last**

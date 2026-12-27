@@ -91180,6 +91180,12 @@ struct Front {
       yy += 50;
     }
   }
+  static std::string built() {  // the day this program was made, for whoever has more than one of them
+    std::string d = __DATE__;  // Dec  7 2026
+    if (d[4] == ' ') d.erase(4, 1);
+    for (char &c : d) c = (char)toupper(c);
+    return "BUILT " + d;
+  }
   void header(const char *s, float x, float y) {
     Ink::Turn r(ink, x, y, -.03f);
     float w = ink.width(FN_STEN, 58, s);
@@ -91227,6 +91233,7 @@ struct Front {
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), "OCT 12 2002", 1, f);
+        ink.text(FN_BODY, 14, W_ - 44, H - 62, C(Ink::PAPER, .75f * smooth(1, 1.5f, t)), built(), 1, Hud::ol(1.6f));
       }
       return;
     }
