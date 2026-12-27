@@ -26,11 +26,16 @@ done
 cp voices/voices.pak sounds/sounds.pak "$O/assets/"
 "$BT/aapt2" compile --dir android/res -o "$O/res.zip"
 "$BT/aapt2" link -o "$O/raw.apk" -I "$JAR" --manifest android/AndroidManifest.xml -A "$O/assets" -0 pak "$O/res.zip"
-(cd "$O" && zip -q -0 raw.apk lib/*/libgridlock.so)
+# Git Bash on Windows has no zip, its python3 may be an advertisement for a shop, and its apksigner is a .bat that wants a Windows path
+if command -v zip >/dev/null; then (cd "$O" && zip -q -0 raw.apk lib/*/libgridlock.so); else
+  for PY in python3 python; do "$PY" -c "" 2>/dev/null && break; done
+  (cd "$O" && for f in lib/*/libgridlock.so; do "$PY" -c "import sys,zipfile; zipfile.ZipFile('raw.apk','a',zipfile.ZIP_STORED).write(sys.argv[1],sys.argv[1].replace(chr(92),'/'))" "$f"; done)
+fi
 "$BT/zipalign" -f -P 16 4 "$O/raw.apk" "$O/aligned.apk" 2>/dev/null || "$BT/zipalign" -f -p 4 "$O/raw.apk" "$O/aligned.apk"
 if [ -z "$KEY" ]; then
   KEY="$HOME/.android/debug.keystore"; KEYPASS=android; mkdir -p "$HOME/.android"
   [ -f "$KEY" ] || keytool -genkeypair -keystore "$KEY" -storepass android -keypass android -alias androiddebugkey -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000
 fi
-"$BT/apksigner" sign --ks "$KEY" --ks-pass "pass:$KEYPASS" --out build/gridlock02.apk "$O/aligned.apk"; rm -f build/gridlock02.apk.idsig
-"$BT/apksigner" verify build/gridlock02.apk; echo "built build/gridlock02.apk, $(stat -c %s build/gridlock02.apk) bytes"
+SIGN="$BT/apksigner"; if [ -f "$SIGN.bat" ]; then SIGN="$SIGN.bat"; KEY="$(cygpath -m "$KEY")"; fi
+"$SIGN" sign --ks "$KEY" --ks-pass "pass:$KEYPASS" --out build/gridlock02.apk "$O/aligned.apk"; rm -f build/gridlock02.apk.idsig
+"$SIGN" verify build/gridlock02.apk; echo "built build/gridlock02.apk, $(stat -c %s build/gridlock02.apk) bytes"
