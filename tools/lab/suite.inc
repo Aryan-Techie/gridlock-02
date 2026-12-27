@@ -891,6 +891,20 @@ static void partZoo() {
     }
     court.must(n > 0 && moved == n, fmt("after a shot all of them have fled (%d of %d%s)", moved, n, who.c_str()));
   }
+  {  // birds at the edge of the park, and somebody comes from the lawn: before them lie the street and the houses. A crow once flew into one
+    quiet();
+    const vec3 at = footing(633, -934);
+    W.stream(at, {0, 0, 0}, true);
+    int land = 0;
+    for (int k = 0; k < 60; k++) {
+      Fauna::Beast &q = fauna.b[0] = Fauna::Beast();
+      q.on = true, q.id = 900 + k, q.kind = k % 2 ? AN_CROW : AN_GOOSE, q.p = q.home = q.last = q.a = at;
+      fauna.frighten(q, at + vec3{0, 0, -3}, 3);
+      land += Life::openGround(q.b) && !Fauna::lane(q.b);
+      q.on = false;
+    }
+    court.want("of 60 birds that are driven towards the houses settle on open ground", (float)land, 60, 60);
+  }
   for (float v : {30.f, 60.f, 100.f, 130.f})
     for (float a : {0.f, .7f, -.7f}) court.least(fmt("a car at %.0f km/h, %.1f m beside the middle: room left for the cat", v, a), dodge(v, a), .15f, " m");
   {  // he stands still: a tame one comes to him

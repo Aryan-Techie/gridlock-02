@@ -73778,10 +73778,13 @@ struct Fauna {
         if (q.kind == AN_OWL) {  // without a sound to the next seat, or up into the dark
           const vec3 d = norm(flat(q.p - from) + vec3{.01f, 0, 0});
           if (!seat(q.p + d * 42.f, 4, 30, to)) to = q.p + d * 60.f, to.y = terrainY(to.x, to.z) + 9;
-        } else
-        for (int k = 0; k < 12; k++) {
-          to = q.p + norm(flat(q.p - from) + r.dir() * .6f) * r.r(wet ? 12 : 16, wet ? 26 : 34);
-          if (wet ? open_(to, 3) : openLand(to, q.p.y)) break;
+        } else {
+          bool found = false;
+          for (int k = 0; k < 24 && !found; k++) {  // away from there; where houses stand in that direction, anywhere else
+            to = q.p + norm((k < 12 ? flat(q.p - from) : vec3{0, 0, 0}) + r.dir() * .6f) * r.r(wet ? 12 : 16, wet ? 26 : 34);
+            found = wet ? open_(to, 3) : openLand(to, q.p.y);
+          }
+          if (!found) to = wet ? vec3{pool(q.p).c.x + r.r(-14, 14), pool(q.p).y, pool(q.p).c.y + r.r(-14, 14)} : q.home;
         }
         if (wet && !open_(to, 3)) to = {pool(q.p).c.x + r.r(-14, 14), pool(q.p).y, pool(q.p).c.y + r.r(-14, 14)};
         fly(q, to);
