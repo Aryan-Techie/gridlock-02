@@ -9792,7 +9792,7 @@ struct Kit {
     m.cyl({.4f, 1.15f, 0}, {.4f, 2.7f, 0}, .022f, .022f, 8);
     for (int i = 0; i < 12; i++) {
       float a = TAU * i / 12, b = TAU * (i + 1) / 12;
-      m.st = S(i & 1 ? 0xf5c518 : 0x2456a8, M_CLOTH);
+      m.st = S(i & 1 ? 0xf5c518 : 0x2456a8, M_CLOTH, .7f, HUNG);
       vec3 t{.4f, 2.75f, 0}, p{.4f + cosf(a) * 1.15f, 2.3f, sinf(a) * 1.15f}, q{.4f + cosf(b) * 1.15f, 2.3f, sinf(b) * 1.15f};
       vec3 n = norm(cross(q - t, p - t));
       uint32_t k = m.vert(t, n, {0, 0});
@@ -10433,7 +10433,7 @@ struct Kit {
       }
     vec3 ap{0, h + .72f, (b0 + b1) * .5f}, c[] = {{-a, h, b0}, {a, h, b0}, {a, h, b1}, {-a, h, b1}};
     for (int i = 0; i < 4; i++) {
-      m.st = S(i & 1 ? 0xf2efe4 : 0x1f8fb0, M_CLOTH, .9f);
+      m.st = S(i & 1 ? 0xf2efe4 : 0x1f8fb0, M_CLOTH, .9f, HUNG);
       vec3 p = c[i], q = c[(i + 1) % 4], n = cross(q - p, ap - p);
       if (n.y < 0) n = -n;
       uint32_t k = m.vert(p, n, {0, 0});
@@ -10443,7 +10443,7 @@ struct Kit {
       int nf = i & 1 ? 6 : 10;
       for (int j = 0; j < nf; j++) {
         vec3 u = lerp(p, q, (float)j / nf), v = lerp(p, q, (j + 1.f) / nf);
-        m.st = S(j & 1 ? 0xf2efe4 : 0xe5186f, M_CLOTH, .9f);
+        m.st = S(j & 1 ? 0xf2efe4 : 0xe5186f, M_CLOTH, .9f, HUNG);
         m.quad(u - vec3{0, .24f, 0}, v - vec3{0, .24f, 0}, v, u);
       }
     }
@@ -10603,7 +10603,7 @@ struct Kit {
         float t = lerp(t0, t1, u);
         return lerp(a, b, t) - vec3{0, .35f * 4 * t * (1 - t), 0};
       };
-      m.st = S(c[r.i(8)], M_CLOTH, .9f);
+      m.st = S(c[r.i(8)], M_CLOTH, .9f, HUNG);
       float ph = r.r(0, 6), sw = r.r(.04f, .16f);
       auto piece = [&](float u0, float u1, float v0, float v1) {
         patch(m, 4, 3, [&](float u, float v) {
@@ -14587,7 +14587,7 @@ struct Kit {
       return;
     }
     lobby(m, x0, w, l, -1);
-    m.st = S(col, M_CLOTH, .9f);
+    m.st = S(col, M_CLOTH, .9f, HUNG);
     const int N = 6;
     for (int i = 0; i < N; i++) {
       float a = PI * i / N, b = PI * (i + 1) / N;
@@ -14619,7 +14619,7 @@ struct Kit {
     vec3 a{x, y, .1f}, b{x, y + 1.6f, 1.9f};
     m.cyl(a, b, .03f, .02f, 6, false);
     static const unsigned f[] = {0xb3141b, 0x1f3f9a, 0xf4f0e4};
-    m.st = S(f[k % 3], M_CLOTH, .9f);
+    m.st = S(f[k % 3], M_CLOTH, .9f, HUNG);
     patch(m, 4, 2, [&](float u, float v) {
       vec3 p = lerp(a, b, .35f + .62f * v);
       return p + vec3{.05f * sinf(u * 5 + v * 2), -u * 1.35f, .03f * sinf(u * 6)};
@@ -18180,7 +18180,7 @@ struct Kit {
           else if (k == 1) {
             m.st = S(0x5a3a1c, M_WOOD, .6f);
             m.bbox({x - .75f, 0, .05f}, {x + .75f, 2.5f, .1f}, 16);
-            m.st = S(0x2a5a3a, M_CLOTH, .9f);
+            m.st = S(0x2a5a3a, M_CLOTH, .9f, HUNG);
             m.quad({x - 1.2f, 2.7f, 2.4f}, {x + 1.2f, 2.7f, 2.4f}, {x + 1.2f, 3.5f, .06f}, {x - 1.2f, 3.5f, .06f});
             m.quad({x - 1.2f, 2.4f, 2.4f}, {x + 1.2f, 2.4f, 2.4f}, {x + 1.2f, 2.7f, 2.4f}, {x - 1.2f, 2.7f, 2.4f});
           } else if (k == 2)
@@ -19746,7 +19746,7 @@ struct Kit {
     static const unsigned c[] = {0x1f6a3a, 0xd8d0b8, 0xb8302a};
     m.st = S(0xc8b894, M_WOOD, .6f);
     m.cyl({x, y + .7f, z}, {x, y + 2.6f, z}, .025f, .025f, 6, false);
-    m.st = S(c[r.i(3)], M_CLOTH, .9f);
+    m.st = S(c[r.i(3)], M_CLOTH, .9f, HUNG);
     m.cyl({x, y + 2.15f, z}, {x, y + 2.6f, z}, 1.35f, .03f, 8, false);
     m.cyl({x, y + 2.6f, z}, {x, y + 2.14f, z}, .02f, 1.33f, 8, false);
   }
@@ -19791,7 +19791,7 @@ struct Kit {
     m.cyl({0, 3.55f, 0}, {0, 4, 0}, 5.25f, 5.25f, 28);
     for (int i = 0; i < 14; i++) {
       float a = TAU * i / 14, b = TAU * (i + 1) / 14;
-      m.st = S(i & 1 ? 0xf4ecd8 : 0xb8283a, M_CLOTH, .8f);
+      m.st = S(i & 1 ? 0xf4ecd8 : 0xb8283a, M_CLOTH, .8f, HUNG);
       m.quad({cosf(b) * 5.4f, 3.95f, sinf(b) * 5.4f}, {cosf(a) * 5.4f, 3.95f, sinf(a) * 5.4f}, {cosf(a) * .3f, 6, sinf(a) * .3f},
              {cosf(b) * .3f, 6, sinf(b) * .3f});
       m.st = S(0xffe0a0, M_GLOW, .5f, .2f);
@@ -20078,7 +20078,7 @@ struct Kit {
       }
     if (!nr) {
       if (north) return;
-      m.st = S(0xb8283a, M_CLOTH, .8f);
+      m.st = S(0xb8283a, M_CLOTH, .8f, HUNG);
       m.cyl({700, T + 4, 498}, {700, T + 6, 498}, 5.4f, .2f, 10, false);
       return;
     }
@@ -21501,7 +21501,7 @@ struct Kit {
       for (int i = 0; i < 8; i++) {
         float a = TAU * i / 8, b = TAU * (i + 1) / 8;
         vec3 A = p + vec3{cosf(a) * r, 2.05f, sinf(a) * r}, B = p + vec3{cosf(b) * r, 2.05f, sinf(b) * r}, t = p + vec3{0, 2.55f, 0};
-        m.st = S(i & 1 ? 0xeee8d8 : c, M_CLOTH, .9f);
+        m.st = S(i & 1 ? 0xeee8d8 : c, M_CLOTH, .9f, HUNG);
         vec3 n = norm(cross(B - A, t - A));
         uint32_t k0 = m.vert(A, n, {0, 0});
         m.vert(B, n, {1, 0});
@@ -23332,7 +23332,7 @@ struct Kit {
         box({q.x - 1, H + 8, q.y - 1.8f}, {q.x + 1, H + 19, q.y + 1.8f}, S(0xa87a5a, M_BRICK, .9f));
       {
         MB w = fr(p[1], p[2], C);
-        w.st = S(0x7a1420, M_CLOTH, .85f);
+        w.st = S(0x7a1420, M_CLOTH, .85f, HUNG);
         w.quad({19, 5.2f, 0}, {31, 5.2f, 0}, {31, 4.2f, 4.2f}, {19, 4.2f, 4.2f});
         decal(w, {19, 3.2f, 4.22f}, {12, 0, 0}, {0, 1.0f, 0}, tAwn, .05f);
         if (nr) {
@@ -23571,7 +23571,7 @@ struct Kit {
         lid(q, 15, roofing());
         cornice(q, 14, 1, .5f, gold());
         MB w = fr(q[2], q[3], C);
-        w.st = S(0x7a1420, M_CLOTH, .8f);
+        w.st = S(0x7a1420, M_CLOTH, .8f, HUNG);
         w.quad({.6f, 3.9f, 0}, {7.4f, 3.9f, 0}, {7.4f, 3.1f, 2.4f}, {.6f, 3.1f, 2.4f});
         decal(w, {.4f, 4.2f, .15f}, {7.2f, 0, 0}, {0, 1.16f, 0}, tVaria, .12f);
         decal(w, {3, 0, .06f}, {2, 0, 0}, {0, 2.9f, 0}, tEntry, .04f);
@@ -24573,7 +24573,7 @@ struct Kit {
         MB w = fr(a, b, c.y);
         float L = len(b - a);
         arched(w, 0, L, 3.4f, 4.6f, {L * .5f, L * .5f - .6f, 3.4f, 3.4f, 1}, .5f, br, st);
-        w.st = S(i & 1 ? 0xf0e8d8 : 0xc8302a, M_CLOTH, .8f);
+        w.st = S(i & 1 ? 0xf0e8d8 : 0xc8302a, M_CLOTH, .8f, HUNG);
         w.quad({.5f, 4.05f, .3f}, {L - .5f, 4.05f, .3f}, {L - .5f, 4.5f, .3f}, {.5f, 4.5f, .3f});
       }
       lid(o, c.y, S(0xb8b0a0, M_STONE, .7f, 0, 1));
@@ -27135,7 +27135,7 @@ struct Kit {
           grove(x, CURB + .15f, z, r.r(5.5f, 8.5f), fall(r), 440 + i, fine);
         }
         for (float x : {-560.f, -600.f}) {
-          m.st = S(0xf2efe8, M_CLOTH, .7f);
+          m.st = S(0xf2efe8, M_CLOTH, .7f, HUNG);
           vec3 top{x, 9, 191};
           for (int k = 0; k < 6; k++) {
             float a = TAU * k / 6, b = TAU * (k + 1) / 6;
@@ -28204,7 +28204,7 @@ struct Kit {
       q.box({1.3f, 1.95f, .1f}, {.05f, .09f, .05f});
       if (brick) {
         static const unsigned ac[] = {0x2a5a3a, 0x8a2020, 0x2a3a6a};
-        m.st = S(ac[seed % 3], M_CLOTH, .8f);
+        m.st = S(ac[seed % 3], M_CLOTH, .8f, HUNG);
         m.quad({0, b0 + 2.75f, dz + .9f}, {1.4f, b0 + 2.35f, dz + .9f}, {1.4f, b0 + 2.35f, dz - .9f}, {0, b0 + 2.75f, dz - .9f});
         m.quad({1.4f, b0 + 2.35f, dz + .9f}, {1.4f, b0 + 2.15f, dz + .9f}, {1.4f, b0 + 2.15f, dz - .9f}, {1.4f, b0 + 2.35f, dz - .9f});
       }
@@ -31406,12 +31406,12 @@ struct Kit {
       MB m = k.mb();
       m.X = mAt(p, yaw);
       const float L = 1.35f, w = 1.05f, h = 1.25f;
-      m.st = S(c, M_CLOTH, .9f);
+      m.st = S(c, M_CLOTH, .9f, Kit::HUNG);
       for (float s : {-1.f, 1.f}) {
         const vec3 a{-L, -.05f, s * w}, b{L, -.05f, s * w}, t0{L, h, 0}, t1{-L, h, 0};
         m.quad(a, b, t0, t1), m.quad(b, a, t1, t0);
       }
-      m.st = S(rgb(c) * .55f, M_CLOTH, .9f);
+      m.st = S(rgb(c) * .55f, M_CLOTH, .9f, Kit::HUNG);
       for (float x : {-L, L}) {
         const vec3 g{x > 0 ? 1.f : -1.f, 0, 0};
         const uint32_t v = m.vert({x * .97f, -.05f, -w}, g, {0, 0});
@@ -32106,7 +32106,7 @@ struct Kit {
             m.bbox({x0 - .13f, CURB + .6f, z}, {x0 - .1f, CURB + 3.4f, z + 2.8f}, 60);
             m.bbox({x1 + .1f, CURB + .6f, z}, {x1 + .13f, CURB + 3.4f, z + 2.8f}, 60);
           }
-          m.st = S(0x2a5a3a, M_CLOTH, .8f);
+          m.st = S(0x2a5a3a, M_CLOTH, .8f, HUNG);
           m.box({x0 - 1.4f, CURB + 3.1f, (u + v) * .5f}, {1.3f, .1f, 1.5f});
         }
       }
@@ -32206,7 +32206,7 @@ struct Kit {
       m.cyl(p, p + vec3{0, 9, 0}, .07f, .05f, fine ? 7 : 3, false);
       int a = r.i(8), b = r.i(8), k = r.i(3);
       for (int i = 0; i < 3; i++) {
-        m.st = S(fc[i == 1 ? b : k ? a : r.i(8)], M_CLOTH, .8f);
+        m.st = S(fc[i == 1 ? b : k ? a : r.i(8)], M_CLOTH, .8f, HUNG);
         float u0 = i / 3.f, u1 = (i + 1) / 3.f;
         m.quad(p + vec3{-u0 * 1.9f, 7.6f - u0 * .5f, .12f * sinf(u0 * 6)}, p + vec3{-u1 * 1.9f, 7.6f - u1 * .5f, .12f * sinf(u1 * 6)},
                p + vec3{-u1 * 1.9f, 8.8f - u1 * .3f, .12f * sinf(u1 * 6)}, p + vec3{-u0 * 1.9f, 8.8f - u0 * .3f, .12f * sinf(u0 * 6)});

@@ -29,7 +29,7 @@ Low is still the whole game. Whatever costs much gets a column here.
 | matt and shiny parts | wheel tracks and oil on roads, wet and dry, lacquer under dust, leather beside wool | |
 | shade in corners | on the screen (`ao`, 2 to 4 steps by quality) and under everything that stands on the ground (`Fx`, contact shadows) | |
 | soft shadows | four maps, softer with the distance; four reads at LOW | shadows of lamps: only what `lampGlow` knows |
-| light through thin things | leaves, needles, canvas, water at the crest of a wave | flags, paper lanterns |
+| light through thin things | leaves, needles, everything of cloth that hangs out of doors (`HUNG`: awnings, tents, umbrellas, canopies, pennants, the washing), water at the crest of a wave | flags with a picture on them |
 | mirrors in water | rivers, lake, puddles, wet roads; at MEDIUM and HIGH puddles mirror the street itself | |
 | light on the bed of the water | the lake, its brook and the pool of the falls (`lakeBed`), the fountains and pools (`sunNet`) | the ponds of the park |
 | bright rims | lacquer, glass, hair, wool against the light (`fuzz`) | |
