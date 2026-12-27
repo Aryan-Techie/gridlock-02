@@ -58,3 +58,7 @@ falls     -2603 ~1.7  134   182   9   66  15   0
 fallsall  -2572 ~5    139   187   4   60  15   0
 fallspool -2614 ~1.9  139   208  14   74  16.5 0
 fallsnight -2603 ~1.7 134   182   9   66  22   0
+# clear water: the net of sunlight on its bed
+beach     -2292 ~1.8  248   150 -24   62  12   0
+brook     -2590 ~1.7  142   215 -22   62  13   0
+fountain  -13.2 ~1.9  19    180 -42   60  12   0

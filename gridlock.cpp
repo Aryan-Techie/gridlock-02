@@ -1245,6 +1245,19 @@ vec2 wakeRings(vec2 p){ vec2 g=vec2(0.); for(int i=0;i<8;i++){ vec4 q=uRip[i]; i
 vec3 Qx,Qy;                                        // how vP changes from one pixel to the next: pictures that are read inside branches need to be told
 vec4 nq(vec2 p,vec2 dx,vec2 dy,vec2 s,vec2 o){ return textureGrad(uNoise,p*s+o,dx*s,dy*s); }
 // Rock: weathered beds that tilt a little, broken by joints, with stains running down and lichen on the ledges. bh, bk: height and depth of its relief
+// How much sunlight meets the bed of clear water at b, about 1 in the mean. Six ripples lie on the surface; the light that goes through bends towards their crests, and where neighbouring rays cross on
+// the bed it gathers in a net of bright lines: one over the determinant of that map. f: how far they have come together, .8 at half a metre.
+float sunNet(vec2 b,float f){
+  const vec3 W[6]=vec3[6](vec3(20.,8.5,6.5),vec3(-9.2,15.8,6.),vec3(-13.7,-6.7,5.5),vec3(5.7,-10.8,4.9),vec3(3.7,9.5,4.5),vec3(-5.1,-15.7,5.7));      // their numbers of waves, and how fast they go
+  vec3 h=vec3(0.); vec2 o=vec2(0.); for(int i=0;i<6;i++) o+=W[i].xy*(cos(dot(b,W[i].xy)+uTime*W[i].z)/dot(W[i].xy,W[i].xy)); b-=o*f;
+  for(int i=0;i<6;i++){ vec2 u=normalize(W[i].xy); h-=vec3(u*u,u.x*u.y)*sin(dot(b,W[i].xy)+uTime*W[i].z); } h*=f;
+  return .36+.42*min(1./max(abs((1.+h.x)*(1.+h.y)-h.z*h.z),.12),6.); }
+// The bed of a lake d metres deep, where the look through its surface meets it: gravel and mud, darker where the current has washed. fl: the sunlight that falls on it; its net fades before the lines get
+// as fine as the pixels.
+vec3 lakeBed(vec2 p,vec2 X,vec2 Y,vec3 n,vec3 v,float d,float fg,out float fl){
+  vec3 t=refract(-v,n,.75); vec2 b=p+t.xz/max(-t.y,.35)*min(d,1.5),m; float g=nets(b*.55),near=(1.-smoothstep(.010,.040,fg))*mix(1.,.40,smoothstep(.5,1.6,d));
+  vec4 e=earth(b,X,Y,vec3(.066,.058,.040)*(.6+.8*g),vec3(.118,.112,.094),.46+1.1*(g-.5),fg,m); fl=.80; if(near>0.) fl=mix(fl,sunNet(b,.78*smoothstep(.0,.40,d)),near);
+  return e.rgb*mix(vec3(1.),vec3(.80,.90,.78),smoothstep(.45,.65,nets(b*.21+.4))); }
 vec3 rock(vec3 alb,vec3 N,float fg,inout float bh,inout float bk){
   #define ZY(s,o) nq(vP.zy,Qx.zy,Qy.zy,s,vec2(o))
   #define XZ(s,o) nq(vP.xz,Qx.xz,Qy.xz,vec2(s),vec2(o))
@@ -1599,16 +1612,17 @@ void main(){
     vec3 R=reflect(-V,N); R.y=abs(R.y); float nv=max(dot(N,V),0.),F=.02+.98*pow(1.-nv,5.); bool mir=hi&&pool&&abs(vP.y-uPlane)<.12; vec3 rf=mir?mirror(g*vec2(.55,.35)):ENV(R,.05);
     float dep=pool?.30:.12; vec3 T=refract(-V,N,.75); vec2 b=p+T.xz/max(-T.y,.2)*dep; vec2 bw=b-uPud[0].xy; float bf=fg*1.3/.22; float tl=max(pline(b.x/.22,.035,bf),pline(b.y/.22,.035,bf)); float tv=h21(floor(b/.22));
     vec3 bed=mix(vec3(.20,.33,.34),vec3(.26,.40,.39),mix(tv,.5,smoothstep(.3,1.,bf)))*(1.-.35*tl); if(!pool) bed=vec3(.24,.29,.27); bed*=.72+.4*ns(b*.3);
-    vec2 cu=b*2.1+vec2(uTime*.10,-uTime*.07); float c1=1.-abs(nsl(cu*.13,2.)*2.-1.),c2=1.-abs(nsl(cu*.17+.3-uTime*.013,2.)*2.-1.); float cau=pow(clamp(c1*c2*1.12,0.,1.),7.)*2.6;
-    vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*(.62+cau))*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
+    float cau=mix(.95,sunNet(b,pool?.62:.35),1.-smoothstep(.010,.040,fg));
+    vec3 deep=bed*(vec3(.16,.21,.27)*uPal[16].w+uSunCol*sh*.52*cau)*mix(vec3(1.),vec3(.66,.90,.92),clamp(dep*2.4/max(nv,.3),0.,1.)); vec3 dl=vec3(0.),sl=dl; lamps(vP,N,V,.12,0.,dl,sl); deep+=bed*dl; vec3 H=normalize(V+uSun); float s=pow(max(dot(N,H),0.),700.)*sh;
     float foam=turb*smoothstep(.42,.70,nsl(p*1.1+vec2(uTime*.23,-uTime*.19),.5)); vec3 c=deep*(1.-F)+rf*F+uSunCol*s*8.+sl; c=mix(c,vec3(.80,.84,.86)*(uPal[8].rgb*.52+uSunCol*sh*.42),foam*.72); oC=out_(c,0.); return;
   } else if(id==27){                               // big water: wind waves, a sun path, foam along the shore; colour = its body, param = how rough
     vec2 p=vP.xz; float amp=clamp(par*4.4-.32,.3,1.2)+.22*uRain,sh=shadowAt(vP,vec3(0,1,0)),shore=min(min(abs(p.x+478.),abs(p.x+1270.)),abs(p.x-1908.)); if(min(shore,0.)<0.) shore=0.; vec3 kw=bite(p);
     if(hi&&fg<.12){ vec2 k=V.xz/max(V.y,.17)*(1.-smoothstep(.06,.12,fg)); for(int i=0;i<3;i++) p=mix(p,vP.xz+k*river(p,kw,amp).w,.8); } vec4 sw=ships(vP.xz);      // close by the waves stand up: the eye meets their fronts first, the troughs behind them are hidden
     vec4 wv=river(p,kw,amp); vec2 g=wv.xy*(1.-.45*sw.z)+sw.xy; wv.w+=sw.w*.5; if(fg<.05) g+=wakeRings(p)*.10; if(fg<.08){ vec4 e=waveLay(p,vec2(-.24,.971),4.1,.72,.5); g+=e.xy*(1.-smoothstep(.03,.08,fg))*.62*kw.x*amp; } if(uRain>.05&&fg<.12) g+=dropRings(p,.9,1.1)*.10*uRain;      // close by short ripples show that run across the wind
+    if(vP.x<-1985.&&fg<.05&&uv.x<1.4) g+=waves(p,8.)*.014*(1.-smoothstep(.015,.05,fg))*smoothstep(1.4,.3,uv.x);      // over a shallow bed they are short and never rest
     N=normalize(vec3(-g.x,1.,-g.y)); N=normalize(N+V*max(.03-dot(N,V),0.)); float nv=max(dot(N,V),.001),F=.02+.98*pow(1.-max(nv,.05),5.); F*=1./(1.+wv.z*7.); vec3 R=reflect(-V,N); R.y=abs(R.y)+.01+wv.z*.6; R=normalize(R);
     float top=smoothstep(-.10,.24,wv.w/max(amp,.3)); vec3 body=mix(alb,vec3(.066,.075,.062),.66)*(uPal[8].rgb*.60+uSunCol*sh*.24*max(uSun.y,0.))*mix(.80,1.22,top)+uSunCol*sh*vec3(.007,.015,.010)*(top*top*pow(max(dot(-V.xz,normalize(uSun.xz+1e-4)),0.),3.));      // silt: the river is grey-green and lit from inside, most of all through the crests towards the sun
-     if(vP.x<-1985.){ float dp=1.-exp(-max(uv.x,0.)*1.1); body=mix(vec3(.066,.055,.040)*(uPal[8].rgb*.55+uSunCol*sh*max(uSun.y,0.)*.8),body*vec3(.62,.72,.66),dp); }      // the lake is clear: near the shore one sees its bed
+     if(vP.x<-1985.){ float d=max(uv.x,0.),dp=1.-exp(-d*1.1); if(dp<.97){ float fl,rim=smoothstep(.0,.11,d+.13*(nets(vP.xz*1.3)-.5)); vec3 bed=lakeBed(vP.xz,Qx.xz,Qy.xz,N,V,d,fg,fl)*mix(.78,1.,rim); F*=rim; body=mix(bed*(uPal[8].rgb*.55+uSunCol*sh*max(uSun.y,0.)*fl),body*vec3(.62,.72,.66),dp); } else body*=vec3(.62,.72,.66); }      // the lake is clear: near the shore one sees its bed, and it ends in a rim of wet mud, not in a line
      vec3 c=body*(1.-F)+(vP.x<-1985.?envHills(R,clamp(.12+wv.z*2.,0.,.6)):envOpen(R,clamp(.12+wv.z*2.,0.,.6)))*F;
     vec3 H=normalize(V+uSun); float a2=clamp(.0009+wv.z*1.1,.0009,.25); float ch=max(dot(N,H),1e-3),tn=(1.-ch*ch)/(ch*ch),D=exp(-tn/a2)/(PI*a2*ch*ch*ch*ch); c+=uSunCol*sh*min(D*.06,14.)*(.02+.98*pow(1.-max(dot(V,H),0.),5.))*max(uSun.y*2.,.12)/max(nv,.08);      // slopes inside the pixel widen the highlight, so the glitter path never sparkles
     float fn=nsl(p*.11+uTime*vec2(.011,-.007),0.)*.6+nsl(p*.031-uTime*vec2(.004,.006),0.)*.4,lace=1.-5.*abs(nsl(p*.19+(fn-.5)*.35+uTime*vec2(.004,-.003),0.)-.5),edge=smoothstep(7.,.2,shore+(fn-.5)*7.+sin(uTime*.6+p.y*.07)*.8),fo=edge*mix(smoothstep(.35,.95,lace),.8,smoothstep(.9,.1,shore+sin(uTime*.9+p.y*.21)*.4))*smoothstep(.02,.35,lace+edge*.5); fo=max(fo,smoothstep(.27,.40,wv.w+.16*(fn-.5))*.55*smoothstep(.7,1.,amp)*smoothstep(.05,.5,lace)*(1.-smoothstep(.2,1.2,fg))); if(sw.z>0.){ vec2 w=p+(vec2(nsl(p*.06,1.),nsl(p*.06+.5,1.))-.5)*4.; float net=1.-5.5*abs(nsl(w*.085,0.)-.5),fine=1.-5.*abs(nsl(w*.23+.3,0.)-.5),t=clamp(.42*net+.30*fine+1.1*(nsl(w*.021+.7,1.)-.28),0.,1.); fo=max(fo,smoothstep(1.-sw.z,1.55-sw.z*.72,t+.25)*.9); } c=mix(c,vec3(.62,.66,.68)*(uPal[8].rgb*.55+uSunCol*sh*.35),fo*.75);      // churned water: a carpet that tears into a net, and that into threads
@@ -5761,7 +5775,7 @@ namespace falls {
 static const vec2 POOL{-2624, 132}, LIP{-2634.6f, 131.2f};
 static const float POOL_R = 7.2f, POOL_Y = LAKE_Y + 3.4f;
 // The brook below: where it runs, how high its water stands (y), and above, where it comes from.
-static const vec3 RUN[] = {{-2618, POOL_Y - .02f, 134.6f}, {-2606, LAKE_Y + 2.8f, 137}, {-2594, LAKE_Y + 2.1f, 138.6f}, {-2582, LAKE_Y + 1.45f, 140.4f}, {-2571, LAKE_Y + .9f, 143.5f}, {-2561, LAKE_Y + .45f, 148.5f},
+static const vec3 RUN[] = {{-2618, POOL_Y - .008f, 134.6f}, {-2615.6f, POOL_Y - .012f, 135.1f}, {-2606, LAKE_Y + 2.8f, 137}, {-2594, LAKE_Y + 2.1f, 138.6f}, {-2582, LAKE_Y + 1.45f, 140.4f}, {-2571, LAKE_Y + .9f, 143.5f}, {-2561, LAKE_Y + .45f, 148.5f},
                            {-2552, LAKE_Y + .12f, 153.5f}, {-2543, LAKE_Y - .05f, 158.5f}},
                   FEED[] = {{-2634.6f, 0, 131.2f}, {-2641, 0, 130}, {-2650, 0, 131.6f}, {-2661, 0, 129}, {-2674, 0, 131}, {-2688, 0, 128.5f}};
 template <size_t N>
@@ -30862,8 +30876,9 @@ struct Kit {
       m.st = S(0x24403e, M_RIVER, .05f, 0, .09f);
       for (float x = floorf(x0 / g) * g; x < x1; x += g)
         for (float z = floorf(z0 / g) * g; z < z1; z += g) {
-          const float a = std::max(x, x0), b = std::min(x + g, x1), c = std::max(z, z0), d = std::min(z + g, z1);
-          if (b - a < .01f || d - c < .01f) continue;
+          const float a = std::max(x, x0), c = std::max(z, z0);
+          if (x1 - a < .01f || z1 - c < .01f) continue;
+          const float b = x + g < x1 - .01f ? x + g : x1 + .06f, d = z + g < z1 - .01f ? z + g : z1 + .06f;  // a hand over the edge, or a row of dots shines through where the next tile has other corners
           bool wet = false;
           for (float u : {a, (a + b) * .5f, b})
             for (float v : {c, (c + d) * .5f, d}) wet |= lakeEdge(u, v) < 1.10f;
@@ -31443,14 +31458,17 @@ struct Kit {
       MB m = k.mb();
       auto wet = [&](vec3 p) { return m.vert(p, {0, 1, 0}, {p.y - H.y(p.x, p.z), 1}); };
       if (here(POOL.x, POOL.y)) {
-        m.st = S(0x24403e, M_RIVER, .05f, 0, .22f);
-        const int N = fine ? 24 : 12;
+        m.st = S(0x24403e, M_RIVER, .05f, 0, .18f);  // like the brook, or one would see where the two meet
+        const int N = fine ? 48 : 12, rings = fine ? 4 : 2;
         const uint32_t c = wet({POOL.x, POOL_Y, POOL.y});
-        for (int r = 1; r < 3; r++)
-          for (int i = 0; i <= N; i++) wet({POOL.x + cosf(i * TAU / N) * r * (POOL_R + .5f) / 2, POOL_Y, POOL.y + sinf(i * TAU / N) * r * (POOL_R + .5f) / 2});
+        for (int r = 1; r <= rings; r++)
+          for (int i = 0; i <= N; i++) wet({POOL.x + cosf(i * TAU / N) * r * (POOL_R + .5f) / rings, POOL_Y, POOL.y + sinf(i * TAU / N) * r * (POOL_R + .5f) / rings});
         for (int i = 0; i < N; i++) {
-          const uint32_t a = c + 1 + i, b = a + N + 1;
-          m.tri(c, a + 1, a), m.tri(a, a + 1, b + 1), m.tri(a, b + 1, b);
+          m.tri(c, c + 2 + i, c + 1 + i);
+          for (int r = 1; r < rings; r++) {
+            const uint32_t b = c + 1 + i + r * (N + 1), a = b - N - 1;
+            m.tri(a, a + 1, b + 1), m.tri(a, b + 1, b);
+          }
         }
         const vec3 lip{LIP.x, H.y(LIP.x, LIP.y) + .10f, LIP.y};
         if (fine)
@@ -31477,23 +31495,25 @@ struct Kit {
         }
       }
       auto ribbon = [&](const vec3 *w, int n, float half, bool lies) {  // lies: on the land, else at the height it is given
+        auto way = [&](int i) { return norm(flat(w[std::min(i + 1, n - 1)] - w[std::max(i - 1, 0)])); };  // at a bend it looks half way between the two, so that no gap opens on its outer side
         for (int i = 0; i + 1 < n; i++) {
           const vec3 e = w[i + 1] - w[i];
           const int cuts = std::max(1, (int)(len(flat(e)) / (fine ? 3 : 7)));
           for (int c = 0; c < cuts; c++) {
-            const vec3 a = w[i] + e * ((float)c / cuts), b = w[i] + e * ((c + 1.f) / cuts), mid = (a + b) * .5f;
+            const vec3 mid = w[i] + e * ((c + .5f) / cuts);
             if (!here(mid.x, mid.z)) continue;
             const uint32_t v = (uint32_t)m.out->v.size();
-            for (const vec3 &q : {a, b}) {
-              const vec3 o = norm(vec3{-e.z, 0, e.x}) * half;
+            for (int s = 0; s < 2; s++) {
+              const float u = (float)(c + s) / cuts;
+              const vec3 q = w[i] + e * u, d = norm(lerp(way(i), way(i + 1), u)), o = vec3{-d.z, 0, d.x} * half;
               const float y = lies ? H.y(q.x, q.z) + .16f : q.y;
-              wet({q.x - o.x, y, q.z - o.z}), wet({q.x + o.x, y, q.z + o.z});
+              for (float k_ : {-1.f, 0.f, 1.f}) wet({q.x + o.x * k_, y, q.z + o.z * k_});  // it is deepest in the middle
             }
-            m.tri(v, v + 1, v + 3), m.tri(v, v + 3, v + 2), m.tri(v, v + 3, v + 1), m.tri(v, v + 2, v + 3);
+            for (uint32_t k_ : {v, v + 1}) m.tri(k_, k_ + 1, k_ + 4), m.tri(k_, k_ + 4, k_ + 3), m.tri(k_, k_ + 4, k_ + 1), m.tri(k_, k_ + 3, k_ + 4);
           }
         }
       };
-      m.st = S(0x2a4642, M_RIVER, .05f, 0, .16f);
+      m.st = S(0x24403e, M_RIVER, .05f, 0, .18f);
       ribbon(RUN, (int)(sizeof RUN / sizeof *RUN), 2.0f, false), ribbon(FEED, (int)(sizeof FEED / sizeof *FEED), 1.1f, true);
     }
     void places(bool fine) {

@@ -99,7 +99,7 @@ Lake Wannago Leap (a jump from the hairpin, 206 m far in a sports car), the look
 ### The falls (26 December)
 At the end of the Falls Trail a brook comes down the foot of the mountain, leaps eleven metres over a ledge into a gorge, rests in a pool and runs past the cabin into the lake. **One plan, `namespace falls`,** says where all of it is; land, water, spray, sound and tests ask it.
 - The gorge is cut into the net of heights before the trail is laid (`falls::cut`), so feet, wheels and the picture agree there as everywhere. Its wall is as steep as a net of two metres allows.
-- The curtain is made of 22 strands (`Fx::streams`, a jet with a seed above 10 holds together longer in the shader); drops, spray and foam where it comes down; from farther than a near tile it is a white sheet. Pool and brook are river water.
+- The curtain is made of 22 strands (`Fx::streams`, a jet with a seed above 10 holds together longer in the shader); drops, spray and foam where it comes down; from farther than a near tile it is a white sheet. Pool and brook are clear like the lake: one sees gravel through them, the net of sunlight on it (`lakeBed`, `sunNet` in the shader), and a rim of wet mud where they end.
 - It is heard from 180 m as an open hydrant is, only bigger. `lab see falls fallsall fallspool fallsnight`.
 
 ### Seen and measured
