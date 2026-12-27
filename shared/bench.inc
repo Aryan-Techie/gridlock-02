@@ -12,22 +12,27 @@
 //   n=48               pictures in each place
 //   only=street+rain   these places
 //   parts=glow+lamps   these parts, in the long form
-//   rounds=2           how often each part is tried there
+//   rounds=4           how often each part is tried there
 //   tier=0             the quality, 0 to 2
 //   lite               with the last resort of the renderer
+//   floor              the city in flat colours under one light and nothing else, the least that can be drawn of it: how quick the game could be at best
+//   floor=2            a step above that, what a weak phone might show: a short shader with two pictures, one look at the shadows, the sky and the haze, and smooth edges
+//   near=150           nothing that stands farther away than so many metres
+//   far                the long form tries what lies near, in the middle and far away, kind by kind, and not the parts of a picture
 //   trace              more pictures of which every pass is timed by itself, for tools/phone/counters.py
 //   quit               and then the program ends
 // The results are on a page that stays until somebody touches it, and in lines that begin with BENCH on stderr, which on a phone is its log.
 namespace trial {
 static const float RAD = PI / 180;
-static void say(const std::string &s) { fprintf(stderr, "BENCH %s\n", s.c_str()); }
+static std::vector<std::string> told;  // all of it, for whoever wants to read it in the program
+static void say(const std::string &s) { told.push_back(s), fprintf(stderr, "BENCH %s\n", s.c_str()); }
 static std::string plus(std::string &s, const char *k, double v, int digits = 2) { return s += fmt(" %s=%.*f", k, digits, v); }
 
 // ---- what it is asked for ----
 struct Order {
-  bool deep = false, lite = false, trace = false, quit = false;
-  float scale = 0;  // 0: as this kind of machine usually draws
-  int n = 0, rounds = 2, tier = -1;
+  bool deep = false, lite = false, far = false, trace = false, quit = false;
+  float scale = 0, near = 0;  // 0: as this kind of machine usually draws; everything
+  int n = 0, rounds = 4, tier = -1, bare = 0;
   std::vector<std::string> only, parts;
   static bool in(const std::vector<std::string> &v, const char *n) { return std::find(v.begin(), v.end(), n) != v.end(); }
   void read(const char *s) {
@@ -50,6 +55,9 @@ struct Order {
       const float x = (float)atof(v.c_str());
       if (k == "long") deep = true;
       if (k == "lite") lite = v != "0";
+      if (k == "floor") bare = x > 1.5f ? 2 : 1;
+      if (k == "far") far = deep = true;
+      if (k == "near" && x > 0) near = x;
       if (k == "trace") trace = true;
       if (k == "quit") quit = true;
       if (k == "scale" && x > 0) scale = clampf(x * .01f, .1f, 1);
@@ -237,11 +245,17 @@ static std::vector<Target> targets(int pw, int ph) {
 }
 
 // ---- parts of a picture that can be left out or done in a simpler way ----
+struct Cost {  // of a picture: milliseconds of the graphics chip, of the processor by the clock and by what the game's thread worked, and that in millions of its cycles
+  double chip = 0, draw = 0, work = 0, cycles = 0;
+  double &operator[](int k) { return (&chip)[k]; }
+};
 struct Cut {
   std::string name, say;
   std::function<void()> on, off;
-  float share = 0;                       // of the lines, if it draws another number of them
-  std::vector<double> chip, draw, work;  // milliseconds it saves: the graphics chip, the processor by the clock, and what the game's thread worked
+  float share = 0;      // of the lines, if it draws another number of them
+  bool remakes = false;  // the renderer makes other targets for it, which takes a picture or two
+  std::vector<Cost> with, without;  // turns, see Bench::turns()
+  long calls = 0, tris = 0;         // what it saves
 };
 // Shaders with other words in them. The text is changed on its way to the driver, so that nothing in the game has to know of it.
 typedef std::vector<std::pair<const char *, const char *>> Words;
@@ -314,7 +328,7 @@ static void storeOn(Samples how, GLenum colour, GLenum depth) {
     const bool z = f == GL_DEPTH_COMPONENT32F;
     if (const GLenum other = z ? store.depth : store.colour) f = other;
     if (store.how == FOUR) return store.image(t, n, f, w, h, fix);
-    gw_glTexImage2D(GL_TEXTURE_2D, 0, (GLint)f, w, h, 0, z ? GL_DEPTH_COMPONENT : GL_RGBA, GL_FLOAT, nullptr);
+    gw_glTexImage2D(GL_TEXTURE_2D, 0, (GLint)f, w, h, 0, z ? GL_DEPTH_COMPONENT : GL_RGBA, f == GL_RGBA8 ? GL_UNSIGNED_BYTE : f == GL_DEPTH_COMPONENT24 ? GL_UNSIGNED_INT : GL_FLOAT, nullptr);
     for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gw_glTexParameteri(GL_TEXTURE_2D, p, GL_NEAREST);
   };
   gw_glBindTexture = [](GLenum t, GLuint i) { store.bind(t == GL_TEXTURE_2D_MULTISAMPLE && store.how != FOUR ? GL_TEXTURE_2D : t, i); };
@@ -335,19 +349,30 @@ static void storeOff() {
 }
 
 // Says of every target that is drawn over from edge to edge that its old picture is not wanted. Nobody says that in the game, and a chip that draws in tiles
-// fetches it back from memory for nothing.
+// fetches it back from memory for nothing. deep: also that nobody will read the depth of the main pass, so that it need not be stored.
 static struct Fresh {
   PFNGLBINDFRAMEBUFFERPROC bind = nullptr;
   PFNGLINVALIDATEFRAMEBUFFERPROC drop = nullptr;
-  bool on = false;
+  bool on = false, deep = false;
+  GLuint now = 0;
   std::vector<GLuint> all, left;
+  bool ready() { return drop || (drop = (PFNGLINVALIDATEFRAMEBUFFERPROC)gwGL("glInvalidateFramebuffer")); }
+  void picture() {  // another one begins
+    if (!on) return;
+    all = {0, R.zT.fb, R.aoT.fb, R.aoB.fb, R.hdr.fb, R.halfT.fb, R.ssrT.fb};
+    for (auto &b : R.bloom) all.push_back(b.fb);
+    left = all;
+  }
 } fresh;
 static void freshOn() {
   fresh.on = true;
-  fresh.all = {0, R.zT.fb, R.aoT.fb, R.aoB.fb, R.hdr.fb, R.halfT.fb, R.ssrT.fb};
-  for (auto &b : R.bloom) fresh.all.push_back(b.fb);
   fresh.bind = gw_glBindFramebuffer;
   gw_glBindFramebuffer = [](GLenum t, GLuint f) {
+    if (fresh.deep && fresh.now == R.msFb && f != fresh.now && t != GL_READ_FRAMEBUFFER) {
+      const GLenum z = GL_DEPTH_ATTACHMENT;
+      fresh.drop(t, 1, &z);
+    }
+    if (t != GL_READ_FRAMEBUFFER) fresh.now = f;
     fresh.bind(t, f);
     const auto i = std::find(fresh.left.begin(), fresh.left.end(), f);
     if (t == GL_READ_FRAMEBUFFER || i == fresh.left.end()) return;
@@ -356,7 +381,7 @@ static void freshOn() {
     fresh.drop(t, 1, &what);
   };
 }
-static void freshOff() { gw_glBindFramebuffer = fresh.bind, fresh.on = false; }
+static void freshOff() { gw_glBindFramebuffer = fresh.bind, fresh.on = fresh.deep = false; }
 
 // Textures without the many reads along a slanted surface.
 static void blunt(bool on) {
@@ -408,22 +433,84 @@ static void oneSided(bool on) {  // every triangle shows from one side only, not
 
 typedef std::array<Prog, FM_N> Dress;  // the materials of the scene once more
 static std::vector<std::shared_ptr<Dress>> dresses;
-static std::vector<Cut> cuts() {
-  std::vector<Cut> o;
-  auto add = [&](const char *n, const char *s, std::function<void()> on, std::function<void()> off, float share = 0) { o.push_back({n, s, std::move(on), std::move(off), share, {}, {}, {}}); };
-  auto leave = [&](const char *n, const char *s, uint32_t bits) { add(n, s, [bits] { R.omit |= bits; }, [bits] { R.omit &= ~bits; }); };
-  auto dress = [&](const char *n, const char *s, const Words &w) {
-    auto p = std::make_shared<Dress>();
-    if (!reword(w, [&] {
-          for (int f = 0; f < FM_N; f++) (*p)[f] = Renderer::material(f, R.tier ? "" : "#define LOW\n");
-        }))
-      return;
-    dresses.push_back(p);
-    auto change = [p] {
-      for (int f = 0; f < FM_N; f++) std::swap(R.scene[f], (*p)[f]);
-    };
-    add(n, s, change, change);
+static std::function<void()> dressed(const Words &w) {  // what changes the scene into these and, the second time, back again. Nothing if the words have gone from the shader
+  auto p = std::make_shared<Dress>();
+  if (!reword(w, [&] {
+        for (int f = 0; f < FM_N; f++) (*p)[f] = Renderer::material(f, R.tier ? "" : "#define LOW\n");
+      }))
+    return {};
+  dresses.push_back(p);
+  return [p] {
+    for (int f = 0; f < FM_N; f++) std::swap(R.scene[f], (*p)[f]);
   };
+}
+
+// The least that can be drawn of the city: its shapes in flat colours under one light, one sample a point in 32 bits, and no other pass but the one that brings that to the screen. No
+// setting of the graphics can be quicker with the same shapes, and what the processor still does meanwhile none of them takes away. The second step shows what a short shader costs: one that
+// needs few registers, reads two pictures and the shadow once, with the haze and the sky, and with four samples that never leave the tile.
+static struct Bare {
+  int step = 0;
+  std::function<void()> dress;
+  Prog last[2];
+  void set(int want) {
+    static const uint32_t OUT = NO_FIRST | NO_BREAK | NO_HALF | NO_FLOATS | NO_OCCLUSION | NO_AIR | NO_REFLECTIONS | NO_METER | NO_GLOW | NO_RESOLVE;
+    static const char *const AT = "vec3 Ng=normalize(cross(dFdx(vP),dFdy(vP)));", *const POST = "vec2 u=q; float t=uTime;";
+    static const std::string FLAT = std::string("oC=vec4(vC.rgb*(.45+.55*max(dot(normalize(vN.xyz),uSun),0.)),1.); return; ") + AT, SHORT = std::string(R"GLSL(
+  vec3 n_=normalize(vN.xyz),v_=uCam-vP; float f_=length(v_); int i_=vId&255; if(dot(n_,v_)<0.) n_=-n_;
+#ifdef P_CUT
+  if(i_==12){ float p_=float((vId>>8)&255)/255.; vec2 X=dFdx(vUV),Y=dFdy(vUV); if(textureGrad(uLeaf,vec3(leafUV(vUV,p_,X,Y),leafLayer(p_,length(dFdx(vP))/max(length(X),1e-7))),X,Y).a<.5) discard; }
+#endif
+  vec2 q_=abs(n_.y)>.7?vP.xz:vec2(vP.x+vP.z,vP.y); int c_=f_<11.?0:f_<44.?1:f_<160.?2:3; vec3 t_=(uSh[c_]*vec4(vP+n_*(.03+f_*.004),1.)).xyz*.5+.5;
+  float s_=max(dot(n_,uSun),0.)*texture(uShadow,vec4(t_.xy,float(c_),t_.z-.0003));
+  vec3 k_=vC.rgb*(.55+.45*texture(uNoise,q_*.11).r+.45*texture(uWear,q_*.37).r)*(mix(uPal[9].rgb,uPal[8].rgb,n_.y*.5+.5)+uSunCol*s_)+vC.rgb*(float((vId>>16)&255)/255.*8.*uGain);
+  oC=vec4(fogged(k_,vP),1.); return;
+  )GLSL") + AT, COPY = std::string("o=vec4(sqrt(texture(uTex,q).rgb),1.); return; ") + POST, TONE = std::string("o=vec4(sqrt(aces(texture(uTex,q).rgb*uExp)),1.); return; ") + POST;
+    if (want == step) return;
+    if (step) {
+      std::swap(R.post, last[step - 1]), dress();
+      if (fresh.on) freshOff();
+      storeOff();
+      R.omit = 0, step = 0;
+    }
+    if (!want) return;
+    const Words scene = {{AT, (want > 1 ? SHORT : FLAT).c_str()}}, post = {{POST, (want > 1 ? TONE : COPY).c_str()}};
+    Prog &l = last[want - 1];
+    if (!store.ready() || !(dress = dressed(scene)) || !(l.id || reword(post, [&] { l = makeProg("post", VS_FULL, FS_POST); }))) return;
+    step = want;
+    R.omit = want > 1 ? OUT : OUT | NO_MAPS | NO_SKY;
+    store.attachMs = (decltype(store.attachMs))gwGL("glFramebufferTexture2DMultisampleEXT");
+    if (want > 1)
+      storeOn(store.attachMs && offers("GL_EXT_multisampled_render_to_texture2") ? INSIDE : ONE, GL_R11F_G11F_B10F, GL_DEPTH_COMPONENT24);
+    else
+      storeOn(ONE, GL_RGBA8, GL_DEPTH_COMPONENT24);
+    if (fresh.ready()) freshOn(), fresh.deep = true;
+    std::swap(R.post, l), dress();
+  }
+} bare;
+
+static std::vector<Cut> cuts(bool far) {
+  std::vector<Cut> o;
+  auto add = [&](const std::string &n, const std::string &s, std::function<void()> on, std::function<void()> off, float share = 0, bool remakes = false) {
+    o.push_back({n, s, std::move(on), std::move(off), share, remakes || share > 0, {}, {}});
+  };
+  auto leave = [&](const char *n, const char *s, uint32_t bits) { add(n, s, [bits] { R.omit |= bits; }, [was = R.omit] { R.omit = was; }); };
+  auto dress = [&](const char *n, const char *s, const Words &w) {
+    if (auto change = dressed(w)) add(n, s, change, change);
+  };
+  if (far) {  // what stands how far away, with the shadows it throws. Leaves, signs and fences are one kind of material and so one row
+    static const struct {
+      const char *name, *say;
+      uint32_t kinds;
+    } KIND[] = {{"buildings", "BUILDINGS", 1u << FM_BASE | 1u << FM_WALL | 1u << FM_RICH | 1u << FM_PANE}, {"streets", "ROADS AND LAND", 1u << FM_GROUND}, {"plants", "PLANTS, SIGNS, FENCES", 1u << FM_CUT | FAR_PLANTS},
+                {"people", "PEOPLE", FAR_PEOPLE}, {"cars", "CARS", FAR_CARS}, {"things", "THINGS ON THE PAVEMENT", FAR_THINGS}, {"all", "EVERYTHING", ~0u}};
+    static const float FROM[] = {0, 40, 150, 500, 1e9f};
+    for (auto &k : KIND)
+      for (int b = k.kinds == ~0u; b < 4; b++) {
+        const Unseen w = {k.kinds, FROM[b], k.kinds == ~0u ? 1e9f : FROM[b + 1]};
+        add(fmt("%s%.0f", k.name, FROM[b]), fmt(w.to < 1e8f ? "%s, %.0f TO %.0f M" : "%s FROM %.0f M ON", k.say, w.from, w.to), [w] { R.unseen = w; }, [was = R.unseen] { R.unseen = was; });
+      }
+    return o;
+  }
   auto nothing = [] {};
   // how many points there are: what is left at a quarter of the lines has nothing to do with them
   add("lines100", "ALL THE LINES", nothing, nothing, 1);
@@ -474,21 +561,73 @@ static std::vector<Cut> cuts() {
   add("slant", "SHARP TEXTURES ON A SLANT", [] { blunt(true); }, [] { blunt(false); });
   // how it is kept
   if (store.ready()) {
-    add("onesample", "FOUR SAMPLES A POINT", [] { storeOn(ONE, 0, 0); }, storeOff);
+    add("onesample", "FOUR SAMPLES A POINT", [] { storeOn(ONE, 0, 0); }, storeOff, 0, true);
     store.attachMs = (decltype(store.attachMs))gwGL("glFramebufferTexture2DMultisampleEXT");
     if (store.attachMs && offers("GL_EXT_multisampled_render_to_texture2")) {
-      add("inside", "SAMPLES THAT LEAVE THE TILE", [] { R.omit |= NO_BREAK, storeOn(INSIDE, 0, 0); }, [] { R.omit &= ~NO_BREAK, storeOff(); });
-      add("inside32", "THE SAME, 32 BIT COLOURS", [] { R.omit |= NO_BREAK, storeOn(INSIDE, GL_R11F_G11F_B10F, 0); }, [] { R.omit &= ~NO_BREAK, storeOff(); });
+      add("inside", "SAMPLES THAT LEAVE THE TILE", [] { R.omit |= NO_BREAK, storeOn(INSIDE, 0, 0); }, [] { R.omit &= ~NO_BREAK, storeOff(); }, 0, true);
+      add("inside32", "THE SAME, 32 BIT COLOURS", [] { R.omit |= NO_BREAK, storeOn(INSIDE, GL_R11F_G11F_B10F, 0); }, [] { R.omit &= ~NO_BREAK, storeOff(); }, 0, true);
     }
   }
-  add("colour32", "64 BIT COLOURS", [] { storeOn(FOUR, GL_R11F_G11F_B10F, 0); }, storeOff);
-  add("depth24", "32 BIT DEPTH, NOT 24", [] { storeOn(FOUR, 0, GL_DEPTH_COMPONENT24); }, storeOff);
-  if ((fresh.drop = (PFNGLINVALIDATEFRAMEBUFFERPROC)gwGL("glInvalidateFramebuffer"))) add("loads", "FETCHING OLD PICTURES", freshOn, freshOff);
+  add("colour32", "64 BIT COLOURS", [] { storeOn(FOUR, GL_R11F_G11F_B10F, 0); }, storeOff, 0, true);
+  add("depth24", "32 BIT DEPTH, NOT 24", [] { storeOn(FOUR, 0, GL_DEPTH_COMPONENT24); }, storeOff, 0, true);
+  if (fresh.ready()) add("loads", "FETCHING OLD PICTURES", freshOn, freshOff);
   add("cover", "LEAVES CUT OUT BY THE SAMPLE", [] { solidLeaves(true); }, [] { solidLeaves(false); });
   add("backs", "BACKS OF THINGS", [] { oneSided(true); }, [] { oneSided(false); });
   static std::vector<std::thread> idle;
   add("helpers", "HELPERS OF THE PROCESSOR", [] { std::swap(crew.t, idle); }, [] { std::swap(crew.t, idle); });
   return o;
+}
+
+// ---- what lies in the memory of the graphics chip ----
+// The driver itself is asked how large everything is. What it puts beside that for its own use nobody can ask.
+static void memory(const char *place, bool each) {
+  typedef void(APIENTRY * Ask)(GLenum, GLenum, GLint *);
+  static const auto level = (void(APIENTRY *)(GLenum, GLint, GLenum, GLint *))gwGL("glGetTexLevelParameteriv");
+  static const auto isBuffer = (GLboolean(APIENTRY *)(GLuint))gwGL("glIsBuffer");
+  static const Ask ask = (Ask)gwGL("glGetBufferParameteriv");
+  std::vector<std::pair<double, std::string>> all;
+  double textures = 0, buffers = 0, city = 0, far = 0;
+  int n = 0;
+  auto look = [&](const char *name, GLenum t, GLuint id) {
+    if (!id || !level) return;
+    Renderer::tex(TU_A, t, id);
+    double sum = 0;
+    GLint first[4] = {};
+    for (GLint l = 0; l < 14; l++) {
+      static const GLenum ASK[] = {0x1000, 0x1001, 0x8071, 0x9106, 0x805C, 0x805D, 0x805E, 0x805F, 0x884A};  // width, height, depth, samples; bits of red, green, blue, alpha, depth
+      GLint v[9] = {};
+      for (int k = 0; k < 9; k++) level(t, l, ASK[k], &v[k]);
+      if (v[0] < 1 || v[1] < 1) break;
+      if (!l) std::copy(v, v + 4, first);
+      sum += (double)v[0] * v[1] * std::max(1, v[2]) * std::max(1, v[3]) * (v[4] + v[5] + v[6] + v[7] + (v[8] == 24 ? 32 : v[8])) / 8;
+      if (t == GL_TEXTURE_2D_MULTISAMPLE || (v[0] == 1 && v[1] == 1)) break;
+    }
+    textures += sum;
+    all.push_back({sum, fmt("%s size=%dx%dx%d samples=%d", name, first[0], first[1], first[2], first[3])});
+  };
+  const GLenum D2 = GL_TEXTURE_2D, DA = GL_TEXTURE_2D_ARRAY, MS = store.how == FOUR ? GL_TEXTURE_2D_MULTISAMPLE : GL_TEXTURE_2D;
+  look("noise", D2, R.noise), look("wear", D2, R.wear), look("waves", D2, R.wave), look("words", D2, R.words), look("letters", D2, R.font), look("signs", DA, R.atlas), look("leaves", DA, R.leaf);
+  look("cloth", DA, R.cloth), look("portraits", DA, R.port), look("crowd", DA, R.folkTex), look("bends", D2, R.defTex), look("lamps", D2, R.lDat), look("lampgrid", D2, R.lIdx), look("roofs", D2, R.roofTex);
+  look("shadows", DA, R.smTex), look("keptshadows", DA, R.keepTex), look("scenecolour", MS, R.msCol), look("scenedepth", MS, R.msDep);
+  const std::pair<const char *, const ::Target *> T[] = {{"resolve", &R.hdr}, {"mirror", &R.refl}, {"halfdepth", &R.zT}, {"half", &R.halfT}, {"reflections", &R.ssrT}, {"occlusion", &R.aoT}, {"blur", &R.aoB}, {"air", &R.airT}};
+  for (auto &q : T) look(q.first, D2, q.second->tex);
+  look("mirrordepth", D2, R.refl.depth);
+  for (auto &b : R.bloom) look("glow", D2, b.tex);
+  for (GLuint id = 1, miss = 0; isBuffer && ask && miss < 4000; id++) {
+    if (!isBuffer(id)) {
+      miss++;
+      continue;
+    }
+    GLint size = 0;
+    glBindVertexArray(0), glBindBuffer(GL_ARRAY_BUFFER, id), ask(GL_ARRAY_BUFFER, 0x8764, &size);
+    miss = 0, n++, buffers += size;
+  }
+  for (auto &t : W.tile)
+    if (t) city += t->mesh.bytes + t->glass.bytes, far += t->far.bytes;
+  std::sort(all.rbegin(), all.rend());
+  for (auto &q : all)
+    if (each && q.first > 2e5) say(fmt("texture mb=%.2f name=%s", q.first * 1e-6, q.second.c_str()));
+  say(fmt("memory place=%s textures=%.1f buffers=%.1f of=%d nearcity=%.1f farcity=%.1f", place, textures * 1e-6, buffers * 1e-6, n, city * 1e-6, far * 1e-6));
 }
 
 // ---- the same city every time ----
@@ -523,8 +662,14 @@ struct Shot {  // one picture, seconds on the clock of gwNow()
   double begun = 0, sent = 0, told = 0, gone = 0, done = 0;  // the first of it goes to the driver; all of it has; it is handed to the screen; the chip is done with it
   int mark = -1;
 };
-struct Cost {  // milliseconds a picture, see Cut
-  double chip = 0, draw = 0, work = 0;
+// What this thread works: seconds, and millions of cycles. While it waits for the graphics chip its core is slowed down, and the same work takes more seconds, but as many cycles.
+struct Toil {
+  int core = -1;
+  double ghz = gwCore(core), from = gwWorked(false), work = 0, cycles = 0;
+  void done() {
+    int c = -1;
+    work = gwWorked(false) - from, ghz = (ghz + gwCore(c)) / 2, cycles = work * ghz * 1000;
+  }
 };
 struct Result {
   const Spot *s = nullptr;
@@ -544,6 +689,7 @@ struct Bench {
   const int *pw = nullptr, *ph = nullptr;
   std::function<bool()> pump;
   float share = 1;  // of the lines
+  int tier = 0;     // the quality it measures
   View view;
   Pilot me;
   int car = -1;
@@ -622,6 +768,7 @@ struct Bench {
 
   // ---- time ----
   void show(Shot &c, float dt, float share_) {
+    fresh.picture();
     R.lite = o.lite || R.lite, R.gpuMs = 0;
     game.draw(view, dt, 0, *pw, *ph, share_);
     c.sent = std::chrono::duration<double>(laps.when[Laps::SEND].time_since_epoch()).count() + skew;
@@ -639,16 +786,14 @@ struct Bench {
   bool measure(const Spot &s, Result &r) {
     const int WARM = 8;
     std::vector<Shot> q;
-    double ghz = 0, all0 = 0;
+    double ghz = 0, all0 = 0, cycles = 0, way = 0;  // way: metres
     std::map<int, int> cores;
     laps.on = true;
     broken = false;
     for (int k = 0; k < WARM + o.n; k++) {
       if (!alive()) return false;
       if (k == WARM) std::fill(laps.took, laps.took + Laps::N, 0.), std::fill(laps.work, laps.work + Laps::N, 0.), all0 = gwWorked(true);
-      int core = -1;
-      const float f = gwCore(core);
-      if (k >= WARM) ghz += f, cores[core]++;
+      Toil w;
       Shot c;
       c.begun = gwNow();
       laps.start();
@@ -657,6 +802,10 @@ struct Bench {
       game.mix();
       show(c, 1 / 60.f, share);
       q.push_back(c);
+      if (k < WARM) continue;
+      w.done();
+      ghz += w.ghz, cores[w.core]++, cycles += w.cycles / o.n;
+      way += len(flat(hero.veh >= 0 ? cars.v[hero.veh].v : hero.v)) / 60;
     }
     laps.on = false;
     const double all1 = gwWorked(true), n = o.n;
@@ -679,14 +828,15 @@ struct Bench {
       (p <= Laps::EFFECTS ? r.steps : p == Laps::SWAP ? r.swap : p == Laps::SEND || (p >= Laps::SHADOWS && p <= Laps::FLAT) ? r.driver : r.scene) += ms;
       r.work += laps.work[p] * 1000 / n;
     }
-    r.limit = r.chip > r.avg * .9 ? "GRAPHICS" : r.work > r.avg * .8 ? "PROCESSOR" : "BOTH";
+    // The processor is asked first: a chip that has time left is given a lower clock until it is busy as well, so that its time alone says nothing
+    r.limit = r.work > r.avg * .8 ? "PROCESSOR" : r.chip > r.avg * .9 ? "GRAPHICS" : "BOTH";
     std::string l = fmt("place name=%s", s.name);
     plus(l, "rate", r.rate, 1), plus(l, "avg", r.avg), plus(l, "mid", r.mid), plus(l, "low", r.low), plus(l, "chip", r.chip), plus(l, "steps", r.steps), plus(l, "scene", r.scene);
-    plus(l, "driver", r.driver), plus(l, "swap", r.swap), plus(l, "work", r.work), plus(l, "all", (all1 - all0) * 1000 / n), plus(l, "lag", lag), plus(l, "ghz", ghz / n);
+    plus(l, "driver", r.driver), plus(l, "swap", r.swap), plus(l, "work", r.work), plus(l, "all", (all1 - all0) * 1000 / n), plus(l, "lag", lag), plus(l, "ghz", ghz / n), plus(l, "mcycles", cycles, 1);
     int core = -1, most = 0;
     for (auto &c : cores)
       if (c.second > most) core = c.first, most = c.second;
-    l += fmt(" core=%d size=%dx%d limit=%s", core, r.w, r.h, r.limit);
+    l += fmt(" kmh=%.1f core=%d size=%dx%d limit=%s", way / o.n * 60 * 3.6, core, r.w, r.h, r.limit);
     if (s.ride >= 0 && hero.veh != car) l += " out=1";  // he has lost his car on the way
     if (broken) l += " broken=1";
     say(l);
@@ -695,8 +845,7 @@ struct Bench {
       for (int p = 0; p < Laps::N; p++) plus(c, PART[p], (how ? laps.work : laps.took)[p] * 1000 / n, 3);
       say(c);
     }
-    if (o.trace)  // when every picture was ready, for whoever puts the counters of the chip beside it
-      say(fmt("span place=%s from=%.6f till=%.6f pictures=%d", s.name, q[WARM - 1].done, q.back().done, o.n));
+    say(fmt("span place=%s from=%.6f till=%.6f pictures=%d", s.name, q[WARM - 1].done, q.back().done, o.n));
     return true;
   }
   static constexpr const char *PART[Laps::N] = {"player", "traffic", "police",  "cars",     "fair",   "fights", "people", "animals", "jobs", "notes",   "effects", "camera", "tiles",
@@ -765,71 +914,117 @@ struct Bench {
   }
 
   // ---- and what each part of it costs ----
-  // k pictures of the place as it stands. The first ones still wait for what came before and do not count.
-  bool still(float share_, int k, int skip, Cost &c) {
-    std::vector<Shot> q;
-    c = Cost();
-    for (int i = 0; i < k; i++) {
-      if (!alive()) return false;
-      if (fresh.on) fresh.left = fresh.all;
-      Shot a;
-      laps.start();
-      a.begun = gwNow();
-      const double w = gwWorked(false);
-      show(a, 0, share_);
-      if (i >= skip) c.draw += (a.told - a.begun) * 1000 / (k - skip), c.work += (gwWorked(false) - w) * 1000 / (k - skip);
-      q.push_back(a);
+  // Pictures of the place as it stands, a few with everything and a few without the part, in turns, so that what changes slowly meanwhile does the same to both. The chip has no pause in
+  // between: the first pictures of every turn still wait for what came before and do not count, and behind the last one comes another, for the corners of a picture are worked on while the
+  // points of the one before it are.
+  bool turns(const Spot &s, Cut &q) {
+    struct Turn {
+      size_t from, till;  // the pictures that count
+    };
+    const int N = q.remakes ? 5 : 3, SKIP = q.remakes ? 3 : 1;
+    std::vector<Turn> o_;
+    std::vector<Shot> shots;
+    std::vector<Cost> cpu;
+    bool ok = true;
+    for (int t = 0; ok && t <= o.rounds * 2; t++) {
+      const bool without = t % 2;
+      if (without) q.on();
+      o_.push_back({shots.size() + (size_t)SKIP, shots.size() + (size_t)N});
+      for (int k = 0; k < N + (t == o.rounds * 2) && (ok = alive()); k++) {
+        Toil w;
+        Shot a;
+        laps.start();
+        a.begun = gwNow();
+        show(a, 0, without && q.share > 0 ? q.share : share);
+        w.done();
+        shots.push_back(a);
+        cpu.push_back({0, (a.told - a.begun) * 1000, w.work * 1000, w.cycles});
+      }
+      if (without) q.off();
     }
-    close(q);
-    for (int i = skip; i < k; i++) c.chip += chip(q[(size_t)i], q[(size_t)i - 1]) * 1000 / (k - skip);
+    close(shots);
+    if (!ok) return false;
+    std::string at[2];
+    for (size_t t = 0; t < o_.size(); t++) {
+      const Turn u = o_[t];
+      Cost c;
+      for (size_t i = u.from; i < u.till; i++) {
+        cpu[i].chip = chip(shots[i], shots[i - 1]) * 1000;
+        for (int k = 0; k < 4; k++) c[k] += cpu[i][k] / (double)(u.till - u.from);
+      }
+      (t % 2 ? q.without : q.with).push_back(c);
+      at[t % 2] += fmt("%s%.6f:%.6f", t > 1 ? "/" : "", shots[u.from - 1].done, shots[u.till - 1].done);
+    }
+    if (o.trace) say(fmt("turns place=%s part=%s pictures=%d whole=%s without=%s", s.name, q.name.c_str(), N - SKIP, at[0].c_str(), at[1].c_str()));
     return true;
   }
+  // The memory of a phone runs faster and slower by turns, half a second each or so, and a picture for which much is fetched and stored takes up to a third longer then. It says nobody how
+  // fast it runs, but everybody gets the fast one now and then: of all turns the quickest third counts. spread: how far that lies apart.
+  static double quick(const std::vector<Cost> &c, int what, double &spread) {
+    std::vector<double> v;
+    for (Cost q : c) v.push_back(q[what]);
+    std::sort(v.begin(), v.end());
+    const size_t n = (v.size() + 2) / 3;
+    double m = 0;
+    for (size_t k = 0; k < n; k++) m += v[k] / (double)n;
+    spread = n ? (v[n - 1] - v[0]) / 2 : 0;
+    return m;
+  }
+  void count(long &calls, long &tris) {
+    calls = tris = 0;
+    listen(true), tap.begin(Tap::COUNT);
+    game.draw(view, 0, 0, *pw, *ph, share);
+    listen(false);
+    gwSwap();
+    for (auto &p : tap.pass) calls += p.calls, tris += p.tris;
+  }
   bool dissect(const Spot &s) {
-    if (cut.empty()) cut = cuts();
-    for (Cut &c : cut) c.chip.clear(), c.draw.clear(), c.work.clear();
-    const int K = 7, SKIP = 3;
+    if (cut.empty()) cut = cuts(o.far);
+    for (Cut &c : cut) c.with.clear(), c.without.clear();
     std::vector<Cost> whole;
-    laps.on = true;
-    Cost a, b, c;
-    if (!still(share, K, SKIP, a)) return false;
-    for (int turn = 0; turn < o.rounds; turn++)
-      for (Cut &q : cut) {
-        if (!o.parts.empty() && !Order::in(o.parts, q.name.c_str())) continue;
-        q.on();
-        const bool ok = still(q.share > 0 ? q.share : share, K, SKIP, c);
-        q.off();
-        if (!ok || !still(share, K, SKIP, b)) return false;
-        whole.push_back(b);  // between two pictures with everything, so that a chip that gets warm does no harm
-        q.chip.push_back((a.chip + b.chip) / 2 - c.chip), q.draw.push_back((a.draw + b.draw) / 2 - c.draw), q.work.push_back((a.work + b.work) / 2 - c.work);
-        a = b;
-      }
-    laps.on = false;
-    auto sum = [](const std::vector<double> &v, double &spread) {
-      double m = 0, lo = 1e9, hi = -1e9;
-      for (double x : v) m += x / (double)v.size(), lo = std::min(lo, x), hi = std::max(hi, x);
-      spread = v.empty() ? 0 : (hi - lo) / 2;
-      return m;
-    };
-    double lo = 1e9, hi = 0, mean = 0, draw = 0, work = 0, d;
-    for (auto &w : whole) lo = std::min(lo, w.chip), hi = std::max(hi, w.chip), mean += w.chip / whole.size(), draw += w.draw / whole.size(), work += w.work / whole.size();
-    say(fmt("whole place=%s chip=%.2f from=%.2f till=%.2f draw=%.2f work=%.2f size=%dx%d", s.name, mean, lo, hi, draw, work, R.W, R.H));
+    long calls, tris, c, t;
+    count(calls, tris);
     for (Cut &q : cut) {
-      if (q.chip.empty()) continue;
-      std::string l = fmt("without place=%s part=%s", s.name, q.name.c_str());
-      plus(l, "chip", sum(q.chip, d)), plus(l, "spread", d), plus(l, "draw", sum(q.draw, d)), plus(l, "work", sum(q.work, d));
-      say(l);
+      if (!o.parts.empty() && !Order::in(o.parts, q.name.c_str())) continue;
+      q.on(), count(c, t), q.off();
+      q.calls = calls - c, q.tris = tris - t;
+      if (o.far && !q.calls && !q.tris) {  // nothing of that stands there
+        q.with.push_back(Cost()), q.without.push_back(Cost());
+        continue;
+      }
+      laps.on = true;
+      const bool ok = turns(s, q);
+      laps.on = false;
+      if (!ok) return false;
+      whole.insert(whole.end(), q.with.begin(), q.with.end());
     }
+    static const char *KEY[] = {"chip", "draw", "work", "mcycles"};
+    double d[2], m;
+    std::string l = fmt("whole place=%s", s.name);
+    for (int i = 0; i < 4; i++) {
+      plus(l, KEY[i], quick(whole, i, d[0]));
+      if (!i) plus(l, "spread", d[0]);
+    }
+    say(l + fmt(" calls=%ld triangles=%ld size=%dx%d", calls, tris, R.W, R.H));
     if (std::find(deep.begin(), deep.end(), &s) == deep.end()) deep.push_back(&s);
-    for (Cut &q : cut) saved.push_back({&s, q.name, q.say, q.chip.empty() ? 0 : sum(q.chip, d), q.chip.empty() ? 0 : sum(q.draw, d)});
+    for (Cut &q : cut) {
+      if (q.with.empty()) continue;
+      l = fmt("without place=%s part=%s", s.name, q.name.c_str());
+      for (int i = 0; i < 4; i++) {
+        m = quick(q.with, i, d[0]) - quick(q.without, i, d[1]);
+        plus(l, KEY[i], m);
+        if (!i) plus(l, "spread", sqrt(d[0] * d[0] + d[1] * d[1])), saved.push_back({&s, q.name, q.say, m});
+      }
+      say(l + fmt(" calls=%ld triangles=%ld", q.calls, q.tris));
+    }
     return true;
   }
   struct Saving {
     const Spot *s;
     std::string name, say;
-    double chip, draw;
+    double chip;
   };
   std::vector<Saving> saved;
-
 
   // ---- the page with the results ----
   double loaded = 0;    // seconds the program took to start, from the window
@@ -849,7 +1044,9 @@ struct Bench {
     static const char *Q[] = {"LOW", "MEDIUM", "HIGH"};
     const float r = ink.W - 40;
     ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER), 1);
-    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d x %d of %d x %d, %s%s, %d pictures in each place", R.W, R.H, *pw, *ph, Q[R.tier], o.lite ? " lite" : "", o.n), 1);
+    const int lines = (int)(*ph * share + .5f);
+    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, o.bare > 1 ? "SHORT SHADERS" : o.bare ? "FLAT COLOURS" : Q[tier], o.lite ? " lite" : "",
+                                                   o.near > 0 ? fmt(", nothing beyond %.0f m", o.near).c_str() : "", o.n), 1);
     ink.checkRow(40, 68, ink.W - 80, 4, .85f);
   }
   void page(const Spot *now) {  // now: the place that is being measured
@@ -927,11 +1124,11 @@ struct Bench {
   void run(const int &pw_, const int &ph_, std::function<bool()> pump_) {
     pw = &pw_, ph = &ph_, pump = std::move(pump_);
     on = true, key = broken = shown = false;
-    all.clear(), saved.clear(), deep.clear();
+    all.clear(), saved.clear(), deep.clear(), told.clear();
     // Everything that will be changed, to put it back.
     const Front menu = front;
     const Env sky = gEnv;
-    const int tier = R.tier, seat[2] = {cam.mode, mcam.mode};
+    const int before = R.tier, seat[2] = {cam.mode, mcam.mode};
     const float scale = R.scale, budget = R.budget;
     const bool lite = R.lite, off = saves.off;
     saves.off = true;  // from here on nothing is written
@@ -945,7 +1142,10 @@ struct Bench {
     cam.mode = mcam.mode = 0;
     front.cars = 1, front.shake = true, front.look = -1;
     if (o.tier >= 0) R.choose(o.tier);
+    tier = R.tier;
     R.budget = 1e9f, R.lite = false;
+    bare.set(o.bare);
+    if (o.near > 0) R.unseen = {~0u, o.near, 1e9f};
 #ifdef __ANDROID__
     const float usual = .8f;
     const int many = 48;
@@ -956,14 +1156,8 @@ struct Bench {
     share = o.scale > 0 ? o.scale : usual;
     if (!o.n) o.n = many;
     skew = gwNow() - std::chrono::duration<double>(Laps::Clock::now().time_since_epoch()).count();
-    double boot = 0;
-#ifdef __ANDROID__
-    timespec t;
-    clock_gettime(CLOCK_BOOTTIME, &t);
-    boot = (double)t.tv_sec + (double)t.tv_nsec * 1e-9 - gwNow();  // what the counters of the chip go by
-#endif
-    say(fmt("begin version=1 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d pictures=%d at=%.6f boot=%.6f loaded=%.1f", __DATE__, o.deep ? "long" : "short",
-            text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, o.n, gwNow(), boot, loaded));
+    say(fmt("begin version=2 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d floor=%d near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
+            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, bare.step, o.near, o.n, gwNow(), loaded));
     gwHold(false);
     static const char *const DEEP[] = {"title", "street", "times", "rain", "derby"};
     bool ok = true;
@@ -977,10 +1171,11 @@ struct Bench {
         ok = settle(s) && measure(s, r) && look(s);
         if (!ok || !broken) break;
       }
-      if (r.s) all.push_back(r);
+      if (r.s) memory(s.name, all.empty()), all.push_back(r);
       if (ok && o.deep && (!o.only.empty() || std::find_if(std::begin(DEEP), std::end(DEEP), [&](const char *n) { return !strcmp(n, s.name); }) != std::end(DEEP))) ok = dissect(s);
     }
-    R.omit = 0, game.plain = false;
+    bare.set(0);
+    R.omit = 0, R.unseen = Unseen(), game.plain = false;
     gwHold(true);
     say(fmt("end at=%.6f%s", gwNow(), ok ? "" : " stopped=1"));
     shown = ok && !o.quit;
@@ -1009,7 +1204,7 @@ struct Bench {
     if (o.quit) front.quit = true;
     gEnv = sky;
     cam.mode = seat[0], mcam.mode = seat[1];
-    R.choose(tier);
+    R.choose(before);
     R.scale = scale, R.lite = lite, R.budget = budget;
     game.mode = Game::TITLE, game.in = Input(), game.acc = 0;
     saves.off = off;
