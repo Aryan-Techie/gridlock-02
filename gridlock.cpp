@@ -425,6 +425,41 @@ struct Crew {
 };
 static Crew crew;
 
+// Where the time of a picture goes, for whoever measures it (shared/bench.inc). The game's own thread passes a row of marks on its way through a picture, and each
+// of them puts the time since the last one down to a part. While nobody measures, a mark is one comparison.
+static struct Laps {
+  typedef std::chrono::steady_clock Clock;
+  enum Part {
+    PLAYER, TRAFFIC, POLICE, CARS, FAIR, FIGHTS, PEOPLE, ANIMALS, JOBS, NOTES, EFFECTS,  // the steps of the world
+    CAMERA, TILES, SOUND,                                                                 // then once a picture: what follows from them,
+    CITY, FIGURES, VEHICLES, THINGS,                                                      // what is to be seen,
+    LIGHT, CHOICE, SEND, SHADOWS, MAIN, AFTER, FLAT,                                      // and handing it to the driver
+    SWAP,
+    N
+  };
+  bool on = false;
+  double took[N] = {}, work[N] = {};  // seconds by the clock, and those of them in which this thread had a core. The rest it has waited for the driver or for its helpers
+  Clock::time_point at;
+  double had = 0;
+  static double worked() {
+#ifdef GW_PLATFORM
+    return gwWorked(false);
+#else
+    return 0;
+#endif
+  }
+  void start() {
+    if (on) at = Clock::now(), had = worked();
+  }
+  void operator()(Part p) {
+    if (!on) return;
+    const auto t = Clock::now();
+    const double w = worked();
+    took[p] += std::chrono::duration<double>(t - at).count(), work[p] += w - had;
+    at = t, had = w;
+  }
+} laps;
+
 // Controls, indexed by game key. `hit` is true for exactly one simulation tick. A key means different things on foot, on a board and at the wheel.
 enum Key {
   K_UP,
@@ -3057,6 +3092,25 @@ struct Quality {
 static const Quality QUALITY[3] = {{1024, 2.6f, 6, 2, 14, false, false, false, .60f, 5000, .62f, {18, 52, 28}},
                                    {2048, 1.6f, 3, 3, 22, true, true, true, 1, 14000, 1, {32, 92, 46}},
                                    {3072, 1.1f, 3, 4, 28, true, true, true, 1.6f, 14000, 1, {44, 130, 64}}};
+// What a picture can do without for once, to see what it costs. Only shared/bench.inc ever sets one of these. A pass that is left out leaves its last picture where it was, so that what
+// follows still finds one.
+enum Omit : uint32_t {
+  NO_MAPS = 1,          // the shadow maps
+  NO_FIRST = 2,         // the depth of the walls before everything else
+  NO_SKY = 4,
+  NO_BREAK = 8,         // the half-size depth in the middle of the main pass: it is made after it, and what floats in the air meets the depth of the picture before
+  NO_FLOATS = 16,       // particles and rain
+  NO_OCCLUSION = 32,
+  NO_AIR = 64,          // lamps that glow in the air
+  NO_REFLECTIONS = 128,
+  NO_METER = 256,
+  NO_GLOW = 512,
+  NO_FIGURES = 1024,    // people and animals
+  NO_CARS = 2048,
+  NO_PLANTS = 4096,
+  NO_PROPS = 8192,      // what stands on the pavement
+  NO_FAMILY = 1 << 16,  // << FM_...: one family of materials in the main pass
+};
 struct Renderer {
   static const int CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
@@ -3086,6 +3140,7 @@ struct Renderer {
   GLuint partVao = 0, partVb = 0, uiVao = 0, uiVb = 0, haloVao = 0, haloVb = 0;
   vec3 sun{0, 1, 0}, sunCol, shSun{0, 0, 0};
   float exposure = .94f, scale = 1;
+  uint32_t omit = 0;  // see Omit
   std::vector<Puddle> pud;
   vec4 rip[8], ship[8];  // ship: the four nearest ones: where, how fast along z, how broad; how long, how high their waves
   const float nearZ = .16f, farZ = 9600;  // as far as the last ridge behind the hills
@@ -4489,7 +4544,8 @@ struct Renderer {
     static const int WAIT[CASC] = {0, 0, 14, 45};
     vec3 ls = norm(vec3{sun.x, std::max(sun.y, .055f), sun.z});
     if (len(ls - shSun) > .0005f) shSun = ls;
-    const bool lit = sunCol.y > .002f;
+    laps(Laps::LIGHT);
+    const bool lit = sunCol.y > .002f && !(omit & NO_MAPS);
     bool redo[CASC] = {true, false, false, false};
     int budget = 1;
     for (int c = 0; c < CASC; c++) {
@@ -4512,7 +4568,9 @@ struct Renderer {
       }
       fr.sh[c] = k.M;
     }
+    laps(Laps::CHOICE);
     dyn.flow(moving, fr.sh);
+    laps(Laps::SEND);
     const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
     vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
@@ -4537,6 +4595,7 @@ struct Renderer {
     if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 6, 0, 90);
     if (lit)
       for (int c = 0; c < (tier ? 3 : 2); c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c), 1e9f, nullptr, -1, c);
+    laps(Laps::CHOICE);
     glBindBuffer(GL_ARRAY_BUFFER, ivb);
     if (!iv.empty()) glBufferData(GL_ARRAY_BUFFER, iv.size() * sizeof(InstV), iv.data(), GL_STREAM_DRAW);
     tex(TU_DEF, GL_TEXTURE_2D, defTex);
@@ -4557,6 +4616,7 @@ struct Renderer {
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
+    laps(Laps::SEND);
 
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
@@ -4599,6 +4659,7 @@ struct Renderer {
       glClear(GL_DEPTH_BUFFER_BIT);
       cast(fr.rainM, true, nullptr, .6f, v.eye, {0, 1, 0}, 0);
     }  // what shelters the ground from the rain
+    laps(Laps::SHADOWS);
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDisable(GL_DEPTH_CLAMP);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, smTex);
@@ -4609,7 +4670,7 @@ struct Renderer {
       glBufferData(GL_ARRAY_BUFFER, parts.size() * sizeof(PartV), parts.data(), GL_STREAM_DRAW);
     }
     auto drawParts = [&](const mat4 &vp, vec3 cam, float w, float h, float soft) {  // soft: 1 when uZ holds the depth of what they are drawn over
-      if (parts.empty()) return;
+      if (parts.empty() || omit & NO_FLOATS) return;
       common(part, cam, w, h);
       part.m("uVP", vp);
       part.f("uSoft", soft);
@@ -4627,6 +4688,7 @@ struct Renderer {
     };
     auto opaque = [&](Prog *pr, const mat4 &vp, vec3 cam, float w, float h, const std::vector<Batch> &b) {
       for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_GROUND, (int)FM_CUT}) {
+        if (omit & NO_FAMILY << f) continue;
         if (f == FM_CUT) {
           glEnable(GL_BLEND);
           glBlendFuncSeparate(GL_ONE, GL_ZERO, GL_ZERO, GL_ZERO);
@@ -4689,7 +4751,7 @@ struct Renderer {
     glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
     glEnable(GL_MULTISAMPLE);
     see(view, all, v.eye, px, 0, 1e9f, &veil);
-    {  // Walls are few triangles and hide most of the city: their depth alone goes first, a touch farther off than they are, and nothing behind them is ever
+    if (!(omit & NO_FIRST)) {  // Walls are few triangles and hide most of the city: their depth alone goes first, a touch farther off than they are, and nothing behind them is ever
        // coloured. A point costs far more than a corner, above all under lamps.
       glEnable(GL_POLYGON_OFFSET_FILL);
       glPolygonOffset(1, 1);
@@ -4733,31 +4795,36 @@ struct Renderer {
       see(view, {}, v.eye, px);
       opaque(scene, VP, v.eye, fw, fh, b);
     });
-    drawSky(VP, v.eye, fw, fh);
-    {  // the depth at half size, now, so that smoke and rain can meet what stands behind them softly
+    if (!(omit & NO_SKY)) drawSky(VP, v.eye, fw, fh);
+    auto halfDepth = [&] {
       glDisable(GL_DEPTH_TEST);
       full(zT);
       linz.use();
       tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
       linz.m("uP", P);
       glDrawArrays(GL_TRIANGLES, 0, 3);
-      tex(TU_B, GL_TEXTURE_2D, zT.tex);
+    };
+    if (!(omit & NO_BREAK)) {  // the depth at half size, now, so that smoke and rain can meet what stands behind them softly
+      halfDepth();
       glBindFramebuffer(GL_FRAMEBUFFER, msFb);
       glViewport(0, 0, W, H);
       glEnable(GL_DEPTH_TEST);
     }
+    tex(TU_B, GL_TEXTURE_2D, zT.tex);
     glEnable(GL_BLEND);
     glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
-    see(view, glassy, v.eye, px, 0, 1e9f, &veil);
-    common(scene[FM_PANE], v.eye, fw, fh);
-    scene[FM_PANE].m("uVP", VP);
-    play(FM_PANE);
-    play(inMain, FM_PANE);
-    thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
+    if (!(omit & NO_FAMILY << FM_PANE)) {
+      see(view, glassy, v.eye, px, 0, 1e9f, &veil);
+      common(scene[FM_PANE], v.eye, fw, fh);
+      scene[FM_PANE].m("uVP", VP);
+      play(FM_PANE);
+      play(inMain, FM_PANE);
+      thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
+    }
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
     drawParts(VP, v.eye, fw, fh, 1);
-    if (gEnv.rain > .02f) {
+    if (gEnv.rain > .02f && !(omit & NO_FLOATS)) {
       common(rainP, v.eye, fw, fh);
       rainP.m("uVP", VP);
       glBindVertexArray(emptyVao);
@@ -4765,6 +4832,8 @@ struct Renderer {
     }
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
+    if (omit & NO_BREAK) halfDepth();
+    laps(Laps::MAIN);
     // post
     vec3 sp = v.eye + sun * 100.f;
     const float *m = VP.m;
@@ -4783,18 +4852,20 @@ struct Renderer {
       p.v3("uRight", rgt);
       p.v3("uUp", top);
     };
-    full(aoT);
-    common(ao, v.eye, (float)aoT.w, (float)aoT.h);
-    ao.m("uP", P);
-    ao.i("uSteps", q().ao);
-    tri();
-    full(aoB);
-    common(blur, v.eye, (float)aoT.w, (float)aoT.h);
-    tex(TU_A, GL_TEXTURE_2D, aoT.tex);
-    blur.v3("uSunS", ss);
-    tri();
+    if (!(omit & NO_OCCLUSION)) {
+      full(aoT);
+      common(ao, v.eye, (float)aoT.w, (float)aoT.h);
+      ao.m("uP", P);
+      ao.i("uSteps", q().ao);
+      tri();
+      full(aoB);
+      common(blur, v.eye, (float)aoT.w, (float)aoT.h);
+      tex(TU_A, GL_TEXTURE_2D, aoT.tex);
+      blur.v3("uSunS", ss);
+      tri();
+    }
     const bool beams = !air_.empty() && q().beams && !lite, mist = beams || !halos.empty();
-    if (mist) {  // light in the air
+    if (mist && !(omit & NO_AIR)) {  // light in the air
       full(airT);
       if (beams) {
         common(air, v.eye, (float)airT.w, (float)airT.h);
@@ -4828,7 +4899,7 @@ struct Renderer {
     tri();
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
-    if (raining || (river && !lite) || (fr.envA.x > .05f && q().shine && !lite)) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+    if (!(omit & NO_REFLECTIONS) && (raining || (river && !lite) || (fr.envA.x > .05f && q().shine && !lite))) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
       tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
       full(halfT);
       half.use();
@@ -4857,7 +4928,7 @@ struct Renderer {
       glDisable(GL_BLEND);
       tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     }
-    {
+    if (!(omit & NO_METER)) {
       const bool cut = len(v.eye - lastEye) > 12 || fabsf(gEnv.hour - lastHour) > .2f;
       const float dt = clampf(gTime - lastT, 0, .1f);
       lastEye = v.eye;
@@ -4873,25 +4944,27 @@ struct Renderer {
       glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE);
       tri();
       glDisable(GL_BLEND);
-      tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
     }
-    down.use();
-    for (int i = 0; i < BL; i++) {
-      full(bloom[i]);
-      tex(TU_A, GL_TEXTURE_2D, i ? bloom[i - 1].tex : hdr.tex);
-      down.f("uFirst", i ? 0 : 1);
-      tri();
+    tex(TU_METER, GL_TEXTURE_2D, eyeT.tex);
+    if (!(omit & NO_GLOW)) {
+      down.use();
+      for (int i = 0; i < BL; i++) {
+        full(bloom[i]);
+        tex(TU_A, GL_TEXTURE_2D, i ? bloom[i - 1].tex : hdr.tex);
+        down.f("uFirst", i ? 0 : 1);
+        tri();
+      }
+      up.use();
+      up.f("uK", .85f);  // each wider glow a little weaker than the one inside it
+      glEnable(GL_BLEND);
+      glBlendFunc(GL_ONE, GL_ONE);
+      for (int i = BL - 1; i > 0; i--) {
+        full(bloom[i - 1]);
+        tex(TU_A, GL_TEXTURE_2D, bloom[i].tex);
+        tri();
+      }
+      glDisable(GL_BLEND);
     }
-    up.use();
-    up.f("uK", .85f);  // each wider glow a little weaker than the one inside it
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    for (int i = BL - 1; i > 0; i--) {
-      full(bloom[i - 1]);
-      tex(TU_A, GL_TEXTURE_2D, bloom[i].tex);
-      tri();
-    }
-    glDisable(GL_BLEND);
     glBindFramebuffer(GL_FRAMEBUFFER, outFb);
     glViewport(0, 0, outW, outH);
     glBindVertexArray(emptyVao);
@@ -4911,6 +4984,7 @@ struct Renderer {
     tri();
     halos.clear();
     clockStop();
+    laps(Laps::AFTER);
   }
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;
@@ -33288,7 +33362,7 @@ struct World {
       }
       if (live && t->glass.n) R.glassy.push_back(&t->glass);
       if (t->state != Tile::LIVE) continue;
-      if (!t->plants.p.empty()) flora.draw(t->plants, eye, fwd);
+      if (!t->plants.p.empty() && !(R.omit & NO_PLANTS)) flora.draw(t->plants, eye, fwd);
       if (gEnv.lamps())
         for (auto &l : t->lights)
           if (len(l.p - eye) < l.r + 160) R.light(l.p, l.c * (gEnv.night() * .5f), l.r, l.d, l.cone);
@@ -33297,7 +33371,7 @@ struct World {
         if (q.broken && gTime >= q.brokenAt) continue;
         vec3 d = q.p - eye;
         float L = len(d);
-        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30)) continue;
+        if (L > 210 || (PROPS[q.kind].h < 1.6f && L > 110) || (dot(d, fwd) < -30) || (R.omit & NO_PROPS && q.kind != PR_LAMP)) continue;
         mat4 X = mAt(q.p, q.yaw);
         if (propMesh[q.kind].n) R.inst(&propMesh[q.kind], X, {1, 1, 1, gTime > q.burntAt ? -.93f * smooth(q.burntAt, q.burntAt + 9, gTime) : 0});
         if (propGlass[q.kind].n) R.inst(&propGlass[q.kind], X);
@@ -91918,7 +91992,9 @@ struct Game {
     gDash.blips.clear();
     hero.look = norm(hero.mode == PM_BOARD ? yawDir(cam.yaw) : yawDir(mcam.yaw) + vec3{0, -sinf(mcam.pitch), 0});
     stuntStep(DT);
+    laps(Laps::PLAYER);
     fairground.step(DT);  // before him, for it may carry him
+    laps(Laps::FAIR);
     happenings();
     player.step(k, DT);
     if (hero.mode == PM_BOARD) {
@@ -91931,20 +92007,28 @@ struct Game {
       else if (sk8.tow >= 0 && sk8.towT < 4)
         gDash.hint("[A] [D] Swing, [SPACE] jump, [E] let go", .25f);
     }
+    laps(Laps::PLAYER);
     vec3 home = hero.p;
     if (mode == TITLE) hero.p = front.focus;  // on the title the city lives where the camera flies
     traffic.step(DT, hero.p);
     lots.step(hero.p);
+    laps(Laps::TRAFFIC);
     police.step(DT);
+    laps(Laps::POLICE);
     cars.step(DT);
+    laps(Laps::CARS);
     crunch.step(DT);  // while it is still known who hit whom
+    laps(Laps::FAIR);
     arsenal.step(DT);
     fires.step(DT);
+    laps(Laps::FIGHTS);
     int h = life.step(DT, hero.p, hero.v, hero.mode == PM_BOARD && sk8.st == SK_BAIL);
     if (h >= 0 && hero.mode == PM_BOARD) {
       sk8.bump(flat(life.npc[h].p - sk8.pos));
     }
+    laps(Laps::PEOPLE);
     fauna.step(DT);
+    laps(Laps::ANIMALS);
     if (mode == TITLE)
       hero.p = home;
     else
@@ -91952,6 +92036,7 @@ struct Game {
     missions.step(DT);
     nobodys();
     sane();
+    laps(Laps::JOBS);
     prev = cur;
     cur = Snap();
     cur.t = gTime;
@@ -91967,7 +92052,9 @@ struct Game {
     fairground.write(cur);
     crunch.write(cur);
     recd.push(cur);
+    laps(Laps::NOTES);
     fx.step(cur, DT);
+    laps(Laps::EFFECTS);
   }
   // Hands the audio thread everything that can be heard from the camera at this moment (45h_ears).
   void mix() {
@@ -91979,6 +92066,7 @@ struct Game {
               : brd ? yawDir(cam.yaw)
                     : mcam.oldAt - eye,
               rp, mode == PAUSE, rp && replay.cur < replay.shots.size() ? replay.shots[replay.cur].speed : 1, [](int i) { return life.npc[i].look.fem; });
+    laps(Laps::SOUND);
   }
   float wantRep = 0;
   void startReplay() {
@@ -92149,7 +92237,9 @@ struct Game {
     if (mode == REPLAY || mode == PAUSE) memset(in.hit, 0, sizeof in.hit);
     in.any = false;
     in.mx = in.my = 0;
+    laps(Laps::CAMERA);
     if (mode != REPLAY) W.stream(mode == TITLE ? front.focus : hero.p, hero.v);
+    laps(Laps::TILES);
     return v;
   }
   void frame(float dt, GLuint fb, int pw, int ph, float scale) {
@@ -92189,6 +92279,7 @@ struct Game {
     R.insts.clear();
     R.lights.clear();
     W.draw(v.eye, norm(v.at - v.eye));
+    laps(Laps::CITY);
     lanternLights(v.eye);
     static Mesh m;
     m.clear();
@@ -92197,14 +92288,19 @@ struct Game {
     fires.show(v.eye);
     const Snap &s = shown;
     Kit::westLive(b, v.eye);
-    player.draw(b, s, v);
-    if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
-      R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
-    life.draw(b, s, v);
-    fauna.draw(s, v);
-    police.draw(b, s, v);
-    drawRiders(b, s, v);
-    cars.draw(s, v);
+    laps(Laps::THINGS);
+    if (!(R.omit & NO_FIGURES)) {
+      player.draw(b, s, v);
+      if ((s.flags & SNF_BOARD) && (s.mode == PM_BOARD || (len(s.boardP - v.eye) > .62f && len(v.eye - s.sk.j[J_HEAD]) > .42f)))
+        R.inst(&life.boardMesh, mTrans(s.boardP) * mQuat(s.boardQ));
+      life.draw(b, s, v);
+      fauna.draw(s, v);
+      police.draw(b, s, v);
+      drawRiders(b, s, v);
+    }
+    laps(Laps::FIGURES);
+    if (!(R.omit & NO_CARS)) cars.draw(s, v);
+    laps(Laps::VEHICLES);
     traffic.drawSignals(b, v.eye);
     harbor.draw(b, v);
     missions.draw(b, s, v);
@@ -92213,8 +92309,10 @@ struct Game {
     stands.draw(s, v);
     if (also) also();
     fx.emitQuads(v, s);
+    laps(Laps::THINGS);
     R.render(v, s.pos + vec3{0, .8f, 0}, terrainY(v.eye.x, v.eye.z), fb, pw, ph);
     if (!plain) front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);
+    laps(Laps::FLAT);
   }
   bool plain = false;               // the picture without anything written on it, for the tests
   std::function<void()> also;  // and what they put into it
