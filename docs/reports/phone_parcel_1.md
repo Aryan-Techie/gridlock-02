@@ -1,12 +1,12 @@
-# Parcel 1 for the owner's phone: draft
+# Parcel 1 for the owner's phone
 
-28 December 2026. The upper part is what the owner gets, word for word; `[LINK]` and `[DATE]` are filled in when GitHub's machines can build the app again. The lower part is for the lead.
+Handed to the owner on 28 December 2026, with the app of commit a0e16a9. The upper part is what he got, word for word. The lower part is for the lead.
 
 ---
 
 **What this is for.** The new way of drawing is designed. Before we build it, your phone has to tell us what is dear for it and what is cheap. You start three tests and send me one text and one screenshot. It takes a quarter of an hour, most of it waiting. Nothing you have saved is changed.
 
-**1. Install the app** from `[LINK]` over the old one and start it. At the bottom right of the title page, in small letters, it must say **BUILT [DATE]**. If it says something else, stop and tell me.
+**1. Install the app** over the old one and start it. It is at https://github.com/RudraO2/gridlock-02/actions/runs/52383840969 : sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page, in small letters, it must say **BUILT DEC 28 2026**. If it says something else, or if Android refuses to install it, stop and tell me; do not remove the old app, that would delete what you have saved.
 
 **2. Let the phone rest for five minutes:** charger off, other apps closed, not in your hand. Then open **OPTIONS**, at the bottom **Speed test**, and tap **WHAT EACH PIECE COSTS**. Do not touch the phone for about four minutes; two quick taps would stop the test. The picture keeps changing and looks odd: walls without windows, no shadows, no leaves. That is right.
 
@@ -36,4 +36,5 @@ If a test stops or the game closes, start it again and still tap COPY THE RESULT
 - **Forecast** (`phone_renderer.md`, 0): the simple look in the street 44 pictures a second (41 to 48), the rich look 35 (32 to 38); `more_still` 4 ms quicker there if a triangle falls from 18 to 10 cycles, nothing if corners hang on memory.
 - **Which way it turns:** `more_still` under 1 ms: far boxes and new shapes first, WEAK at 480 lines. `more_lamps2` under 1 ms: a real lamp may come back at LOW. `more_one` over 4 ms: one sample and all lines. `more_full` under 1 ms: no care about 16 bits beyond the rule. `post` under 1 ms: a small glow at LOW may be asked for again.
 - Not answered here: the price of a small pass, sending the lamp map in every picture, other phones, the processor.
-- **Not run yet:** the app of this state has not been built, for GitHub's machines are switched off.
+- **Run before it went out:** the app of a0e16a9 in the emulator on GitHub (loaded, one place of the rich look measured, results copied, the street played). In the lab, small and with few pictures: the game as it is, simple look, rich look, see for yourself, to their last page. What each piece costs is held by the part `looks` of the suite.
+- **May go wrong:** the app on his phone was a quick build of 66a2d41 made on another machine. If its key is another one, Android refuses to install over it. Then he decides whether his saved game may go.
