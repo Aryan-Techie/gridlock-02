@@ -338,4 +338,22 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | `pacing.md` | a target for every rung | one target, smaller viewport | 20 to 30 MB |
 | `night.md` | read the map 1.5 m before the wall | the map carries light 2 m into the wall | no shift that depends on the eye |
 
+**Measured for lines 1 and 2 of section 12** (28 December, in the lab, all tiles of the city [C])
+- Near tiles: up to 255,879 corners, 1,153,596 indices and 222 pieces; up to 211 m wide, 443 m high, 138 m deep; their largest triangle measures 244 m, so 1/256 m in ranges of 255 m holds every one of them. Tiles of the shore, the park and beyond the river are 313 to 374 m wide and need two ranges.
+- Far form: 2.5 million corners and 12 million indices without the hills, 128 MB as they are. Triangles over 250 m exist only in the water (378, up to 3,400 m), the last ridge (126, up to 560 m) and the outer city (468, up to 760 m); those take coarser steps.
+- The whole part of uv: signs 0 to 12 (the page), leaves up to 1,188 either way (for single cards it only says which one is mirrored; the parameter chooses the picture), fences 0 to 71.
+- The game has no photo view. Soft focus exists in the replay, after his death, in tear gas and in scenes with talk; the test covers replay, death and telescope.
+
+**How line 2 is to be built** (decided 28 December before writing it; what is built by then is said in the commits)
+| Part | Decided | Why |
+|---|---|---|
+| switch | one flag that `cook` and `GpuMesh` know too, `R.phone` is another name for it; set in `Game::init` before anything is built: `GRIDLOCK_PHONE=1`, on Android the kept option or the words `new`, `old` of the speed test. `choose`, `judge` and the timers do nothing on this path | the corners are made long before the first picture |
+| place | 3 x 16 bit from an origin on the same grid, steps of a power of two of a metre, each axis for itself; pieces are put together into ranges of at most 65,536 corners and 255 m; each piece carries its base and its origin | `share` can go on joining neighbours into one call where the origin is the same |
+| index | the order and the numbers of `cook` stay, only the corners are numbered anew within their range | levels, `see` and the joining of runs work as they do |
+| bodies made anew for each picture | places as three floats, the second stream as everywhere: 28 bytes | they stand all over the city; 16 bits would need a range for each |
+| the crowd | keeps the order of its corners | `folkTex` is read by `gl_VertexID` |
+| things in many copies | three rows, tint as four halves, four bytes for dent or moments: 60 bytes, not 80 | the lamp light of 12 bytes comes with line 7 |
+| families | on this path `cook` sorts by kinds of its own: thing, wall, ground, sign, leaf, tree, pane | one program each |
+| rungs | the size of a detail is reckoned from .8 of the window's lines, whatever the rung | a rung must change nothing but the size of the picture |
+
 **Afterwards, not now:** `Renderer::swift` (short corners) for the game's own materials on the PC: it would save corners there too, but doubles the programs a PC compiles at the start. The lamp map and the far boxes for LOW and MEDIUM on the PC. Pictures of blocks. A real lamp and a glow for STRONG. Relief close by. The crowd as pictures at every distance.
