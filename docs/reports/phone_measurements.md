@@ -46,7 +46,19 @@ Water, mirrors in windows and things on the pavement are 2 to 3 ms in the street
 
 **Per pass, street, Mcycles:** main pass 68 to 74 of about 90 to 98; resolve 3.6 to 4.7; second half of the main pass 3.6; last pass with the writing 3.1; shadow maps 3.3 together; occlusion 1.7; glow 1.2. Passes timed one by one are useful in cycles on this chip. Milliseconds of passes that overlap are not.
 **Why the main pass is slow (proven):** every material shader has too many values for the registers and spills to memory (74 to 374 bytes a point, Arm's offline compiler); 97 % of its groups of points need more than 32 registers, which halves how many the chip can hold. It reads 440 MB and writes 340 MB a picture; four samples of 64 bit colour and 32 bit depth are 80 MB each time they are stored. No target is ever declared unwanted. Visible triangles are about six points large and 2.2 points are shaded for each one seen.
-**Processor (flat colours, nothing else in the way):** 13 to 15 ms, 29 to 34 Mcycles in the drawing thread. Street: choosing what is seen 3.1, sending figures 2.4, drawing calls 2.4, bending figures 2.1, things .7, traffic .6. No setting of the graphics removes this; 60 a second with a reserve needs about 20 Mcycles or less.
+**Processor (flat colours, nothing else in the way):** 13 to 15 ms, 29 to 34 Mcycles in the drawing thread. Street, milliseconds (one is 2.3 Mcycles there): choosing what is seen 3.1, sending figures 2.4, drawing calls 2.4, bending figures 2.1, things .7, traffic .6, together 11.3 of 14.5. No setting of the graphics removes this; 60 a second with a reserve needs about 20 Mcycles or less.
+**What the shaders are made of** (counted on 28 December by the open compiler for Mali chips, `bash tools/shaders/mali.sh`, for the G610, next of kin to this G615; nothing was timed; `phone/shader-costs-g610.txt`):
+
+| | steps for a point | registers | written to memory and read again |
+|---|---|---|---|
+| rich / wall / base / ground, today at LOW | 32,000 / 14,700 / 11,300 / 10,800 | 64 | 210 to 650 numbers written, 900 to 1,640 read |
+| leaves and signs / particles / panes, today | 3,800 / 3,200 / 2,600 | 64 | leaves 78 and 252 |
+| simple / rich look of the speed test, solid things | 264 / 415 | 32 / 64 | none |
+| flat colours | 29 | 32 | none |
+| sketches in `phone_studies/sketches`: tile, sun, shadow, haze, tone; the same with the lamp map | 59 / 92 | 32 | none |
+
+**And for a corner:** every shader of the scene, flat colours too, runs the one long text `VS_SCENE`: 691 steps for the place of *every* corner, 480 to 1,000 more for each that shows, 64 registers. It holds dents, crowds and wind, which a house has no use for. The sketch for what stands still needs 39 and 126, with 32 registers. That agrees with the counters: with flat colours the chip was busy with corners for two thirds of its time, some 80 cycles of the chip for each group of sixteen. **So the work per corner is the second great cost beside the work per point, and it was in all runs with short shaders too.** All branches are counted here, also those that a corner does not go through; how much is saved in truth only the phone can tell.
+
 **Distance, flat colours, exact:** Mud Bowl: what lies beyond 500 m is 796 of 1,075 thousand triangles and 10.4 of 20.4 Mcycles. Street: beyond 150 m 149 of 440 thousand triangles, 2.4 of 9.7 Mcycles. In the full picture only "everything beyond 500 m" in the Mud Bowl is a firm result (29.0 ±1.7 ms, buildings 21.1 ±2.6); "beyond 40 m" there 35.7 ±4.7. Street and Times Square are within or near the spread: do not use them.
 **Memory:** 1,241 to 1,332 MB. With the driver 828 to 914, own heap 341 to 375. Textures 498 MB, of these the signs 291. Buffers 225 to 325 MB, of these the far city 128.
 **Loading:** 17 to 21 s, of which compiling 34 shader programs 8.8 to 11 s. Five of them are for mirrors that LOW never uses. The rest was not broken down.

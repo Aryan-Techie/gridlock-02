@@ -1,12 +1,15 @@
-# Status, 27 December 2026
+# Status, 28 December 2026
 
 **The subject now is the phone: `PHONE.md`.** It comes before the list "Next" below.
 
-Everything is on `main`, and work goes on in the branch `phone`. On 27 December the game of e64ccec was started for the first time on the owner's PC (GTX 1650, runs, speed not measured) and on his phone (all of it runs, far too slow: 8 to 13 pictures a second at 80 % of the lines). The speed test that measured this is in the game now, OPTIONS, and `reports/phone_measurements.md` holds the results. Its newest part, `shared/bench_looks.inc`, is unfinished and nothing of it has been through a driver. Before that everything was built, played by script and looked at on machines without a graphics card. The Windows program itself was started there too (Wine, drawn by the processor): title, a new game, the first steps. Whoever has an old and a new program tells them apart by the title screen, which says at the bottom right on which day it was built.
+**Where it stands, step 1 of 7.** Done: the short looks of the speed test have been through a driver, 39 of them, by day and at night, watched by the suite; a stand-in in the lab for samples that stay in the tile; Arm's compiler in a run of GitHub (never ran, see below); `tools/shaders/mali.sh`, which counts on any machine what a shader costs; thirteen studies for the design in `reports/phone_studies/`. The most important find: every corner of the city runs 1,500 steps in every look, 170 would do. In work: a page in OPTIONS for the speed test with its results to copy. Next: the design, `reports/phone_renderer.md`, and parcel 1.
+
+Everything is on `main`, and work goes on in the branch `phone`. On 27 December the game of e64ccec was started for the first time on the owner's PC (GTX 1650, runs, speed not measured) and on his phone (all of it runs, far too slow: 8 to 13 pictures a second at 80 % of the lines). The speed test that measured this is in the game now, OPTIONS, and `reports/phone_measurements.md` holds the results. Its newest part, the short looks in `shared/bench_looks.inc`, has been through a driver since, but not yet through the phone. Before that everything was built, played by script and looked at on machines without a graphics card. The Windows program itself was started there too (Wine, drawn by the processor): title, a new game, the first steps. Whoever has an old and a new program tells them apart by the title screen, which says at the bottom right on which day it was built.
 
 How to work: `AGENTS.md`. How to test: `tools/README.md`.
 
 ## What only the owner can do
+0. **Switch GitHub's machines on again.** Since 28 December every run is refused ("Actions has been disabled for this repository"). *Settings, Actions, General, Allow all actions and reusable workflows, Save.* Without them there is no app for the phone, no parcel, and no second opinion on the suite.
 1. Run the parcels of `PHONE.md` on the phone and send back the screenshots.
 2. Start the newest build. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
 3. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen, on Windows F3 the pictures a second. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
