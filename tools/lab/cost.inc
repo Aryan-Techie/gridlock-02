@@ -145,6 +145,62 @@ static void sizes() {
   for (int k = 0; k < 13; k++) V += v[k], I += i[k], printf("%-18s %4zu tiles %8zu points %8zu triangles %6.1f MB\n", n[k], c[k], v[k], i[k] / 3, (v[k] * sizeof(GVtx) + i[k] * 4) / 1048576.);
   printf("%-18s            %8zu points %8zu triangles %6.1f MB\n", "all", V, I / 3, (V * sizeof(GVtx) + I * 4) / 1048576.);
 }
+// lab sizes midtown: of what the near tiles before him there are made, in triangles, by material and by how large the part is that a triangle belongs to (partLevels). With the levels of detail that a picture of 864 lines asks for; what a house hides
+// counts as well.
+static void nearSizes(const Place &p) {
+  static const char *MAT[] = {"plain", "brick", "asphalt", "sidewalk", "window", "shop window", "sign", "metal", "wood", "ply", "water", "cloth", "leaf", "fence", "stone", "paver",
+                              "glow", "car paint", "skin", "paint", "roof", "corrugate", "pane", "rubber", "grip", "grass", "rock", "river", "curtain wall", "facade", "screen",
+                              "lens", "fur", "land", "tree", "hull", "earth"};
+  static_assert(sizeof MAT / sizeof *MAT == M_EARTH + 1, "a name for each material");
+  static const float RING[] = {40, 90, 150};
+  tapGl();
+  goTo(p);
+  seen = game.advance(1 / 60.f, true);
+  const float lost = 2 * tanf(seen.fov / 2) / 864 * R.q().small;  // metres that may go for each metre of distance
+  const Cull cu(mPersp(seen.fov, 20 / 9.f, R.nearZ, R.farZ) * mLook(seen.eye, seen.at, seen.up), true);
+  std::map<int, std::array<std::array<int, LODS>, 3>> by;
+  std::array<int, 3> all = {};
+  for (auto &t : W.tile) {
+    if (t->state != Tile::LIVE) continue;
+    Kit k;
+    World::buildNear(*t, k);
+    const Mesh &m = k.mesh;
+    const auto lev = partLevels(m);
+    for (size_t i = 0; i < lev.size(); i++) {
+      const vec3 c = (m.v[m.i[i * 3]].p + m.v[m.i[i * 3 + 1]].p + m.v[m.i[i * 3 + 2]].p) / 3;
+      const float d = len(c - seen.eye);
+      if (d >= RING[2] || cu.out(c, .3f) || lev[i] < Renderer::level(lost * d)) continue;
+      const int r = d < RING[0] ? 0 : d < RING[1] ? 1 : 2;
+      by[m.v[m.i[i * 3]].m[0]][r][lev[i]]++, all[r]++;
+    }
+  }
+  std::vector<std::pair<int, int>> top;
+  for (auto &q : by) {
+    int n = 0;
+    for (auto &r : q.second)
+      for (int v : r) n += v;
+    top.push_back({n, q.first});
+  }
+  std::sort(top.rbegin(), top.rend());
+  printf("%-13s | %-31s | %-31s | %-31s\n%-13s", p.name, "to 40 m", "to 90 m", "to 150 m", "parts up to");
+  for (int r = 0; r < 3; r++) printf(" | %7s %7s %7s %7s", ".09 m", ".23 m", ".6 m", "larger");
+  for (auto &q : top) {
+    printf("\n%-13s", MAT[q.second]);
+    for (auto &r : by[q.second]) printf(" | %7d %7d %7d %7d", r[0], r[1], r[2], r[3]);
+  }
+  printf("\n%-13s | %31d | %31d | %31d\n", "all", all[0], all[1], all[2]);
+  // What is really sent: whole pieces of 16 m, each with the detail that its nearest corner asks for
+  game.draw(seen, 1 / 60.f, 0, 1920, 864, 1);
+  int sent[FM_N + 1][3] = {};
+  for (const GpuMesh *m : R.statics)
+    for (auto &q : m->ch) {
+      const vec3 g{std::max(0.f, fabsf(q.c.x - seen.eye.x) - q.h.x), std::max(0.f, fabsf(q.c.y - seen.eye.y) - q.h.y), std::max(0.f, fabsf(q.c.z - seen.eye.z) - q.h.z)};
+      if (const float d = len(g); d < RING[2] && !cu.out(q.c, q.h))
+        for (int f : {(int)q.fam, (int)FM_N}) sent[f][d < RING[0] ? 0 : d < RING[1] ? 1 : 2] += q.n[Renderer::level(lost * d)] / 3;
+    }
+  static const char *FAM[] = {"things", "ground", "walls", "rich", "cut out", "panes", "all as sent"};
+  for (int f = 0; f <= FM_N; f++) printf("%-13s | %31d | %31d | %31d\n", FAM[f], sent[f][0], sent[f][1], sent[f][2]);
+}
 static void cost(const char *only) {
   tapGl();
   R.scale = 1, R.budget = 1e9f;

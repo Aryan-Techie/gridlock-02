@@ -144,7 +144,12 @@ static const struct Test {
     {"portraits", "", true, [](const Args &) { return portraits(), 0; }},
     {"plants", "[hour]", true, [](const Args &q) { return plants(q.num(2, 15)), 0; }},
     {"cost", "[place]", false, [](const Args &q) { return cost(q.word(2)), 0; }},
-    {"sizes", "", false, [](const Args &) { return sizes(), 0; }},
+    {"sizes", "[place]", false, [](const Args &q) {
+       if (!q.word(2)) return sizes(), 0;
+       for (auto &p : PLACES)
+         if (!strcmp(p.name, q.word(2))) return nearSizes(p), 0;
+       return printf("no such place, see PLACES in cost.inc\n"), 1;
+     }},
     {"bench", "[words]", true, [](const Args &q) { return speedTest(q.word(2) ? q.word(2) : "short,n=8"), 0; }},
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
     {"thumbs", "[tests]", true, [](const Args &q) { return byHand(std::max(0, q.n - 2), q.a + 2), 0; }},
