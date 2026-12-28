@@ -33022,8 +33022,12 @@ struct World {
     addTile(TK_RIDGE, 0, 1, 3400, 8540, -3000, 3000);
   }
   static bool distant(TileKind k) { return k == TK_WATER || k == TK_RIDGE || k == TK_MASSIF || k == TK_OUTER; }  // only ever seen from afar
-  // Metres to a step of the phone's corner (Slim), as a tile looks from afar: so fine that nobody sees it, and so coarse that a range holds a whole tile, or a few. Tiles that touch have the same, or a crack opens
-  static float steps(TileKind k) { return k == TK_RIDGE || k == TK_WATER ? 1 / 8.f : 1 / 64.f; }
+  // Metres to a step of the phone's corner (Slim) along each axis, as a tile looks from afar: so fine that nobody sees it, and so coarse that a range holds a whole tile or several. Finer in height, for there thin
+  // things lie on one another. Tiles that touch have the same, or a crack opens
+  static vec3 steps(TileKind k) {
+    const float s = k == TK_WATER ? 1 / 4.f : k == TK_RIDGE ? 1 / 8.f : 1 / 64.f;
+    return {s, k == TK_RIDGE ? 1 / 64.f : 1 / 128.f, s};
+  }
   static void buildNear(const Tile &t, Kit &k) {
     switch (t.kind) {
       case TK_BLOCK:

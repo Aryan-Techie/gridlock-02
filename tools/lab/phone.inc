@@ -214,7 +214,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
   return k;
 }
 // ---- what there is to try ----
-static Held tried(const Cooked &c, Form form, const std::string &name, double cooked, float fine = Slim::FINE, Spots *others = nullptr, const std::function<bool(vec3)> &shared = {}) {
+static Held tried(const Cooked &c, Form form, const std::string &name, double cooked, vec3 fine = {Slim::FINE, Slim::FINE, Slim::FINE}, Spots *others = nullptr, const std::function<bool(vec3)> &shared = {}) {
   Held h;
   static thread_local Slim body;
   const double a = busy();
@@ -235,7 +235,7 @@ static Held tileHeld(const Tile &t, Look_ look, Spots *others = nullptr, const s
   const Mesh &m = look == PANES ? k.glass : k.mesh;
   const double a = busy();
   const Cooked c = cook(m, look == PANES ? 32 : look == NEAR_ ? t.kind == TK_HILL ? 40 : 16 : among(t.kind, {TK_HILL, TK_RIDGE, TK_MASSIF, TK_OUTER}) ? 960 : 128);  // as World::prepare, run and init do it
-  return tried(c, STILL, fmt("%s, tile %d%s", KINDS[t.kind], t.id, look == AFAR ? " from afar" : look == PANES ? ", panes" : ""), busy() - a, look == AFAR ? World::steps(t.kind) : Slim::FINE, others, shared);
+  return tried(c, STILL, fmt("%s, tile %d%s", KINDS[t.kind], t.id, look == AFAR ? " from afar" : look == PANES ? ", panes" : ""), busy() - a, look == AFAR ? World::steps(t.kind) : vec3{Slim::FINE, Slim::FINE, Slim::FINE}, others, shared);
 }
 static Held heldCopies, heldBodies;  // what has gone through GpuMesh::shown
 static void watchMeshes() {          // before the game starts: everything it sends in copies, and from then on whatever moves
@@ -282,6 +282,40 @@ static std::vector<const Tile *> tilesAround(vec3 p, float r) {
     if (!World::distant(t->kind) && t->dist(p) < r) o.push_back(t.get());
   return o;
 }
+// The whole city from afar in one pair of buffers, as GpuMesh::share() does it: how many calls it takes at its coarsest when neighbours in one range are drawn together. In the order of the list, and with the
+// tiles sorted into squares, so that a range holds what lies together
+static void farCalls() {
+  std::vector<Cooked> c(W.tile.size());
+  parallel((int)c.size(), [&](int i) {
+    const TileKind kind = W.tile[i]->kind;
+    if (kind == TK_HILL) return;  // only made when he comes near
+    Kit k;
+    World::buildFar(*W.tile[i], k), c[i] = cook(k.mesh, among(kind, {TK_RIDGE, TK_MASSIF, TK_OUTER}) ? 960 : 128);
+  });
+  for (float side : {0.f, 1000.f, 700.f, 500.f}) {
+    std::vector<std::pair<uint64_t, int>> order;
+    for (size_t i = 0; i < c.size(); i++) {
+      const Tile &t = *W.tile[i];
+      const vec3 s = World::steps(t.kind);
+      order.push_back({side ? (uint64_t)(s.x * 256) << 40 | (uint64_t)(((t.x0 + t.x1) / 2 + 1e4f) / side) << 20 | (uint64_t)(((t.z0 + t.z1) / 2 + 1e4f) / side) : i, (int)i});
+    }
+    std::sort(order.begin(), order.end());
+    Slimmer all;
+    uint64_t last = 0;
+    for (auto &q : order) {
+      if (side && q.first != last && all.open.size() > (size_t)Slim::MANY / 2) all.close();  // the next square begins a range of its own if this one is half full
+      last = q.first, all.add(c[q.second], World::steps(W.tile[q.second]->kind));
+    }
+    const Slim s = all.done();
+    int calls = 0;
+    for (int f = 0; f < FM_N; f++) {
+      int in = -1;
+      for (auto &p : s.ch)
+        if (p.fam == f && p.n[LODS - 1]) calls += p.of[LODS - 1] != in, in = p.of[LODS - 1];
+    }
+    printf("the whole city from afar, %s: %zu ranges, %d calls at its coarsest\n", side ? fmt("by squares of %.0f m", side).c_str() : "in the order of the list", s.r.size(), calls);
+  }
+}
 // lab phone: every tile, and the table
 static void phoneTable() {
   tapGl();
@@ -316,5 +350,6 @@ static void phoneTable() {
            100. * (h.is[0] + h.is[1]) / std::max<size_t>(1, h.was[0] + h.was[1]), h.ranges, h.more, h.pieces, h.calls[0], h.calls[1], h.slim, h.cook ? 100 * h.slim / h.cook : 0);
     if (!h.good()) printf("    NOT GOOD: %s\n", h.say().c_str());
   }
+  farCalls();
 }
 }  // namespace lab
