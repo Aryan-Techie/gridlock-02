@@ -25,6 +25,12 @@ speed() {
   grep -oE "BENCH (offers|begin|lost|place|weight|pass|copied|end).*" "$L" | cut -c7-420 > "$O/speed.txt"
   say "$1: speed test: $(grep -c "BENCH place" "$L") place measured, $(grep -c "BENCH lost" "$L") shaders refused, $(grep -oE "BENCH copied=.*" "$L" | tail -1 || true)$(grep -q "BENCH end" "$L" || echo " IT DID NOT GET TO ITS END")"
 }
+# Android takes a chip that needs seconds for a picture for a broken one and lays "isn't responding" over the game. Every tap then hits that window and not the game, all pictures show it, and once
+# the whole system went down over it. Whoever watches as a monitor is asked first: here he always says "wait". A crash goes its usual way ("c"), and so does the early warning, which knows no "wait".
+patient() {
+  local f="$O/answers"; rm -f "$f"; mkfifo "$f" || return
+  adb shell am monitor < "$f" 2>&1 | tee "$O/monitor.txt" | while read -r q; do case "$q" in *ERROR*EARLY*|*ERROR*CRASHED*) sleep 1; echo c;; *ERROR*"NOT RESPONDING"*) sleep 1; echo w;; esac; done > "$f"
+}
 export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"  # both tools have their own idea of where devices live
 [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm; [ -w /dev/kvm ] || { say "no KVM on this machine"; exit; }
 yes 2>/dev/null | timeout 420 sdkmanager --install emulator platform-tools "$I" > "$O/sdk.txt" 2>&1 || { say "no emulator: $(tail -2 "$O/sdk.txt" | tr '\n' ' ')"; exit; }
@@ -39,6 +45,7 @@ for gpu in ${GPUS:-swangle_indirect}; do  # the other one, swiftshader_indirect,
   sh_ settings put secure immersive_mode_confirmations confirmed; sh_ am set-debug-app --persistent $P
   say "$gpu: $(timeout 180 adb install -r "$A" 2>&1 | tail -1)"; timeout 10 adb logcat -c
   timeout 1300 adb logcat -v time > "$O/log_$gpu.txt" 2>/dev/null & l=$!
+  patient & m=$!
   timeout 60 adb shell am start -W -n $P/android.app.NativeActivity -e bench look=rich,n=4,rounds=1,only=street > "$O/start.txt" 2>&1; say "$gpu: $(grep -E 'Status|Error|TotalTime' "$O/start.txt" | tr '\n' ' ')"
   for i in $(seq 1 150); do grep -qE "loaded in|has no OpenGL|taken away|Fatal signal" "$O/log_$gpu.txt" && break; [ "$i" -gt 5 ] && [ -z "$(sh_ pidof $P)" ] && break; sleep 3; done
   say "$gpu: $(grep -E 'loaded in' "$O/log_$gpu.txt" | tail -1 | sed 's/^.*: //')"
@@ -47,10 +54,11 @@ for gpu in ${GPUS:-swangle_indirect}; do  # the other one, swiftshader_indirect,
   sh_ input tap $((w * 9 / 100)) $((h * 50 / 100)); sleep 60; timeout 90 adb exec-out screencap -p > "$O/street_$gpu.png"
   sh_ dumpsys window windows | awk '/Window #/{on=/NativeActivity/} on' | grep -E "Window #|Frames|mAttrs|fl=|utout" | cut -c1-200 | head -8 > "$O/window_$gpu.txt"; sh_ dumpsys window displays | grep -E "init=|cutout" | cut -c1-240 | head -3 >> "$O/window_$gpu.txt"
   live="$(sh_ pidof $P)"; [ -n "$live" ] && say "$gpu: alive, $(sh_ dumpsys meminfo $P | grep -m1 -E 'TOTAL PSS|TOTAL')" || say "$gpu: it is gone"
+  say "$gpu: Android found the game too slow $(grep -c "NOT RESPONDING" "$O/monitor.txt") times and was told to wait"
   kill $l 2>/dev/null; { echo "--- the window"; cat "$O/window_$gpu.txt"; echo "--- what the app said ($gpu)"; grep -E "gridlock *\(" "$O/log_$gpu.txt" | grep -v "BENCH " | cut -c7-19,20- | sed 's/I\/gridlock *( *[0-9]*)//' | head -45; echo "--- what the system said"; n=$(grep -oE "gridlock *\( *[0-9]+" "$O/log_$gpu.txt" | tail -1 | grep -oE "[0-9]+$"); grep -E "F/DEBUG|F/libc|AndroidRuntime|/libEGL|/ANGLE|ANR in|ActivityManager.*(Reason|PID|Load|debugged)|Process $P .*died|lowmemorykiller|Zygote.* ${n:-none} |crash_dump|oom" "$O/log_$gpu.txt" | grep -vE " (x|r)[0-9a-z]+ +0[0-9a-f]{7}" | cut -c20- | head -50
     echo "--- its last words, whatever the tag"; grep -E "\( *${n:-none}\)" "$O/log_$gpu.txt" | tail -25 | cut -c7-; echo "--- the emulator itself"; grep -viE "^INFO.*(boot|snapshot)" "$O/emulator_$gpu.txt" | tail -25; sh_ dmesg 2>/dev/null | grep -iE "killed process|out of memory|segfault|traps:" | tail -5; } | cut -c1-260 >> "$O/summary.txt"
   # where in the game: the crash speaks of places in the library, the symbols that were left out of the package turn them into lines
   if [ -f "$SYMBOLS" ]; then grep -oE "#[0-9]+ pc [0-9a-f]+ .*libgridlock.so" "$O/log_$gpu.txt" | awk '{print $3}' | head -24 | while read -r a; do echo "0x$a $("$(ls -d "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-symbolizer | sort -V | tail -1)" -e "$SYMBOLS" "0x$a" | paste -sd' ' | cut -c1-240)"; done >> "$O/summary.txt"; fi
-  timeout 20 adb emu kill > /dev/null 2>&1; sleep 3; kill -9 $e 2>/dev/null; wait $e 2>/dev/null
+  timeout 20 adb emu kill > /dev/null 2>&1; sleep 3; kill -9 $e 2>/dev/null; kill $m 2>/dev/null; wait $e $m 2>/dev/null; rm -f "$O/answers"
   if [ -n "$live" ] && grep -q "loaded in" "$O/log_$gpu.txt"; then G=1; say "$gpu: the app started and lives"; exit; fi
 done
