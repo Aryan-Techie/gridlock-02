@@ -184,9 +184,15 @@ static void look() {
   geti(0x821C, &minor);
   has.v32 = major > 3 || minor >= 2;
   geti(GL_NUM_EXTENSIONS, &n);
+  std::string only;  // for tests: a phone that has just those of these extensions that stand in this file, one in a line
+  if (FILE *f = fopen(getenv("GRIDLOCK_EXT") ? getenv("GRIDLOCK_EXT") : "", "r")) {
+    char line[200];
+    while (fgets(line, sizeof line, f)) line[strcspn(line, "\r\n")] = 0, only += std::string(" ") + line + " ";
+    fclose(f);
+  }
   for (GLint i = 0; i < n; i++) {
     const char *e = (const char *)stri(GL_EXTENSIONS, (GLuint)i);
-    if (!e) continue;
+    if (!e || (!only.empty() && only.find(std::string(" ") + e + " ") == std::string::npos)) continue;
     auto is = [&](const char *q) { return !strcmp(e, q); };
     has.clip |= is("GL_EXT_clip_cull_distance");
     has.clamp |= is("GL_EXT_depth_clamp");

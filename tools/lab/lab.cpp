@@ -25,6 +25,7 @@
 #include "extras.inc"
 #include "faces.inc"
 #include "speed.inc"
+#include "texts.inc"
 #include "suite.inc"
 
 namespace lab {
@@ -146,6 +147,7 @@ static const struct Test {
     {"sizes", "", false, [](const Args &) { return sizes(), 0; }},
     {"bench", "[words]", true, [](const Args &q) { return speedTest(q.word(2) ? q.word(2) : "short,n=8"), 0; }},
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
+    {"shaders", "folder [game]", true, [](const Args &q) { return q.n > 2 ? (shaderTexts(q.word(2), !q.word(3)), 0) : 1; }},
 };
 }  // namespace lab
 
