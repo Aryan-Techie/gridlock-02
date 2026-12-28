@@ -1,0 +1,131 @@
+bash tools/shaders/mali.sh, 28 December 2026, commit 59deb97. How to read it: tools/shaders/mali.py. Counted by a compiler, nothing was drawn or timed.
+
+Mali-G610 (Panfrost)
+                                                            steps      A      V      T    LS  reg  spill
+point  game/rich                                            32044 254.97   1.62  80.25  2426   64  654:1641
+point  game/mirror_rich                                     27611 218.66   1.62  61.25  2338   64  717:1503
+point  game/wall                                            14657 107.86   1.62  24.75  1805   64  450:1371
+point  game/mirror_wall                                     11658  85.00   1.62  10.50  1652   64  483:1161
+point  game/base                                            11298  83.36   2.50  24.75  1299   64  412:946
+point  game/ground                                          10848  85.58   1.62  18.50  1068   64  214:904
+point  game/mirror_base                                      9705  70.81   2.50  20.00  1197   64  413:832
+point  game/mirror_ground                                    9048  73.59   1.62  13.75   981   64  224:805
+point  game/cut                                              3771  26.48   1.88   6.75   338   64  78:252
+point  game/mirror_cut                                       3605  24.97   1.88   6.75   321   64  78:233
+point  game/particles                                        3229  25.97   3.38   9.00    77   64
+point  game/reflections                                      2910  25.95   0.25   5.75    81   64
+point  game/pane                                             2601  21.22   1.38   7.00    62   64
+point  looks/tex+sun+above+lampsgrid+haze+tone/solid         1510  11.22   0.94   6.50    14   64
+point  looks/tex+sun+above+lampsgrid+haze+tone/glass         1495  11.11   0.81   6.25    14   64
+point  looks/tex+sun+above+lamps8+haze+tone/cut               862   6.53   1.44   2.00    30   64
+point  looks/tex+sun+above+lampsgrid+haze+tone/cut            861   7.06   1.44   3.00    15   64
+point  game/sky                                               799   7.38   0.25   2.75    23   64
+point  game/last_pass                                         757   6.22   0.25   3.75     4   64
+point  game/reflection_mean                                   736   5.77   0.25   8.50     1   64
+point  looks/tex+sun+above+lamps4+haze+tone/cut               734   5.03   1.44   2.00    22   64
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone/cut    723   5.17   1.50   2.25    18   64
+point  game/occlusion                                         705   7.30   0.25   2.25     0   64
+point  looks/tex+sun+above+lamps2+haze+tone/cut               670   4.94   1.44   2.00    18   64
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone+full/cut    669   4.58   2.00   2.25    18   64
+point  looks/tex+sun+above+gloss+haze+tone/cut                639   4.78   1.50   2.25    14   64
+point  looks/tex+sun4+above+haze+tone/cut                     635   5.14   1.44   2.75    14   64
+point  game/blur                                              594   5.06   0.25   8.25     0   32
+point  looks/sun+above+haze+tone/cut, looks/tex+sun+above+haze+tone/cut and 1 more    589   4.59   1.44   2.00    14   64
+point  game/exposure_meter                                    575   4.78   0.00   8.50     2   32
+point  looks/tex+sun+above+tone/cut                           554   4.47   1.44   2.00    11   32
+point  looks/tex+sun+haze+tone/cut                            549   4.28   1.44   1.75    13   64
+point  looks/tex+sun+above+haze+tone+full/cut                 548   4.08   1.88   2.00    14   64
+point  looks/tex+sun+above+haze/cut                           545   4.39   1.44   2.00    14   64
+point  looks/tex+sun0+above+haze+tone/cut                     540   4.19   1.44   1.75    10   64
+point  looks/tex+above+haze+tone/cut                          533   4.16   1.44   1.75    10   64
+point  looks/tex+sun+above+lamps8+haze+tone/solid             524   5.17   0.94   0.75    29   32
+point  looks/tex+sun+above+lamps8+haze+tone/glass             505   5.06   0.81   0.50    29   32
+point  looks/tex+sun+above+haze+tone+corner/cut, looks/tex+sun+above+lamps4+haze+tone+corner/cut    469   3.91   1.81   1.75     6   64
+point  looks/tone/cut                                         436   3.59   1.38   1.50     2   32
+point  game/ink                                               428   3.39   2.00   1.75     0   32
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone/solid    415   3.61   1.00   1.25    17   64
+point  game/depth_cut                                         401   3.70   1.00   1.50     2   32
+point  looks/tex+sun+above+lamps4+haze+tone/solid             396   3.61   0.94   0.75    21   32
+point  looks/tex+sun+above+lamps4+haze+tone/glass             377   3.50   0.81   0.50    21   32
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone+full/solid    374   3.52   1.50   1.25    17   64
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone/glass    365   3.25   0.88   0.75    17   64
+point  looks/tex+sun+above+lamps2+haze+tone/solid             332   2.83   0.94   0.75    17   32
+point  looks/tex+tex2+sun+above+lamps2+gloss+haze+tone+full/glass    331   3.11   1.38   0.75    17   64
+point  looks/tex+sun+above+gloss+haze+tone/solid              314   2.58   1.00   1.00    13   64
+point  looks/tex+sun+above+lamps2+haze+tone/glass             313   2.72   0.81   0.50    17   32
+point  looks/tex+sun+above+gloss+haze+tone/glass              300   2.47   0.88   0.75    13   64
+point  looks/tex+tex2+sun+above+haze+tone/solid               296   2.30   0.94   1.00    13   32
+point  looks/tex+sun4+above+haze+tone/solid                   295   2.14   0.94   1.50    13   64
+point  looks/tex+sun4+above+haze+tone/glass                   278   2.03   0.81   1.25    13   64
+point  looks/tex+sun+above+haze+tone/solid                    264   2.05   0.94   0.75    13   32
+point  looks/sun+above+haze+tone/glass, looks/tex+sun+above+haze+tone/glass and 1 more    247   1.94   0.81   0.50    13   32
+point  looks/sun+above+haze+tone/solid                        244   1.92   0.81   0.50    13   32
+point  looks/tex+sun+above+haze+tone+full/solid               241   2.02   1.38   0.75    13   32
+point  looks/tex+sun+above+haze+tone+full/glass               228   1.92   1.25   0.50    13   32
+point  looks/tex+sun+above+tone/solid                         228   1.69   0.94   0.75    10   32
+point  looks/tex+sun+above+haze/solid                         221   1.70   0.94   0.75    13   32
+point  looks/tex+sun+haze+tone/solid                          219   1.62   0.94   0.50    12   32
+point  looks/tex+sun0+above+haze+tone/solid                   215   1.78   0.94   0.50     9   32
+point  looks/tex+sun+above+tone/glass                         211   1.58   0.81   0.50    10   32
+point  looks/tex+above+haze+tone/solid                        210   1.70   0.94   0.50     9   32
+point  looks/tex+sun+above+haze/glass                         203   1.59   0.81   0.50    13   32
+point  looks/tex+sun+haze+tone/glass                          202   1.53   0.81   0.25    12   32
+point  game/glow_down                                         200   1.70   0.25   2.25     2   32
+point  looks/tex+sun0+above+haze+tone/glass                   198   1.67   0.81   0.25     9   32
+point  looks/tex+above+haze+tone/glass                        191   1.59   0.81   0.25     9   32
+point  looks/tex+sun+above+haze+tone+corner/solid, looks/tex+sun+above+lamps4+haze+tone+corner/solid    155   1.00   1.31   0.50     6   64
+point  game/air_light                                         149   1.14   0.25   0.25     3   32
+point  looks/tex+sun+above+haze+tone+corner/glass, looks/tex+sun+above+lamps4+haze+tone+corner/glass    137   0.88   1.19   0.25     6   32
+point  game/resolve                                           120   0.92   0.25   1.50     1   32
+point  looks/sky                                              120   0.98   0.25   0.25     4   32
+point  game/reflection_mix                                    115   1.00   0.25   2.00     0   32
+point  looks/tone/glass                                        99   0.81   0.75   0.00     2   32
+point  looks/tone/solid                                        96   0.81   0.75   0.00     2   32
+point  game/glow_up                                            84   0.56   0.25   2.25     0   32
+point  looks/last_pass,_colours                                57   0.56   0.25   0.25     1   32
+point  game/rain                                               31   0.27   0.62   0.00     0   32
+point  looks/flat/cut, looks/flat/glass and 1 more             29   0.20   0.75   0.00     1   32
+point  game/depth_resolve                                      25   0.20   0.00   0.25     0   32
+point  game/plan                                               25   0.16   0.50   0.00     0   32
+point  game/half                                               23   0.20   0.25   0.50     0   32
+point  game/halos                                              21   0.14   0.75   0.00     0   32
+point  game/ui                                                 20   0.20   0.75   0.25     0   32
+point  looks/last_pass,_copy                                   11   0.11   0.25   0.25     0   32
+point  game/depth                                               2   0.02   0.00   0.00     0   32
+place  game/cut, game/mirror_cut and 20 more                  844   8.20   0.00   2.75    11   64
+place  looks/flat/cut                                         842   8.20   0.00   2.75    11   64
+place  game/depth_cut                                         839   8.19   0.00   2.75    11   64
+place  game/base, game/mirror_base                            692   6.75   0.00   2.75     9   64
+place  game/ground, game/mirror_ground and 47 more            691   6.75   0.00   2.75     9   64
+place  game/depth                                             689   6.73   0.00   2.75     9   64
+place  game/halos                                             302   2.30   0.00   2.00     5   32
+place  game/rain                                              270   1.86   0.00   0.25     8   32
+place  game/particles                                          34   0.34   0.00   0.00     3   32
+place  game/plan                                               28   0.23   0.00   0.00     5   32
+place  game/air_light, game/blur and 15 more                   14   0.19   0.00   0.00     2   32
+place  game/ink, game/ui                                       13   0.12   0.00   0.00     3   32
+rest   looks/tex+sun+above+lamps4+haze+tone+corner/cut       1316  11.75   0.00   3.00    33   64
+rest   looks/tex+sun+above+haze+tone+corner/cut              1186  10.25   0.00   3.00    25   64
+rest   looks/tex+sun+above+lamps4+haze+tone+corner/solid     1134  10.17   0.00   3.00    30   64
+rest   looks/sun+above+haze+tone/cut, looks/tex+above+haze+tone/cut and 16 more   1095   9.39   0.00   2.75    17   64
+rest   looks/tex+sun+above+lamps4+haze+tone+corner/glass     1065   9.88   0.00   3.00    29   64
+rest   game/cut, game/mirror_cut                             1020   8.84   0.00   2.75    17   64
+rest   looks/tex+sun+above+haze+tone+corner/solid            1004   8.67   0.00   3.00    22   64
+rest   looks/tex+sun+above+haze+tone+corner/glass             935   8.38   0.00   3.00    21   64
+rest   game/depth_cut                                         925   8.27   0.00   2.75    15   64
+rest   looks/tex+above+haze+tone/solid, looks/tex+sun+above+gloss+haze+tone/solid and 11 more    915   7.81   0.00   2.75    14   64
+rest   looks/tex+tex2+sun+above+haze+tone/solid, looks/tex+tex2+sun+above+lamps2+gloss+haze+tone/solid and 1 more    912   7.81   0.00   2.75    14   64
+rest   game/base, game/mirror_base                            847   7.27   0.00   2.75    17   64
+rest   looks/sun+above+haze+tone/glass, looks/sun+above+haze+tone/solid and 18 more    838   7.52   0.00   2.75    13   64
+rest   game/ground, game/mirror_ground and 4 more             826   7.27   0.00   2.75    16   64
+rest   game/pane                                              826   7.28   0.00   2.75    14   64
+rest   looks/flat/cut                                         506   4.31   0.00   2.75    13   64
+rest   game/particles                                         498   3.92   0.00   1.50    16   64
+rest   looks/flat/glass, looks/flat/solid                     478   4.08   0.00   2.75    12   64
+rest   game/rain                                              365   3.00   0.00   1.00     7   32
+rest   game/halos                                             313   2.44   0.00   2.00     8   32
+rest   game/ink                                                15   0.06   0.00   0.00    11   32
+rest   game/air_light, game/reflections                        10   0.19   0.00   0.00     2   32
+rest   game/blur, game/glow_down and 11 more                    8   0.19   0.00   0.00     2   32
+rest   game/plan                                                7   0.03   0.00   0.00     4   32
+rest   game/ui                                                  7   0.03   0.00   0.00     5   32

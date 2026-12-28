@@ -28,3 +28,6 @@ These carry other conclusions, so they were looked up a second time and are righ
 - `FS_POST` multiplies bright points by 1.035, 1.0, .945.
 - LET GO lies 44 units from OPEN, inside its touch area (`Touch::layout`).
 - The street numbers of the processor in `../phone_measurements.md` are milliseconds, not millions of cycles (they add up with the row "street" of `../phone/flat-colours-55-percent.txt` only that way). Corrected there.
+
+## Sketches
+`sketches/`: three pairs of shaders for what stands still, to count with, not to use: `a` a tile and light from the corners' normals; `b` with sun, one shadow read, haze and tone; `c` with the map of lamp light as well. `bash tools/shaders/mali.sh docs/reports/phone_studies/sketches` counts them: 36, 59 and 92 steps a point, 39 for the place of a corner, 15 to 127 for the rest of it, 32 registers each.

@@ -23,7 +23,7 @@ Of all games named here only the idea, the mood or the arrangement is taken. No 
 
 ## What a machine without a phone can and cannot do
 Cannot: say how fast something is on a phone, how it feels, how warm it gets, or what a real driver makes of a shader. Never write such a number as if it had been measured.
-Can: cycles, registers and spilling of every shader for this chip (`malioc -c Mali-G615`, part of Arm Performance Studio, if it can be installed); bytes, passes, triangles and calls of a picture (speed test in the lab, `LAB_ES=1`); pictures as OpenGL ES draws them; scripted fingers; the start in an emulator on GitHub; processor time in the lab against its state before.
+Can: the length, registers and spilling of every shader on chips like this one (`bash tools/shaders/mali.sh`, the open compiler, works everywhere); the same from Arm's own compiler for exactly this chip (`malioc`, on GitHub's machines); bytes, passes, triangles and calls of a picture (speed test in the lab, `LAB_ES=1`); pictures as OpenGL ES draws them; scripted fingers; the start in an emulator on GitHub; processor time in the lab against its state before.
 
 **The owner measures.** He has the phone and is not a programmer. For every question to the phone he gets a *parcel*, in plain words and at most five steps:
 1. the link to the GitHub run whose artifact holds the APK, and the day the title screen must show
@@ -47,7 +47,7 @@ One worker at a time. The next step starts when the last one is checked, joined 
 ### 2. The renderer
 In this order, each a commit of its own with pictures by day, at dusk, at night and in rain:
 1. One main pass with four samples that never leave the tile, 32 bit colour, depth thrown away at the end; tone and colour in the material shader; text and buttons on top at full sharpness.
-2. Short material shaders: patterns baked into packed textures, sun with one shadow read, shade per corner or baked, sky light, haze. Within the budget of the design, no spilling, at most 32 registers.
+2. Short shaders for materials: patterns baked into packed textures, sun with one shadow read, shade per corner or baked, sky light, haze. Within the budget of the design, no spilling, at most 32 registers. **And short ones for corners**: what stands still gets a program of its own (today every corner runs 691 steps for its place, a sketch needs 39), dents, crowds and wind one each; places of corners lie in a stream of their own, small numbers, small indices.
 3. Lamps, signs, windows and headlights at night. Night must be colourful and readable; Times Square is the test.
 4. Glass, paint and water from one small picture of the sky and the town.
 5. The far city: blocks and skyline as pictures drawn once and refreshed rarely, simple shapes in between, haze over the change. No popping, no shimmer. The Mud Bowl is the test: 796 of its 1,075 thousand triangles lie beyond 500 m.
