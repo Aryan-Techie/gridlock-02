@@ -102,7 +102,7 @@ static const Spot SPOTS[] = {{"title", "TITLE VIEW", {0, 0, 0}, 0, 0, 0, FLIGHT,
                              {"fast", "DRIVING FAST", {-458, 0, 700}, -90, 16, 0, VK_SPORT, 150, 0, 4.8f},
                              {"chase", "CHASED, THREE STARS", {616, 0, 800}, -90, 16, 0, VK_SEDAN, 60, 3, 9},
                              {"derby", "THE MUD BOWL", {0, 0, 0}, 0, 20.5f, 0, SITS, 0, 0, 4.8f},
-                             {"river", "THE RIVER FRONT", {-268, 0, 330}, 180, 18.7f, 0, STANDS, 0, 0, 4.8f}};
+                             {"river", "THE RIVER FRONT", {-472, 0, -60}, 180, 18.7f, 0, STANDS, 0, 0, 4.8f}};  // until version 3 of the test he stood on 11th Avenue here and saw no water
 
 // ---- what a picture is made of: every OpenGL function the game knows is watched for the length of a few pictures ----
 enum {
