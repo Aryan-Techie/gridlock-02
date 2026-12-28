@@ -12,7 +12,7 @@ What the one worker has been told to do, word for word, and how far it came. The
 |---|---|
 | Step 1, tools and design | done, on `phone` |
 | Parcel 1 (`phone_parcel_1.md`) | waits for a green android run, then the link and the date are filled in and it goes to the owner |
-| Step 2, line 1: `Renderer::render` cut into four functions | in work on `side/picture`: first the test that draws everything the renderer can be asked for, then the cut |
+| Step 2, line 1: `Renderer::render` cut into four functions | on `side/picture`, **not proved yet**: 4f15e2b holds the test that draws everything the renderer can be asked for (`lab every`, `tools/dev/every.sh`, 516 pictures in four qualities at four times), 3204f1e the cut. It compiles. Still to do: the pictures before (from b65903b with that test) against those after with `same.py`, the suite, the times. Not to be joined before that |
 | Step 2, line 2: the bare path | ordered, not begun |
 
 ## Remarks of the lead on the design
