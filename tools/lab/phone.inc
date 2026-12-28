@@ -200,8 +200,9 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     if (!used[j]) continue;
     const Slim::Range &r = s.r[j];
     h.ranges++;
-    if (r.n > 65536 || r.base + r.n > s.v.size()) h.wrong(h.over, name + ": a range with too many corners");
-    if (form != STILL) continue;
+    const bool fits = r.n <= 65536 && r.base + r.n <= s.v.size();
+    if (!fits) h.wrong(h.over, name + ": a range with too many corners");
+    if (form != STILL || !fits) continue;
     int lo[3] = {1 << 20, 1 << 20, 1 << 20}, hi[3] = {-(1 << 20), -(1 << 20), -(1 << 20)};
     for (uint32_t n = r.base; n < r.base + r.n; n++)
       for (const auto &e : {std::make_pair(0, s.p[n].x), std::make_pair(1, s.p[n].y), std::make_pair(2, s.p[n].z)}) lo[e.first] = std::min<int>(lo[e.first], e.second), hi[e.first] = std::max<int>(hi[e.first], e.second);
