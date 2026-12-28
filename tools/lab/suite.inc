@@ -598,6 +598,20 @@ static void partMap() {
   court.most("tiles that never came", (float)missing, 0);
   court.must(holes == 0, "there is ground everywhere");
   court.most(fmt("triangles of the heaviest tile (%s)", where.c_str()), (float)top, 330000);
+  // Whoever waits for the city gets it in the same order every time, nearest first, whichever worker is done first. The numbers of its walls and things follow from that, and who is hit first in a crash from
+  // those: once a chase in "lab every" ended in another way because of it.
+  int early = 0;
+  for (vec3 p : {vec3{796, 0, 640}, vec3{-66, 0, 1}, vec3{505, 0, -1040}, vec3{-474, 0, 330}}) {
+    W.stream({0, 0, 3e4f}, {0, 0, 0}, true);  // so far away that nothing stays
+    court.want("tiles that stay when he is far away", (float)W.live, 0, 0);
+    W.stream(p, {0, 0, 0}, true);
+    std::vector<const Tile *> near_;
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE && t->nsol) near_.push_back(t.get());
+    std::sort(near_.begin(), near_.end(), [](const Tile *a, const Tile *b) { return a->d != b->d ? a->d < b->d : a->id < b->id; });
+    for (size_t i = 1; i < near_.size(); i++) early += near_[i]->sol0 < near_[i - 1]->sol0;
+  }
+  court.want("tiles that took their place before a nearer one", (float)early, 0, 0);
 }
 // ---- the land outside the city --------------------------------------------------------------
 static void partLand() {

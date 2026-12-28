@@ -33361,9 +33361,10 @@ struct World {
     workers = std::max(2, std::min(6, (int)std::thread::hardware_concurrency() - 3));
     for (int i = 0; i < workers; i++) pool.emplace_back([this] { run(); });
   }
+  bool whole = false;  // no call of stream() comes back before all is there: for tests that compare pictures, in which nothing may hang on how quick the workers are
   // Keeps the right tiles loaded around p; v lets it look ahead. Call once per frame. With block set it finishes everything in range before returning.
   void stream(vec3 p, vec3 v, bool block = false) {
-    for (;;) {
+    for (block |= whole;;) {
       std::vector<Tile *> want;
       int busy = 0;
       vec3 q = p + v * 1.6f;
@@ -33400,10 +33401,11 @@ struct World {
       bool gap = false;
       std::vector<Tile *> ready;
       for (auto &t : tile)
-        if (t->state == Tile::BUILT) ready.push_back(t.get());
-      std::sort(ready.begin(), ready.end(), [](Tile *a, Tile *b) { return a->d < b->d; });
+        if (const int s = t->state; s == Tile::BUILT || (block && s == Tile::QUEUED)) ready.push_back(t.get());
+      std::sort(ready.begin(), ready.end(), [](Tile *a, Tile *b) { return a->d != b->d ? a->d < b->d : a->id < b->id; });
       size_t room = 1536 << 10;  // bytes a picture may send; what lies right in front of him does not wait for its turn
       for (Tile *t : ready) {
+        if (t->state != Tile::BUILT) break;  // whoever waits gets them nearest first, not as the workers happen to finish, for the numbers of walls and things follow from it, and from those what comes of a crash
         if (!block && done && t->d > 12) break;
         if (!block && t->d > 12) {
           if (!t->cm.v.empty() && !t->mesh.feed(t->cm, t->sent[0], room)) break;
