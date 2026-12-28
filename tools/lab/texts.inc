@@ -51,10 +51,18 @@ static void shaderTexts(const std::string &dir, bool looks) {
   for (auto &q : all) {
     const std::string w = L.look(q.words).shader;
     if (seen_[w]++) continue;
-    const auto d = L.dress(q.words);
-    if (!d) gwFail(("this look cannot be made: " + q.words).c_str());
     const std::string at = look + "/" + w.substr(1);
     mkdir(at.c_str(), 0755);
+    if (L.has(w, "still")) {  // all else of it is as without that word
+      const auto q_ = L.swifts(q.words);
+      if (!q_) gwFail(("this look cannot be made: " + q.words).c_str());
+      static const char *const WHAT[] = {"solid", "glass", "depth"};
+      for (int k = 0; k < 3; k++)
+        for (int one = 0; one < 2; one++) n += writeTexts(at, (*q_)[k][one].id, std::string(WHAT[k]) + (one ? " thing" : " city")), glDeleteProgram((*q_)[k][one].id);
+      continue;
+    }
+    const auto d = L.dress(q.words);
+    if (!d) gwFail(("this look cannot be made: " + q.words).c_str());
     n += writeTexts(at, (*d)[FM_WALL].id, "solid") + writeTexts(at, (*d)[FM_CUT].id, "cut") + writeTexts(at, (*d)[FM_PANE].id, "glass");
     L.drop(*d);
   }

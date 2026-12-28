@@ -4345,7 +4345,12 @@ struct Renderer {
   struct Batch {
     const GpuMesh *m;
     int at, n, lod;
+    bool soft;  // some of them are dented, or of a crowd that moves
   };
+  enum Which { ALL, STIFF, SOFT };
+  // What is neither dented nor blown about by the wind could do with a shorter program for its corners. The game has none; whoever measures puts them here (shared/bench_looks.inc): for every kind
+  // of material one for what belongs to the city and one for single things. The last two are for depth alone.
+  Prog swift[FM_N + 1][2];
   std::vector<InstV> iv;
   std::vector<vec4> sph;
   std::vector<vec4> burntAt;  // crowns of trees that have lost their leaves to a fire, middle and radius, and how far that has gone: see Fires::show
@@ -4407,6 +4412,7 @@ struct Renderer {
   std::vector<Batch> pick(const Cull &cu, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int only = -1, int shade = -1) {  // shade: for which shadow map
     std::vector<Batch> o;
     static std::vector<InstV> by[LODS];
+    bool soft[LODS] = {};
     for (size_t i = 0; i < insts.size();) {
       const GpuMesh *m = insts[i].m;
       for (; i < insts.size() && insts[i].m == m; i++) {
@@ -4424,19 +4430,27 @@ struct Renderer {
         v.tint[2] = q.tint.z;
         v.tint[3] = q.tint.w;
         v.def = (float)(q.def + 1), v.pose[0] = q.pose.x, v.pose[1] = q.pose.y, v.pose[2] = q.pose.z;
-        by[m->even ? 0 : level(sz)].push_back(v);
+        const int l = m->even ? 0 : level(sz);
+        by[l].push_back(v), soft[l] |= q.def >= 0 || q.pose.x > .5f;
       }
       for (int l = 0; l < LODS; l++)
         if (!by[l].empty()) {
-          if (const GpuMesh *q = shade >= 0 && m->caster ? m->caster : m; q->n) o.push_back({q, (int)iv.size(), (int)by[l].size(), l});
+          if (const GpuMesh *q = shade >= 0 && m->caster ? m->caster : m; q->n) o.push_back({q, (int)iv.size(), (int)by[l].size(), l, soft[l]});
           iv.insert(iv.end(), by[l].begin(), by[l].end());
-          by[l].clear();
+          by[l].clear(), soft[l] = false;
         }
     }
     return o;
   }
-  void play(const std::vector<Batch> &b, int f) const {
-    for (auto &q : b) q.m->instances(ivb, (size_t)q.at * sizeof(InstV), q.n, f, q.lod);
+  void play(const std::vector<Batch> &b, int f, Which w = ALL) const {
+    for (auto &q : b)
+      if (w == ALL || q.soft == (w == SOFT)) q.m->instances(ivb, (size_t)q.at * sizeof(InstV), q.n, f, q.lod);
+  }
+  // Both of them with the shorter programs, as far as they go. dress: makes ready what a program needs
+  template <class F>
+  void play(Prog &p, Prog *easy, int f, const std::vector<Batch> *b, F dress) const {
+    dress(easy[0]), play(f);
+    if (b) dress(easy[1]), play(*b, f, STIFF), dress(p), play(*b, f, SOFT);
   }
 
   // ---- shadows ---------------------------------------------------------------
@@ -4478,6 +4492,10 @@ struct Renderer {
         for (int f : {(int)FM_BASE, (int)FM_WALL, (int)FM_RICH, (int)FM_CUT})
           if ((f == FM_CUT) == (cut == 1)) {
             solidSides(f, false);
+            if (swift[FM_N][0].id && !cut) {
+              play(p, swift[FM_N], f, k ? moving : nullptr, [&](Prog &q) { q.use(), q.m("uVP", vp); });
+              continue;
+            }
             play(f);
             if (k) play(*moving, f);
           }
@@ -4724,6 +4742,10 @@ struct Renderer {
         if (f == FM_CUT || f == FM_BASE) burnt(p);
         if (f == FM_CUT) trees(p, cam, {0, 0, 0}, reach);
         solidSides(f, pr == low);
+        if (pr == scene && swift[f][0].id) {
+          play(p, swift[f], f, &b, [&](Prog &q) { common(q, cam, w, h), q.m("uVP", vp); });
+          continue;
+        }
         play(f);
         play(b, f);
       }
@@ -4778,9 +4800,10 @@ struct Renderer {
       glEnable(GL_POLYGON_OFFSET_FILL);
       glPolygonOffset(1, 1);
       glDrawBuffer(GL_NONE);
-      depth.use();
-      depth.m("uVP", VP);
-      depth.f("uGust", gTime);
+      Prog &p = swift[FM_N][0].id ? swift[FM_N][0] : depth;
+      p.use();
+      p.m("uVP", VP);
+      p.f("uGust", gTime);
       solidSides(FM_WALL, false);
       play(FM_WALL);
       glDrawBuffer(GL_COLOR_ATTACHMENT0);
@@ -4840,8 +4863,10 @@ struct Renderer {
       see(view, glassy, v.eye, px, 0, 1e9f, &veil);
       common(scene[FM_PANE], v.eye, fw, fh);
       scene[FM_PANE].m("uVP", VP);
-      play(FM_PANE);
-      play(inMain, FM_PANE);
+      if (swift[FM_PANE][0].id)
+        play(scene[FM_PANE], swift[FM_PANE], FM_PANE, &inMain, [&](Prog &q) { common(q, v.eye, fw, fh), q.m("uVP", VP); });
+      else
+        play(FM_PANE), play(inMain, FM_PANE);
       thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
     }
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);

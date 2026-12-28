@@ -15,6 +15,8 @@
 //   haze, tone                  the haze. The colours as they go to the screen: the last pass only copies them
 //   full                        32 bits for every number, not 16
 //   corner                      light and haze from the corners of the triangles; every point only reads its pattern and the shadow
+//   still                       what is neither dented nor blown about by the wind gets a short program for its corners, in the shadow maps too. The one of the game holds dents, crowds and
+//                               wind for everybody. Leaves, signs and fences stay with it. The picture is the same
 //   one                         one sample a point, not four that stay in the tile
 //   post, wide                  a pass of its own makes the colours for the screen, from 32 or from 64 bits a point (instead of tone)
 //   first                       the depth of the walls goes first
@@ -88,6 +90,8 @@ static struct Looks {
   std::string now;  // "": the game's own picture
   std::string offer;  // what the driver can do of all this, for whoever reads the results
   std::map<std::string, std::shared_ptr<Dress>> made;
+  typedef std::array<std::array<Prog, 2>, 3> Swift;  // for corners that keep still: what is solid, glass, depth alone; each for what belongs to the city and for single things
+  std::map<std::string, std::shared_ptr<Swift>> swift;
   Prog last[3], sky[2];  // last: the picture as it is; made for the screen; from flat colours. sky: ready for the screen, and not
   GLuint pattern[3] = {}, around = 0;
   bool inside = false, astc = false, etc2 = false;  // what the driver offers
@@ -277,6 +281,41 @@ static struct Looks {
     if (has(w, "haze")) s += corner ? "{ HALF vec3 hz=uPal[7].rgb; k=mix(k,hz,vC.a); }\n" : "{ HALF vec3 h1=uPal[7].rgb,h2=uPal[6].rgb,sd=uSun; HALF float z=1.-exp(-f*uFog.x),x=max(-dot(v,sd),0.); k=mix(k,mix(h1,h2,x*x),z); }\n";
     return s + tone(w) + "oC=vec4(k,a); }\n";
   }
+  // Which of the patterns: bricks, slabs, asphalt, plaster
+  static const char *layer() { return "(m==1||m==29?1:m==3||m==14||m==15?2:m==2||m==19||m==27||m==10?0:3+4*(m&1))"; }
+  // The short program for corners. It hands over to the points what VS_SCENE does, and reckons it in the same way, so that nothing in the picture changes
+  static std::string quick(const std::string &w) {
+    const std::string own = "void main(){\n#ifdef PLACED\n  vec4 q=vec4(aP,1.),w=vec4(dot(aI0,q),dot(aI1,q),dot(aI2,q),1.);\n#else\n  vec4 w=vec4(aP,1.);\n#endif\n  gl_Position=uVP*w;\n";
+    return std::string(has(w, "corner") ? frame() + "uniform sampler2D uAbove;\nout HALF vec3 vL;\n" : "") + R"GLSL(layout(location=0) in vec3 aP; uniform mat4 uVP;
+#ifdef PLACED
+layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in vec4 aTint;
+#endif
+#ifdef COLOUR
+layout(location=1) in vec4 aN; layout(location=3) in vec4 aC; layout(location=4) in vec4 aM; out vec3 vP; out HALF vec4 vN; out HALF vec4 vC; flat out int vId;
+#endif
+)GLSL" + own + R"GLSL(#ifdef COLOUR
+  int m=int(aM.x*255.+.5); vec3 n=aN.xyz,c=aC.rgb;
+#ifdef PLACED
+  vN=vec4(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n),0.); if((m==17||(aC.w<.5&&m!=29))&&aTint.w>0.) c*=aTint.rgb; if(aTint.w<0.) c=mix(c,vec3(.11,.105,.10),-aTint.w);
+#else
+  vN=vec4(n,0.);
+#endif
+  if(m!=33){ c=pow(c,vec3(2.2)); c*=.94-.30*pow(dot(c,vec3(.33)),1.5); }
+  if(m==19) gl_Position.z-=gl_Position.w*5e-7;
+)GLSL" + (has(w, "flat") ? "vC=vec4(c,aM.y);" : corners(w)) + "\n  vP=w.xyz; vId=" + layer() + ";\n#endif\n}\n";
+  }
+  static std::shared_ptr<Swift> swifts(const std::string &w) {
+    auto o = std::make_shared<Swift>();
+    const std::string half = halves(has(w, "full") || has(w, "flat")), vs = quick(w);
+    for (int k = 0; k < 3; k++)
+      for (int one = 0; one < 2; one++) {
+        const std::string defs = std::string(k < 2 ? "#define COLOUR\n#define LOW\n" : "") + (one ? "#define PLACED\n" : "") + half, fs = k < 2 ? (has(w, "lampsgrid") ? "" : frame()) + points(w, k ? PANE : SOLID) : "void main(){}";
+        Prog &p = (*o)[k][one];
+        if (!reword({}, [&] { p = makeProg(k == 2 ? "look, still, depth" : k ? "look, still, glass" : "look, still", vs.c_str(), fs.c_str(), defs, false, k < 2 && has(w, "lampsgrid")); })) return {};
+        p.use(), p.i("uSkin", ON_SKIN), p.i("uAbove", ON_ABOVE), p.i("uAround", ON_AROUND);
+      }
+    return o;
+  }
   static std::string put(std::string s, const char *a, const char *b) {
     for (size_t at = 0; (at = s.find(a, at)) != std::string::npos; at += strlen(b)) s.replace(at, strlen(a), b);
     return s;
@@ -293,7 +332,8 @@ static struct Looks {
     Prog p[3];
     for (int k = 0; k < 3; k++) {
       q.resize(common);
-      if (k == SOLID && !has(w, "flat")) q.push_back({"vId=m|int(aM.w", "vId=(m==1||m==29?1:m==3||m==14||m==15?2:m==2||m==19||m==27||m==10?0:3+4*(m&1))|int(aM.w"});  // which pattern: bricks, slabs, asphalt, plaster
+      const std::string which = std::string("vId=") + layer() + "|int(aM.w";
+      if (k == SOLID && !has(w, "flat")) q.push_back({"vId=m|int(aM.w", which.c_str()});
       const std::string more = k == CUT ? put(put(LEAF_GLSL, "uniform sampler2DArray", "uniform HALF sampler2DArray") + WOOD_GLSL, "uniform sampler2DArray uPort", "uniform HALF sampler2DArray uPort") : "",
                         defs = std::string("#define COLOUR\n#define LOW\n#define ") + FAMILY[k] + "\n" + half + more, fs = (grid ? "" : frame()) + points(w, (Kind)k);
       if (!reword(q, [&] { p[k] = makeProg(NAME[k], VS_SCENE, fs.c_str(), defs, false, grid); })) return {};
@@ -305,6 +345,10 @@ static struct Looks {
   }
   static void drop(Dress &d) {
     for (int f : {(int)FM_BASE, (int)FM_CUT, (int)FM_PANE}) glDeleteProgram(d[f].id);
+  }
+  void quicken(const std::string &w) {  // the short programs to their places in the renderer, or none
+    for (int f = 0; f <= FM_N; f++)
+      for (int one = 0; one < 2; one++) R.swift[f][one] = has(w, "still") && f != FM_CUT ? (*swift[look(w).shader])[f == FM_N ? 2 : f == FM_PANE][one] : Prog();
   }
 
   // ---- putting one on ----
@@ -318,7 +362,7 @@ static struct Looks {
   Look look(const std::string &w) const {
     Look l;
     if (w.empty()) return l;
-    for (const char *k : {"tex", "etc", "rgba", "tex2", "sun", "sun0", "sun4", "above", "lamps2", "lamps4", "lamps8", "lampsgrid", "gloss", "haze", "tone", "full", "corner", "flat"})
+    for (const char *k : {"tex", "etc", "rgba", "tex2", "sun", "sun0", "sun4", "above", "lamps2", "lamps4", "lamps8", "lampsgrid", "gloss", "haze", "tone", "full", "corner", "flat", "still"})
       if (has(w, k)) l.shader += std::string("+") + (!strcmp(k, "etc") || !strcmp(k, "rgba") ? "tex" : k);
     l.samples = has(w, "one") || !inside ? ONE : INSIDE;
     l.colour = has(w, "wide") ? GL_RGBA16F : has(w, "post") ? GL_R11F_G11F_B10F : GL_RGBA8;
@@ -370,6 +414,8 @@ static struct Looks {
     const Look a = look(now), b = look(w);
     if (!w.empty())
       if (auto &d = made[b.shader]; !d && !(d = dress(w))) return made.erase(b.shader), false;
+    if (has(w, "still"))
+      if (auto &q = swift[b.shader]; !q && !(q = swifts(w))) return swift.erase(b.shader), false;
     const bool keep = !now.empty() && !w.empty() && a.samples == b.samples && a.colour == b.colour;
     if (now.empty()) usual = R.unseen, lampsOn();
     if (!now.empty()) {
@@ -388,6 +434,7 @@ static struct Looks {
       glActiveTexture(GL_TEXTURE0 + TU_A);
       lamps.on = ON_ABOVE;
     }
+    quicken(w);
     if (w.empty()) lampsOff();
     if (fresh.ready() && fresh.on == w.empty()) w.empty() ? freshOff() : freshOn();
     fresh.deep = !w.empty(), fresh.rate = fresh.share ? b.rate : 0;
@@ -403,7 +450,7 @@ static struct Looks {
     std::vector<Try> o = {{"nothing", "NOTHING IN THE MAIN PASS", w + "+nothing"}};
     static const std::pair<const char *, const char *> LESS[] = {{"tex", "NO PATTERN"}, {"sun", "NO SUN, NO SHADOWS"}, {"above", "NO LAMP LIGHT FROM ABOVE"}, {"haze", "NO HAZE"}},
                                                        MORE[] = {{"bi", "PATTERN FROM ONE SIZE, NOT TWO"},   {"slant", "PATTERN SHARP ON A SLANT"},    {"tex2", "A SECOND PATTERN"},           {"lamps2", "TWO LAMPS, ONE BY ONE"},
-                                                                 {"lamps4", "FOUR LAMPS"},                   {"lamps8", "EIGHT LAMPS"},                {"lampsgrid", "LAMPS AS IN THE GAME NOW"}, {"gloss", "MIRROR IMAGE AND HIGHLIGHT"},
+                                                                 {"lamps4", "FOUR LAMPS"},                   {"lamps8", "EIGHT LAMPS"},                {"lampsgrid", "LAMPS AS IN THE GAME NOW"}, {"still", "SHORT PROGRAM FOR CORNERS"}, {"gloss", "MIRROR IMAGE AND HIGHLIGHT"},
                                                                  {"full", "NUMBERS OF 32 BIT"},              {"one", "ONE SAMPLE, NOT FOUR"},          {"first", "DEPTH OF THE WALLS FIRST"},  {"x2", "DETAILS TWICE AS COARSE"},
                                                                  {"x4", "DETAILS FOUR TIMES AS COARSE"},     {"to500", "NOTHING BEYOND 500 M"},        {"to150", "NOTHING BEYOND 150 M"},      {"nosky", "NO SKY"},
                                                                  {"nomaps", "SHADOW MAPS NOT DRAWN ANEW"},   {"noleaves", "NO LEAVES, SIGNS, FENCES"}, {"pairs", "ONE COLOUR FOR TWO POINTS"}, {"fours", "ONE COLOUR FOR FOUR POINTS"}};
@@ -412,21 +459,24 @@ static struct Looks {
     for (auto &q : MORE)
       if (!has(w, q.first) && (fresh.share || (strcmp(q.first, "pairs") && strcmp(q.first, "fours"))) && (inside || strcmp(q.first, "one"))) o.push_back({std::string("more_") + q.first, q.second, w + "+" + q.first});
     const std::string bare = without(w, "tex"), linear = without(w, "tone"), rich = RICH;
-    o.push_back({"plain", "FLAT COLOURS", "tone"});
+    o.push_back({"plain", "FLAT COLOURS", "tone"}), o.push_back({"plain_still", "FLAT COLOURS, SHORT CORNERS", "tone+still"});
     if (astc) o.push_back({"etc", "PATTERN IN ETC2, NOT ASTC", bare + "+etc"});
     o.push_back({"rgba", "PATTERN NOT PACKED", bare + "+rgba"});
     o.push_back({"sun0", "SUN WITHOUT SHADOWS", without(w, "sun") + "+sun0"}), o.push_back({"sun4", "SHADOW READ FOUR TIMES", without(w, "sun") + "+sun4"});
     o.push_back({"post", "A PASS FOR THE COLOURS, 32 BIT", linear + "+post"}), o.push_back({"wide", "A PASS FOR THE COLOURS, 64 BIT", linear + "+wide"});
     o.push_back({"corner", "LIGHT FROM THE CORNERS", w + "+corner"}), o.push_back({"corner4", "LIGHT FROM CORNERS, FOUR LAMPS", w + "+corner+lamps4"});
     if (w == rich) return o;
-    o.push_back({"rich", "THE RICH LOOK", rich}), o.push_back({"rich_full", "THE RICH LOOK, 32 BIT", rich + "+full"}), o.push_back({"rich_rgba", "THE RICH LOOK, NOT PACKED", without(rich, "tex") + "+rgba"});
+    o.push_back({"rich", "THE RICH LOOK", rich}), o.push_back({"rich_full", "THE RICH LOOK, 32 BIT", rich + "+full"}), o.push_back({"rich_rgba", "THE RICH LOOK, NOT PACKED", without(rich, "tex") + "+rgba"}), o.push_back({"rich_still", "THE RICH LOOK, SHORT CORNERS", rich + "+still"});
     if (fresh.share) o.push_back({"rich_fours", "THE RICH LOOK, FOUR POINTS", rich + "+fours"});
     return o;
   }
   void end() {  // nothing of it stays in the memory
     set("");
     for (auto &q : made) drop(*q.second);
-    made.clear();
+    for (auto &q : swift)
+      for (auto &k : *q.second)
+        for (Prog &p : k) glDeleteProgram(p.id);
+    made.clear(), swift.clear();
     for (Prog *p : {&last[0], &last[1], &last[2], &sky[0], &sky[1]}) glDeleteProgram(p->id), *p = Prog();
     for (GLuint *t : {&pattern[0], &pattern[1], &pattern[2], &around, &lamps.map}) glDeleteTextures(1, t), *t = 0;
   }

@@ -1482,7 +1482,7 @@ static void partLooks() {
   };
   struct Drawn {
     std::vector<uint8_t> px;
-    long calls = 0, tris = 0;
+    long calls = 0, tris = 0, quick = 0;
     float other(const Drawn &o) const {  // share of the points that look different
       size_t n = 0;
       for (size_t i = 0; i + 2 < px.size(); i += 3) n += abs(px[i] - o.px[i]) > 2 || abs(px[i + 1] - o.px[i + 1]) > 2 || abs(px[i + 2] - o.px[i + 2]) > 2;
@@ -1498,6 +1498,7 @@ static void partLooks() {
     Drawn d;
     tile::did = {};
     bench.count(d.calls, d.tris), readPicture();
+    for (auto &p : trial::tap.pass) d.quick += p.quick;
     d.px = drawn;
     court.must(shotStats.error == 0, fmt("%s: no OpenGL error (%x)", look.c_str(), shotStats.error));
     return d;
@@ -1508,7 +1509,8 @@ static void partLooks() {
       {"fast", "more_gloss", 'x'}, {"fast", "more_one", 'x'},    {"fast", "more_first", '='},  {"fast", "more_x2", 't'},     {"fast", "more_x4", 't'},      {"fast", "more_to500", 't'},  {"fast", "more_to150", 't'},
       {"fast", "more_nosky", 'x'}, {"fast", "more_nomaps", '='}, {"fast", "more_noleaves", 't'}, {"fast", "more_pairs", '='}, {"fast", "more_fours", '='},   {"fast", "plain", 'x'},       {"fast", "sun0", 'x'},
       {"fast", "sun4", 'x'},       {"fast", "post", 'x'},        {"fast", "wide", 'x'},        {"fast", "corner", 'x'},      {"fast", "rich", 'x'},         {"fast", "nothing", 't'},     {"times", "less_above", 'x'},
-      {"times", "more_lamps2", 'x'}, {"times", "more_lamps4", 'x'}, {"times", "more_lamps8", 'x'}, {"times", "more_lampsgrid", 'x'}, {"times", "corner4", 'x'}, {"times", "rich", 'x'}};
+      {"times", "more_lamps2", 'x'}, {"times", "more_lamps4", 'x'}, {"times", "more_lamps8", 'x'}, {"times", "more_lampsgrid", 'x'}, {"times", "corner4", 'x'}, {"times", "rich", 'x'},
+      {"times", "more_still", '='}, {"times", "plain", 'x'}, {"times", "plain_still", 'x'}, {"times", "rich_still", 'x'}};
   for (const char *place : {"fast", "times"}) {
     for (const trial::Spot &s : trial::SPOTS)
       if (!strcmp(s.name, place)) bench.go(s), bench.settle(s);
@@ -1519,7 +1521,8 @@ static void partLooks() {
     const Drawn simple = draw("simple");
     court.want(fmt("%s, brightness of the simple look", place), shotStats.mean, 20, 190);
     auto all = L.tries(trial::SIMPLE);
-    if (*place == 'f') court.least("looks that are tried", (float)all.size(), 38), all.push_back({"floor", "", "flat+one+nosky"});
+    std::map<std::string, Drawn> seen_{{"simple", simple}};
+    if (*place == 'f') court.least("looks that are tried", (float)all.size(), 41), all.push_back({"floor", "", "flat+one+nosky"});
     for (auto &q : all) {
       char is = 0;
       for (auto &e : SEEN)
@@ -1535,6 +1538,13 @@ static void partLooks() {
       if (is == '=') court.most(n + ": share of the picture it changes", other, 0);
       if (is == 'x' || is == 't') court.least(n + ": share of the picture it changes", other, .0001f);
       if (is == 't') court.most(n + ": triangles, against the simple look", (float)d.tris / simple.tris, .995f);
+      seen_[q.name] = d;
+      if (L.has(q.words, "still")) {  // shorter programs for the corners, and not one point of the picture may tell
+        const Drawn &same = seen_[q.name == "more_still" ? "simple" : q.name.substr(0, q.name.find('_'))];
+        court.must(d.px == same.px && d.tris == same.tris, n + ": the same picture with short programs for the corners, point for point");
+        court.want(n + ": share of the triangles that have them", (float)d.quick / d.tris, .55f, .95f);
+      } else
+        court.must(!d.quick, n + ": nobody else has them");
       const bool rate = q.name == "more_pairs" || q.name == "more_fours" || q.name == "rich_fours";
       court.must((int)tile::did.coarse.size() == rate && (!rate || tile::did.coarse.count(R.msFb)), n + (rate ? ": points share a colour in the main pass alone" : ": every point has a colour of its own"));
       court.must(!tile::did.stored && !tile::did.fetched, n + fmt(": what is in the tile stays there (depth stored %d times, a target fetched back %d times)", tile::did.stored, tile::did.fetched));

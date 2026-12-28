@@ -176,7 +176,8 @@ static const char *const FN[] = {
 struct Pass {
   GLuint fb = 0;
   int nth = 0;  // the how manieth time in this picture that something is drawn there
-  long calls = 0, tris = 0, figures = 0, sent = 0, progs = 0;
+  long calls = 0, tris = 0, placed = 0, quick = 0, figures = 0, sent = 0, progs = 0;  // placed: triangles of things that are put somewhere one by one (lamp posts, cars, people), not part of the
+                                                                                     // city. quick: triangles whose corners get by with a short program (Renderer::swift)
   GLbitfield wiped = 0;                    // what was cleared before the first thing was drawn. What was not has to be fetched back
   bool copied = false;                     // filled from another target
   double driver = 0, from = 0, till = 0;  // seconds in the driver; when the chip began and ended
@@ -189,7 +190,7 @@ static struct Tap {
   double spent[T_N] = {}, last = 0;
   long calls[T_N] = {};
   GLuint fb = 0;
-  bool busy = false;
+  bool busy = false, quick = false;
   void begin(How h) {
     how = h, pass.clear(), times.clear(), fb = ~0u;
     std::fill(spent, spent + T_N, 0.), std::fill(calls, calls + T_N, 0L);
@@ -225,7 +226,8 @@ static struct Tap {
   void draw(GLenum mode, long n, long times_) {
     if (pass.empty()) return;
     Pass &p = pass.back();
-    p.calls++, p.figures += times_, p.tris += (mode == GL_TRIANGLES ? n / 3 : mode == GL_TRIANGLE_STRIP ? n - 2 : 0) * times_;
+    const long t = (mode == GL_TRIANGLES ? n / 3 : mode == GL_TRIANGLE_STRIP ? n - 2 : 0) * times_;
+    p.calls++, p.figures += times_, p.tris += t, p.quick += quick * t;
   }
   void send(long n) {
     if (!pass.empty()) pass.back().sent += n;
@@ -241,8 +243,10 @@ static struct Tap {
       if (std::get<0>(q) != GL_READ_FRAMEBUFFER) turn(std::get<1>(q));
     } else if constexpr (I == T_glDrawElements)
       draw(std::get<0>(q), std::get<1>(q), 1);
-    else if constexpr (I == T_glDrawElementsInstanced)
+    else if constexpr (I == T_glDrawElementsInstanced) {
       draw(std::get<0>(q), std::get<1>(q), std::get<4>(q));
+      if (!pass.empty()) pass.back().placed += (long)std::get<1>(q) / 3 * std::get<4>(q);
+    }
     else if constexpr (I == T_glDrawArrays)
       draw(std::get<0>(q), std::get<2>(q), 1);
     else if constexpr (I == T_glDrawArraysInstanced)
@@ -261,6 +265,9 @@ static struct Tap {
       send((long)std::get<4>(q) * std::get<5>(q) * texel(std::get<6>(q), std::get<7>(q)));
     else if constexpr (I == T_glUseProgram) {
       if (!pass.empty()) pass.back().progs++;
+      quick = false;
+      for (auto &f : R.swift)
+        for (const Prog &p : f) quick |= p.id && p.id == std::get<0>(q);
     }
   }
 } tap;
@@ -1000,13 +1007,13 @@ struct Bench {
     };
     still(Tap::COUNT);
     const std::vector<Pass> one = tap.pass;
-    long calls = 0, tris = 0, sent = 0;
+    long calls = 0, tris = 0, placed = 0, quick_ = 0, sent = 0;
     std::vector<std::pair<double, int>> top;
     double spent = 0;
-    for (auto &p : one) calls += p.calls, tris += p.tris, sent += p.sent;
+    for (auto &p : one) calls += p.calls, tris += p.tris, placed += p.placed, quick_ += p.quick, sent += p.sent;
     for (int f = 0; f < T_N; f++) spent += tap.spent[f], top.push_back({tap.spent[f], f});
     std::sort(top.rbegin(), top.rend());
-    std::string l = fmt("driver place=%s calls=%ld triangles=%ld sent=%ld", s.name, calls, tris, sent);
+    std::string l = fmt("driver place=%s calls=%ld triangles=%ld placed=%ld quick=%ld sent=%ld", s.name, calls, tris, placed, quick_, sent);
     plus(l, "ms", spent * 1000);
     for (size_t k = 0; k < 9 && top[k].first > 0; k++) l += fmt(" %s=%.2f/%ld", FN[top[k].second] + 2, top[k].first * 1000, tap.calls[top[k].second]);
     say(l);
@@ -1034,7 +1041,7 @@ struct Bench {
       if (t) q += fmt(" size=%dx%d form=%s samples=%d", t->w, t->h, t->form, t->samples);
       const bool z = t && strstr(t->form, "+d"), only = t && t->form[0] == 'd';
       const GLbitfield need = z ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : only ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT;
-      q += fmt(" begins=%s calls=%ld triangles=%ld figures=%ld sent=%ld programs=%ld", (p.wiped & need) == need ? "cleared" : p.copied ? "copied" : "loaded", p.calls, p.tris, p.figures, p.sent, p.progs);
+      q += fmt(" begins=%s calls=%ld triangles=%ld placed=%ld quick=%ld figures=%ld sent=%ld programs=%ld", (p.wiped & need) == need ? "cleared" : p.copied ? "copied" : "loaded", p.calls, p.tris, p.placed, p.quick, p.figures, p.sent, p.progs);
       plus(q, "driver", p.driver * 1000), plus(q, "alone", alone[i]), plus(q, "row", row[i]);
       say(q);
     }
