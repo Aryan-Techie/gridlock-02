@@ -1712,7 +1712,7 @@ static void partPhone() {
   for (const char *p : {"midtown", "times", "cpark", "fair", "drive", "lake"}) bodiesAt(p);
   court.least("triangles of all that moves that have been looked at", (float)heldBodies.tris, 50000);
   court.must(heldBodies.good(), "whatever moves: " + heldBodies.say());
-  court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .75f);
+  court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .65f);
   court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
   court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
 }

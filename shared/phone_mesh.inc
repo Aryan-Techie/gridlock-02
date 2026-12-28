@@ -186,10 +186,12 @@ struct Slimmer {
   static int16_t forward(uint8_t mat) { return mat == M_PAINT || mat == M_SIGN || mat == M_LEAF ? 32767 : 0; }
 
   // ---- ranges ----
-  int corner(const Cooked &c, uint32_t w, const Lie &l) {  // its number in the open range, -1: there is no room for it
-    const uint64_t key = l.all();
+  int corner(const Cooked &c, uint32_t w, const Lie &l, uint64_t key) {  // its number in the open range, -1: there is no room for it
     for (uint32_t k = newest[w]; k != NONE; k = open[k].next)
       if (open[k].lie == key) return (int)k;
+    return make(c, w, l, key);
+  }
+  int make(const Cooked &c, uint32_t w, const Lie &l, uint64_t key) {
     if (open.size() == Slim::MANY) return -1;
     const GVtx &g = c.v[w];
     const vec3 p = (g.p - zero) * inv;
@@ -211,9 +213,11 @@ struct Slimmer {
     m.n = open.size(), memcpy(m.lo, lo, sizeof lo), memcpy(m.hi, hi, sizeof hi);
     return m;
   }
+  void drop(size_t n) {  // the corners from n on
+    for (; open.size() > n; open.pop_back(), o.v.pop_back()) newest[open.back().was] = open.back().next;
+  }
   void back(const Mark &m) {  // as if nothing had been made since
-    for (; open.size() > m.n; open.pop_back(), o.v.pop_back()) newest[open.back().was] = open.back().next;
-    memcpy(lo, m.lo, sizeof lo), memcpy(hi, m.hi, sizeof hi);
+    drop(m.n), memcpy(lo, m.lo, sizeof lo), memcpy(hi, m.hi, sizeof hi);
   }
   void fresh() {
     for (int k = 0; k < 3; k++) lo[k] = 1 << 30, hi[k] = -(1 << 30);
@@ -234,10 +238,11 @@ struct Slimmer {
   bool triangle(const Cooked &c, uint32_t t, uint16_t *to) {
     const uint32_t *w = &c.i[t];
     const Lie l = lie(c.v[w[0]], c.v[w[1]], c.v[w[2]]);
-    const Mark m = mark();
+    const uint64_t key = l.all();
+    const size_t had = open.size();
     for (int k = 0; k < 3; k++) {
-      const int n = corner(c, w[k], l);
-      if (n < 0) return back(m), false;
+      const int n = corner(c, w[k], l, key);
+      if (n < 0) return drop(had), false;  // the box may stay a little too large: it is no larger than a range may be
       to[t + k] = (uint16_t)n;
     }
     return true;

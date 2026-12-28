@@ -1,7 +1,7 @@
-// The phone's renderer, as far as it can be tried without a picture. Now: the slim corner (shared/phone_mesh.inc). What slim() makes is unpacked and held against what cook() or brew() has made. What has to come out is worked out
-// here a second time, from what VS_SCENE and FS_SCENE do with a corner today, so that a mistake in one of the two shows.
+// The phone's renderer, as far as it can be tried without a picture. Now: the slim corner (shared/phone_mesh.inc). What slim() makes is unpacked and held against what cook() or brew() has
+// made. What has to come out is worked out here a second time, from what VS_SCENE and FS_SCENE do with a corner today, so that a mistake in one of the two shows.
 //   suite phone     tiles of every kind, all things in copies, whatever moves at six places, the crowd, and meshes made up to be nasty; a few seconds
-//   lab phone       the same for every tile there is, and the table of bytes in docs/reports/phone_renderer.md, 13
+//   lab phone       the same for every tile there is, in fifteen seconds, and the table of bytes in docs/reports/phone_renderer.md, 13. LAB_SAY=1 names the tiles that had to be cut
 namespace lab {
 struct Held {  // what came of holding slim corners against others: the worst of each
   long corners = 0, given = 0, tris = 0, mixed = 0, pieces = 0, more = 0, ranges = 0, calls[2] = {};  // corners made; those cook() has sent; triangles, and those whose corners name different materials; pieces, and how many of
@@ -223,7 +223,7 @@ static Held tried(const Cooked &c, Form form, const std::string &name, double co
   else s = form == COPIES ? slimCopies(c) : slim(c, fine);
   h.slim = busy() - a, h.cook = cooked;
   const Slim &q = form == BODIES ? body : s;
-  if (hold(c, q, form, h, name, 0, others, shared) != q.ch.size()) h.wrong(h.order, name + ": pieces that belong to nobody");
+  if (hold(c, q, form, h, name, 0, others, shared) != q.ch.size() || q.i.size() != c.i.size()) h.wrong(h.order, name + ": pieces or indices that belong to nobody");
   h.was[0] = c.v.size() * sizeof(GVtx), h.was[1] = c.i.size() * 4, h.is[1] = q.i.size() * 2, h.is[0] = q.bytes() - h.is[1];
   return h;
 }
@@ -308,11 +308,11 @@ static void phoneTable() {
   row.push_back({"all tiles near", near_}), row.push_back({"all tiles from afar", afar});
   row.push_back({"things in copies", heldCopies}), row.push_back({"crowd, both", crowdHeld()});
   for (auto &p : PLACES) heldBodies = Held(), bodiesAt(p.name), row.push_back({std::string("moving: ") + p.name, heldBodies});
-  printf("%-34s | %9s %7s %6s | %8s %8s | %8s %8s %4s | %6s %5s %6s | %6s %6s | %6s %6s\n", "", "corners", "twice %", "mixed", "MB then", "indices", "MB now", "indices", "%", "ranges", "cut", "pieces", "calls", "now", "slim s", "% cook");
+  printf("%-34s | %9s %7s %6s %6s | %8s %8s | %8s %8s %4s | %6s %5s %6s | %6s %6s | %6s %6s\n", "", "corners", "twice %", "mixed", "off mm", "MB then", "indices", "MB now", "indices", "%", "ranges", "cut", "pieces", "calls", "now", "slim s", "% cook");
   for (auto &q : row) {
     const Held &h = q.second;
     const double M = 1048576;
-    printf("%-34s | %9ld %7.2f %6ld | %8.2f %8.2f | %8.2f %8.2f %4.0f | %6ld %5ld %6ld | %6ld %6ld | %6.3f %6.1f\n", q.first.c_str(), h.given, 100. * (h.corners - h.given) / std::max(1L, h.given), h.mixed, h.was[0] / M, h.was[1] / M, h.is[0] / M, h.is[1] / M,
+    printf("%-34s | %9ld %7.2f %6ld %6.2f | %8.2f %8.2f | %8.2f %8.2f %4.0f | %6ld %5ld %6ld | %6ld %6ld | %6.3f %6.1f\n", q.first.c_str(), h.given, 100. * (h.corners - h.given) / std::max(1L, h.given), h.mixed, h.metres * 1000, h.was[0] / M, h.was[1] / M, h.is[0] / M, h.is[1] / M,
            100. * (h.is[0] + h.is[1]) / std::max<size_t>(1, h.was[0] + h.was[1]), h.ranges, h.more, h.pieces, h.calls[0], h.calls[1], h.slim, h.cook ? 100 * h.slim / h.cook : 0);
     if (!h.good()) printf("    NOT GOOD: %s\n", h.say().c_str());
   }
