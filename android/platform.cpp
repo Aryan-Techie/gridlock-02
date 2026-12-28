@@ -298,6 +298,8 @@ double gwHz() { return 60; }
 void gwSwap() {}
 void gwIcon(const uint8_t *, int) {}
 char gwKeyLabel(char c) { return c; }
+std::string gwClip;  // what has been copied, for whoever wants to look
+bool gwCopy(const char *text) { return gwClip = text, true; }
 bool gwWaits() { return true; }
 void gwSetup() {}
 void gwHold(bool) {}

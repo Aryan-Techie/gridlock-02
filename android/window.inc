@@ -30,7 +30,7 @@ struct Window {
     if (e.type == GwEvent::CLOSE) quit = true;
     if (bench.on) {  // it has a game of its own, which nobody pauses or saves
       bench.broken |= e.type == GwEvent::PLACE || e.type == GwEvent::AWAY;
-      bench.key |= e.type == GwEvent::KEY && e.down;
+      if (e.type == GwEvent::KEY && e.down) bench.type(e.code);
       return;
     }
     if (e.type == GwEvent::AWAY) away();
@@ -98,7 +98,7 @@ void Window::run() {
     x *= ink.W, y *= ink.H;
     const int m = game.mode;
     if (bench.on) {
-      bench.key |= what == 2;
+      if (what == 2) bench.hit(x, y);
       return;
     }
     if (what == 0)

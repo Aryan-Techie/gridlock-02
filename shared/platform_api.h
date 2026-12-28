@@ -112,6 +112,7 @@ void gwIcon(const uint8_t *rgba, int n);  // premultiplied, n x n
 char gwKeyLabel(char letter);             // what is printed on the key that is `letter` on a US keyboard
 const uint8_t *gwPack(const char *name, size_t &n);  // recordings packed into the program (VOICES, SOUNDS), or null
 void gwFail(const char *text);
+bool gwCopy(const char *text);  // onto the clipboard, plain letters and line ends. False: it did not get there
 double gwNow();
 void gwSleep(double seconds);
 bool gwWaits();  // the driver says it holds pictures back for the screen

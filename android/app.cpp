@@ -15,6 +15,7 @@
 #include <android/native_window.h>
 #include <android/window.h>
 #include <dlfcn.h>
+#include <fcntl.h>
 #include <jni.h>
 #include <linux/sync_file.h>
 #include <poll.h>
@@ -66,6 +67,11 @@ static struct App {
   bool loose = false;   // pictures do not wait for the screen, see gwHold
   int every = 1;        // beats of the screen a picture stays
   double beat = 0, due = 0;  // when the screen last began a picture, and when the next one of ours is meant to appear
+  // what the system's thread is asked to do for the game's: see gwCopy
+  int bell[2] = {-1, -1};
+  std::string text;
+  int asked = 0, done = 0;  // how often
+  bool worked = false;
 } app;
 GwPad gwPad;
 void (*gwFinger)(int what, int id, float x, float y) = nullptr;
@@ -118,6 +124,49 @@ static void readOrder(ANativeActivity *a) {
   }
   if (e->ExceptionCheck()) e->ExceptionClear();
   e->PopLocalFrame(nullptr);
+}
+// The clipboard belongs to Java, and on some versions only a thread with a queue of its own may ask for it. The system's thread has one, and a word from the game wakes it.
+static bool clip(ANativeActivity *a, const std::string &text) {
+  JNIEnv *e = a->env;
+  bool ok = false;
+  e->PushLocalFrame(16);
+  auto fine = [&](const void *p) {  // what went wrong in Java must not stay behind: the next call would end the app
+    if (!e->ExceptionCheck()) return p != nullptr;
+    e->ExceptionClear();
+    return false;
+  };
+  auto method = [&](jclass c, const char *name, const char *sig) {
+    const jmethodID m = c ? e->GetMethodID(c, name, sig) : nullptr;
+    return fine(m) ? m : nullptr;
+  };
+  if (const jmethodID get = method(e->GetObjectClass(a->clazz), "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;")) {
+    const jobject board = e->CallObjectMethod(a->clazz, get, e->NewStringUTF("clipboard"));
+    const jclass data = fine(board) ? e->FindClass("android/content/ClipData") : nullptr;
+    const jmethodID make = fine(data) ? e->GetStaticMethodID(data, "newPlainText", "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;") : nullptr;
+    const jobject what = fine(make) ? e->CallStaticObjectMethod(data, make, e->NewStringUTF("GRIDLOCK '02"), e->NewStringUTF(text.c_str())) : nullptr;
+    const jclass c = fine(what) ? e->GetObjectClass(board) : nullptr;
+    if (const jmethodID set = method(c, "setPrimaryClip", "(Landroid/content/ClipData;)V")) {
+      e->CallVoidMethod(board, set, what);
+      ok = !e->ExceptionCheck();
+    }
+  }
+  fine(nullptr);
+  e->PopLocalFrame(nullptr);
+  return ok;
+}
+static int onBell(int f, int, void *) {
+  char c;
+  while (read(f, &c, 1) == 1) {}
+  std::unique_lock<std::mutex> l(app.m);
+  const std::string t = app.text;
+  const int n = app.asked;
+  if (app.done == n) return 1;
+  l.unlock();
+  const bool ok = app.act && clip(app.act, t);
+  l.lock();
+  app.worked = ok, app.done = n;
+  app.cv.notify_all();
+  return 1;  // and goes on listening
 }
 static void onResume(ANativeActivity *a) {
   fullScreen(a);
@@ -177,6 +226,7 @@ static bool leaving(ANativeActivity *a) {
 static void onDestroy(ANativeActivity *a) {
   if (!leaving(a)) {
     SAY("the system puts up a new window");
+    if (app.act == a) app.act = nullptr;  // until then nothing can be asked of Java
     return;
   }
   {
@@ -212,7 +262,7 @@ static void *body(void *) {
     app.mine = nullptr;
     app.cv.notify_all();
   }
-  ANativeActivity_finish(app.act);
+  if (app.act) ANativeActivity_finish(app.act);
   return nullptr;
 }
 extern "C" __attribute__((visibility("default"))) void ANativeActivity_onCreate(ANativeActivity *a, void *, size_t) {
@@ -236,6 +286,10 @@ extern "C" __attribute__((visibility("default"))) void ANativeActivity_onCreate(
   fullScreen(a);
   if (app.running) return;
   app.running = true;
+  if (ALooper *l = ALooper_forThread(); l && !pipe(app.bell)) {
+    for (int f : app.bell) fcntl(f, F_SETFL, O_NONBLOCK);
+    ALooper_addFd(l, app.bell[0], ALOOPER_POLL_CALLBACK, ALOOPER_EVENT_INPUT, onBell, nullptr);
+  }
   if (a->internalDataPath) setenv("HOME", a->internalDataPath, 1);  // saved games go there
   readOrder(a);
   if (int fd[2]; !pipe(fd)) {
@@ -554,6 +608,16 @@ void gwIcon(const uint8_t *, int) {}
 char gwKeyLabel(char c) { return c; }
 bool gwWaits() { return true; }
 void gwSetup() {}
+bool gwCopy(const char *text) {
+  std::unique_lock<std::mutex> l(app.m);
+  if (app.bell[1] < 0) return false;
+  app.text.clear();
+  for (const char *c = text; *c; c++) app.text += (*c >= 32 && *c < 127) || *c == '\n' ? *c : '?';  // Java ends an app that hands it letters it does not know
+  const int mine = ++app.asked;
+  if (write(app.bell[1], "!", 1) != 1) return false;
+  // Not for long: the system's thread may be waiting for this one just now, because the screen is taken away
+  return app.cv.wait_for(l, std::chrono::seconds(2), [&] { return app.done == mine; }) && app.worked;
+}
 void gwFail(const char *text) {
   __android_log_print(ANDROID_LOG_ERROR, "gridlock", "%s", text);
   _exit(1);

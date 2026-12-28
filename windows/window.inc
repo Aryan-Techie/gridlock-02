@@ -93,7 +93,8 @@ struct Window {
       return;
     }
     if (bench.on) {  // it has a game of its own, which nobody pauses
-      bench.key |= (e.type == GwEvent::KEY || e.type == GwEvent::LEFT) && e.down;
+      if (e.type == GwEvent::KEY && e.down) bench.type(e.code);
+      if (e.type == GwEvent::LEFT && e.down) bench.hit(e.x * ink.W, e.y * ink.H);
       return;
     }
     if (e.type == GwEvent::AWAY) {

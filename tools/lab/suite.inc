@@ -1332,6 +1332,70 @@ static void partDerby() {
   court.must(!press(K_ACT, 3, [] { return hero.veh >= 0; }) && hero.cash == 500 && crunch.phase == CrunchNight::SHUT, "at one in the afternoon there is no derby");
 }
 // The speed test of the game itself, see speed.inc
+// The same without a cable: from OPTIONS to the results on the clipboard, by somebody who has no idea what words it is asked with.
+static void speedByHand() {
+  static int w = 1280, h = 720;
+  using B = trial::Bench;
+  const std::string dir = saves.dir;
+  saves.dir = fmt("/tmp/gridlock_speed_%d", (int)getpid());
+  auto press = [](int k) {
+    Input in;
+    in.hit[k] = true;
+    front.steer(in, .02f);
+  };
+  front.title = true, game.mode = Game::TITLE, front.go(Front::OPTIONS), front.opt = 10;
+  bench.past.clear(), bench.recall();
+  press(K_OK);
+  court.must(front.page == Front::TEST, "Speed test in OPTIONS opens a page of its own");
+  for (size_t i = 0; i < Front::trials().size(); i++) {
+    const auto &t = Front::trials()[i];
+    front.opt = (int)i, press(K_OK);
+    const bool due = bench.due();
+    const trial::Order &o = bench.o;
+    court.must(due && o.strange.empty() && !front.test, fmt("%s can be started, and every word of it is known", t.name));
+    court.must((o.look == trial::SIMPLE) == (i == 1 || i == 3) && (o.look == trial::RICH) == (i == 2) && o.looks == (i == 3) && o.show == (i == 4), fmt("%s is what it is called", t.name));
+    for (auto &n : o.only) court.must(std::any_of(std::begin(trial::SPOTS), std::end(trial::SPOTS), [&](const trial::Spot &s) { return s.name == n; }), fmt("%s: there is a place called %s", t.name, n.c_str()));
+  }
+  bench.o = trial::Order(), bench.o.read("n=8,onyl=rain");
+  court.must(bench.o.strange.size() == 1, "a slip of the pen is noticed");
+  // One tap while it measures is a thumb that held the phone. The page stays until its own button is touched
+  bench.o = trial::Order(), bench.o.read("n=8,only=street+rain");
+  int measured = 0, page = 0, step = 0;
+  gwClip.clear();
+  bench.run(w, h, [&] {
+    if (bench.doing == B::MEASURES && ++measured == 9) bench.hit(300, 300);
+    if (bench.doing != B::PAGE) return true;
+    page++;
+    if (page == 3) step += bench.past.size() == 1, bench.hit(200, 300);
+    if (page == 5) step += gwClip.empty(), bench.hit(bench.copies.x + 9, bench.copies.y + 9);
+    if (page == 7) step += gwClip.find("\nplace name=rain ") != std::string::npos && gwClip.find("\npasses place=street ") != std::string::npos, bench.hit(bench.goes.x + 9, bench.goes.y + 9);
+    return page < 99;
+  });
+  court.want("steps on the page of the results that did what they should", (float)step, 3, 3);
+  court.want("pictures of that page until DONE was touched", (float)page, 7, 8);
+  court.must(front.page == Front::TEST && front.results == 1 && !bench.on, "afterwards the page of the tests is there again, with a line for the results");
+  court.most("letters of the text for two places", (float)gwClip.size(), 3000);
+  gwClip.clear(), front.opt = (int)Front::trials().size(), press(K_OK);
+  court.must(!bench.due() && gwClip.size() > 500 && front.heard.find("Copied") == 0, "that line copies them once more");
+  // two quick taps end it
+  bench.o = trial::Order(), bench.o.read("n=8"), measured = 0;
+  bench.run(w, h, [&] {
+    if (++measured == 9) bench.hit(300, 300), bench.hit(300, 300);
+    return measured < 9999;
+  });
+  court.must(said("place").empty() && bench.past.size() == 1 && front.heard.find("stopped") != std::string::npos, "two quick taps stop a test, and what it had not measured yet leaves nothing behind");
+  // The program ends in the middle of a test, and is started again: the text says how far it came
+  bench.past.push_back(""), trial::told = {"begin version=0", "place name=street rate=1"};
+  bench.note("place=times part=rich");
+  bench.past.clear(), bench.recall();
+  court.must(bench.past.size() == 2 && front.results == 2 && bench.letter().find("\nnow place=times part=rich\n") != std::string::npos && front.heard.find("end") != std::string::npos,
+             "after a crash the results are still there, with the place where it happened");
+  for (int k = 0; k < 40; k++) bench.past.push_back(""), trial::told = {"begin nr=" + std::to_string(k), "weight place=" + std::string(900, 'x'), "lost shader=" + std::string(9000, 'y'), "end"}, bench.note();
+  court.want("letters of the text after many tests", (float)bench.letter().size(), 18000, 20000);
+  court.must(bench.letter().find("begin nr=39") != std::string::npos && bench.letter().compare(0, 6, "begin ") == 0, "and the newest is among them, each of them whole");
+  remove((saves.dir + "/speedtest.txt").c_str()), rmdir(saves.dir.c_str());
+  saves.dir = dir, bench.past.clear(), front.results = 0, front.heard.clear(), front.go(Front::HOME);
+}
 static void partBench() {
   trial::aloud = false;
   GLuint ids[FM_N + 5];
@@ -1397,6 +1461,7 @@ static void partBench() {
   court.must(std::equal(ids, ids + FM_N + 5, now), "the shaders are the old ones again");
   court.must(!R.omit && !R.unseen.kinds && R.scale == scale && R.lite == lite && saves.off == off, "nothing stays left out, and the settings are the old ones");
   court.must(game.mode == Game::TITLE && front.title, "it ends on the title page");
+  speedByHand();
   R.tier = tier;
   trial::aloud = true;
 }
@@ -1489,6 +1554,20 @@ static void partLooks() {
   court.must(!scr.error(), "no OpenGL error on the way");
   court.want("milliseconds that the load takes which keeps the chip awake", (float)trial::load.ms, 8, 25);
   court.want("looks tried in the long form", (float)said("without").size(), 3, 3);
+  // to look at: each of the three until somebody taps
+  bench.o = trial::Order(), bench.o.read("show,only=times");
+  int pictures = 0, taps = 0;
+  windowed(true);
+  bench.run(w, h, [&] {
+    if (const GLenum e = scr.error()) court.must(false, fmt("no OpenGL error while the look %s is shown (%x, picture %d, %d)", L.now.c_str(), e, pictures, (int)bench.doing));
+    if (bench.doing != trial::Bench::SHOWS)
+      pictures = 0;
+    else if (++pictures > 2)
+      taps++, pictures = -9, bench.hit(100, 100);
+    return taps < 9;
+  });
+  windowed(false);
+  court.must(said("show").size() == 3 && taps == 3 && L.now.empty(), fmt("the three pictures are shown one after the other, %d taps", taps));
   court.want("shaders that a driver has refused, or words that were not found", (float)said("lost").size(), 0, 0);
   trial::aloud = true;
 }

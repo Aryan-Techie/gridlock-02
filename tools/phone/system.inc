@@ -20,6 +20,7 @@
 #include <android/native_window.h>
 #include <android/window.h>
 #include <jni.h>
+#include <poll.h>
 
 #include <deque>
 
@@ -82,6 +83,8 @@ struct ALooper {
   int ident = 0;
   AChoreographer_frameCallback beat = nullptr;
   double next = 0;
+  struct Ear { int fd; ALooper_callbackFunc f; void *data; };
+  std::vector<Ear> ears;  // files somebody wants to hear of
 };
 struct AInputEvent {
   int type = 0, source = 0, action = 0, key = 0, repeat = 0;
@@ -108,6 +111,8 @@ int32_t ANativeWindow_setBuffersGeometry(ANativeWindow *, int32_t w, int32_t h, 
   return 0;
 }
 ALooper *ALooper_prepare(int) { return myLooper = myLooper ? myLooper : new ALooper; }
+ALooper *ALooper_forThread() { return myLooper; }
+int ALooper_addFd(ALooper *l, int fd, int, int, ALooper_callbackFunc f, void *data) { return l->ears.push_back({fd, f, data}), 1; }
 void ALooper_wake(ALooper *l) {
   std::lock_guard<std::mutex> g(l->m);
   l->woken = true;
@@ -275,32 +280,55 @@ aaudio_result_t AAudioStream_close(AAudioStream *s) {
   return 0;
 }
 }
+// What the system's thread does between two calls: it looks after its files. phone.cpp plays this thread, so it has to come by here now and then.
+namespace phone {
+static void serve() {
+  for (auto &q : myLooper->ears) {
+    pollfd p = {q.fd, POLLIN, 0};
+    if (poll(&p, 1, 0) == 1) q.f(q.fd, ALOOPER_EVENT_INPUT, q.data);
+  }
+}
+}  // namespace phone
 // ---- Java, as far as the app asks for it: every object and class is a number, methods answer by their names ----
 namespace java {
-static std::vector<std::string> names{""};
+static std::vector<std::string> names{""}, strings;
+static const size_t STRINGS = 1000;                               // the numbers from here on are strings
+static std::string board, sheet;                                  // the clipboard, and what is about to be put there
+static bool refuses = false, thrown = false, orphan = false;      // Java says no. An exception that nobody has cleared; orphan: a thread without a queue has asked
 static jclass GetObjectClass(JNIEnv *, jobject) { return (jclass)1; }
 static jmethodID GetMethodID(JNIEnv *, jclass, const char *n, const char *sig) {
   names.push_back(std::string(n) + sig);
   return (jmethodID)(names.size() - 1);
 }
 static const char *order() { return getenv("PHONE_BENCH"); }  // what whoever started the app has sent along, if anything
-static jobject CallObjectMethodV(JNIEnv *, jobject, jmethodID m, va_list) { return names[(size_t)m].compare(0, 14, "getStringExtra") || order() ? (jobject)2 : nullptr; }
-static jstring NewStringUTF(JNIEnv *, const char *) { return (jstring)2; }
+static jobject CallObjectMethodV(JNIEnv *, jobject, jmethodID m, va_list) {
+  if (!names[(size_t)m].compare(0, 16, "getSystemService")) orphan |= !myLooper, thrown |= refuses;
+  return names[(size_t)m].compare(0, 14, "getStringExtra") || order() ? (jobject)2 : nullptr;
+}
+static jstring NewStringUTF(JNIEnv *, const char *s) { return strings.push_back(s), (jstring)(STRINGS + strings.size() - 1); }
 static const char *GetStringUTFChars(JNIEnv *, jstring, jboolean *) { return order(); }
+static jclass FindClass(JNIEnv *, const char *) { return (jclass)1; }
+static jobject CallStaticObjectMethodV(JNIEnv *, jclass, jmethodID m, va_list v) {
+  if (!names[(size_t)m].compare(0, 12, "newPlainText")) va_arg(v, jstring), sheet = strings[(size_t)va_arg(v, jstring) - STRINGS];
+  return (jobject)2;
+}
 static void ReleaseStringUTFChars(JNIEnv *, jstring, const char *) {}
-static void CallVoidMethodV(JNIEnv *, jobject, jmethodID, va_list) {}
+static void CallVoidMethodV(JNIEnv *, jobject, jmethodID m, va_list) {
+  if (!names[(size_t)m].compare(0, 14, "setPrimaryClip")) board = sheet;
+}
 static bool finishing = false;  // what isFinishing() says
 static jboolean CallBooleanMethodV(JNIEnv *, jobject, jmethodID, va_list) { return finishing; }
 static jobject NewGlobalRef(JNIEnv *, jobject o) { return o; }
 static jfloat CallFloatMethodV(JNIEnv *, jobject, jmethodID, va_list) { return 1 / (float)BEAT; }
-static jboolean ExceptionCheck(JNIEnv *) { return 0; }
-static void ExceptionClear(JNIEnv *) {}
+static jboolean ExceptionCheck(JNIEnv *) { return thrown; }
+static void ExceptionClear(JNIEnv *) { thrown = false; }
 static jint PushLocalFrame(JNIEnv *, jint) { return 0; }
 static jobject PopLocalFrame(JNIEnv *, jobject o) { return o; }
 static void DeleteLocalRef(JNIEnv *, jobject) {}
 static JNIEnv *env() {
   static JNINativeInterface t = {};
   t.GetObjectClass = GetObjectClass, t.GetMethodID = GetMethodID, t.CallObjectMethodV = CallObjectMethodV, t.CallVoidMethodV = CallVoidMethodV, t.CallFloatMethodV = CallFloatMethodV;
+  t.FindClass = FindClass, t.GetStaticMethodID = GetMethodID, t.CallStaticObjectMethodV = CallStaticObjectMethodV;
   t.NewStringUTF = NewStringUTF, t.GetStringUTFChars = GetStringUTFChars, t.ReleaseStringUTFChars = ReleaseStringUTFChars;
   t.ExceptionCheck = ExceptionCheck, t.ExceptionClear = ExceptionClear, t.PushLocalFrame = PushLocalFrame, t.PopLocalFrame = PopLocalFrame, t.DeleteLocalRef = DeleteLocalRef, t.CallBooleanMethodV = CallBooleanMethodV, t.NewGlobalRef = NewGlobalRef;
   static JNIEnv e;

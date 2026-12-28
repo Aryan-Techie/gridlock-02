@@ -86,6 +86,7 @@ static void lampsOff() { gw_glTexSubImage2D = lamps.part, gw_glBufferData = lamp
 
 static struct Looks {
   std::string now;  // "": the game's own picture
+  std::string offer;  // what the driver can do of all this, for whoever reads the results
   std::map<std::string, std::shared_ptr<Dress>> made;
   Prog last[3], sky[2];  // last: the picture as it is; made for the screen; from flat colours. sky: ready for the screen, and not
   GLuint pattern[3] = {}, around = 0;
@@ -346,7 +347,7 @@ static struct Looks {
     GLsizei n = 0;
     if (const auto ask = (void(APIENTRY *)(GLsizei, GLsizei, GLsizei *, GLenum *))gwGL("glGetFragmentShadingRatesEXT"); fresh.share && ask) ask(4, 16, &n, rate);
     for (GLsizei i = 0; i < n; i++) rates += fmt("%s%x", i ? "+" : "", rate[i]);
-    say(fmt("offers inside=%d astc=%d etc2=%d rates=%s", inside, astc, etc2, rates.empty() ? "none" : rates.c_str()));
+    offer = fmt("inside=%d astc=%d etc2=%d rates=%s", inside, astc, etc2, rates.empty() ? "none" : rates.c_str());
     const std::string half = halves(false), read = "in vec2 q; out HALF vec4 o; uniform HALF sampler2D uTex; void main(){ HALF vec3 k=texture(uTex,q).rgb;\n",
                       up = "in vec2 q; out HALF vec4 o; uniform mat4 uIVP; uniform HALF sampler2D uAround;\nvoid main(){ vec4 p=uIVP*vec4(q*2.-1.,1.,1.); vec3 d=normalize(p.xyz/p.w-uCam); HALF float h=max(d.y,0.); "
                            "HALF vec3 zen=uPal[4].rgb,hor=uPal[7].rgb,cl=uPal[12].rgb,k=mix(mix(hor,zen,sqrt(h)),cl,texture(uAround,d.xz/(1.+abs(d.y))*.5+.5).a*.7*min(h*6.,1.));\n",
@@ -416,7 +417,7 @@ static struct Looks {
     o.push_back({"rgba", "PATTERN NOT PACKED", bare + "+rgba"});
     o.push_back({"sun0", "SUN WITHOUT SHADOWS", without(w, "sun") + "+sun0"}), o.push_back({"sun4", "SHADOW READ FOUR TIMES", without(w, "sun") + "+sun4"});
     o.push_back({"post", "A PASS FOR THE COLOURS, 32 BIT", linear + "+post"}), o.push_back({"wide", "A PASS FOR THE COLOURS, 64 BIT", linear + "+wide"});
-    o.push_back({"corner", "LIGHT FROM THE CORNERS", w + "+corner"}), o.push_back({"corner4", "THE SAME WITH FOUR LAMPS", w + "+corner+lamps4"});
+    o.push_back({"corner", "LIGHT FROM THE CORNERS", w + "+corner"}), o.push_back({"corner4", "LIGHT FROM CORNERS, FOUR LAMPS", w + "+corner+lamps4"});
     if (w == rich) return o;
     o.push_back({"rich", "THE RICH LOOK", rich}), o.push_back({"rich_full", "THE RICH LOOK, 32 BIT", rich + "+full"}), o.push_back({"rich_rgba", "THE RICH LOOK, NOT PACKED", without(rich, "tex") + "+rgba"});
     if (fresh.share) o.push_back({"rich_fours", "THE RICH LOOK, FOUR POINTS", rich + "+fours"});
@@ -453,9 +454,9 @@ static struct Load {
     if (!t.fb) t = Renderer::makeTarget(512, 512, GL_RGBA8, false);
     n = 60;
     for (int k = 0; k < 14; k++) {
-      double a = gwNow(), took = 0;
+      const double a = gwNow();
       for (int i = 0; i < 3; i++) draw(), gw_glFlush();
-      took = (std::max(gwMarkTime(gwMark()), gwNow()) - a) * 1000 / 3;
+      const double took = (Tap::finished(gwMark()) - a) * 1000 / 3;  // whoever does not wait here takes the chip for endlessly quick, and gives it work for minutes
       this->ms = took;
       if (k < 13) n = clampf(n * (float)std::min(3., std::max(.4, ms / std::max(took, .01))), 4, 200000);
     }

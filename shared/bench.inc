@@ -1,9 +1,9 @@
 // The speed test: how many pictures a second this machine makes in eight places, and where the time of a picture goes. Included near the end of gridlock.cpp. The
-// windows of Windows and Android start it, from OPTIONS or because GRIDLOCK_BENCH asks for it (on a phone an extra of the intent does, see tools/phone/bench.sh),
-// and the lab tries whether it still works.
+// windows of Windows and Android start it, from OPTIONS (Front::trials) or because GRIDLOCK_BENCH asks for it (on a phone an extra of the intent does, see
+// tools/phone/bench.sh), and the lab tries whether it still works.
 //
 // Two runs can only be compared if both show the same. So place, hour, weather, dice, the steps of the world and the number of lines are laid down here, nothing
-// adjusts itself meanwhile, and every picture goes out as soon as it is done. The test plays with a game of its own and writes nothing: what he has saved stays.
+// adjusts itself meanwhile, and every picture goes out as soon as it is done. The test plays with a game of its own: what he has saved stays as it is.
 //
 // What it can be asked for, words with commas or spaces between them:
 //   short              every place once, about a minute. This is the usual one
@@ -20,9 +20,11 @@
 //   looks              the long form then tries what every such piece costs, beside the simple look, and not the parts of a picture
 //   near=150           nothing that stands farther away than so many metres
 //   far                the long form tries what lies near, in the middle and far away, kind by kind, and not the parts of a picture
+//   show               nothing is measured: he walks through each place in the game's own picture, the simple and the rich look, until somebody taps
 //   trace              more pictures of which every pass is timed by itself, for tools/phone/counters.py
 //   quit               and then the program ends
-// The results are on a page that stays until somebody touches it, and in lines that begin with BENCH on stderr, which on a phone is its log.
+// The results are on pages that stay until somebody has seen enough of them; in lines that begin with BENCH on stderr, which on a phone is its log; and in short beside the saved game, from
+// where a button puts them on the clipboard, for whoever has no cable (see brief). tools/phone/bench.py makes tables of either.
 namespace trial {
 static const float RAD = PI / 180;
 static std::vector<std::string> told;  // all of it, for whoever wants to read it in the program
@@ -32,16 +34,69 @@ static void say(const std::string &s) {
   if (aloud) fprintf(stderr, "BENCH %s\n", s.c_str());
 }
 static std::string plus(std::string &s, const char *k, double v, int digits = 2) { return s += fmt(" %s=%.*f", k, digits, v); }
+template <class F>
+static void eachWord(const std::string &l, F f) {  // the k=v of a line, one after the other
+  for (size_t a = l.find(' '), b; a != std::string::npos; a = b) {
+    b = l.find(' ', a + 1);
+    if (const size_t e = l.find('=', a); e < b) f(l.substr(a + 1, e - a - 1), l.substr(e + 1, b == std::string::npos ? b : b - e - 1));
+  }
+}
+// All of it in short, to be pasted into a message: the lines that matter, and of some only what nobody can find out without this machine, for calls and triangles are the same everywhere. The
+// passes of a place get one line together (milliseconds of each drawn alone), and so do the parts that were tried there (milliseconds~spread).
+static std::string brief(const std::vector<std::string> &all) {
+  static const std::pair<const char *, const char *> KEEP[] = {  // nullptr: the whole line. What is not in here is left out
+      {"begin", nullptr}, {"offers", nullptr}, {"lost", nullptr}, {"weight", nullptr}, {"whole", nullptr}, {"show", nullptr}, {"end", nullptr},
+      {"place", " name rate mid low chip steps scene driver work ghz mcycles kmh limit x z out broken "}, {"memory", " place textures buffers "}};
+  std::string o, row, head;
+  bool weighed = false;  // the memory hardly changes from place to place
+  auto close = [&] {
+    if (!row.empty()) o += row + "\n";
+    row.clear(), head.clear();
+  };
+  for (const std::string &l : all) {
+    const std::string kind = l.substr(0, l.find(' '));
+    if (kind == "pass" || kind == "without") {
+      std::map<std::string, std::string> w;
+      eachWord(l, [&](const std::string &k, const std::string &v) { w[k] = v; });
+      const std::string h = (kind == "pass" ? "passes place=" : "costs place=") + w["place"];
+      if (h != head) close(), row = head = h;
+      row += kind == "pass" ? fmt(" %s=%.1f", w["name"].c_str(), atof(w["alone"].c_str())) : " " + w["part"] + "=" + w["chip"] + "~" + w["spread"];
+      continue;
+    }
+    if (kind == "work") {  // of the steps of the processor those that take time
+      close(), row = kind;
+      eachWord(l, [&](const std::string &k, const std::string &v) {
+        if (k == "place") row += " place=" + v;
+        else if (const double ms = atof(v.c_str()); ms >= .3) plus(row, k.c_str(), ms, 1);
+      });
+      close();
+      continue;
+    }
+    if (kind == "memory" && weighed) continue;
+    weighed |= kind == "memory";
+    for (auto &q : KEEP) {
+      if (kind != q.first) continue;
+      close(), row = q.second ? kind : l.substr(0, kind == "lost" ? 240 : l.size());
+      if (q.second)
+        eachWord(l, [&](const std::string &k, const std::string &v) {
+          if (strstr(q.second, (" " + k + " ").c_str())) row += " " + k + "=" + v;
+        });
+      close();
+    }
+  }
+  close();
+  return o;
+}
 
 // ---- what it is asked for ----
 // Two of the looks of bench_looks.inc: about what a weak phone could show, and what a good one
 static const char *const SIMPLE = "tex+sun+above+haze+tone", *const RICH = "tex+sun+above+haze+tone+slant+tex2+lamps2+gloss";
 struct Order {
-  bool deep = false, lite = false, far = false, looks = false, trace = false, quit = false;
+  bool deep = false, lite = false, far = false, looks = false, show = false, trace = false, quit = false;
   float scale = 0, near = 0;  // 0: as this kind of machine usually draws; everything
   int n = 0, rounds = 4, tier = -1;
   std::string look;  // empty: the game's own picture
-  std::vector<std::string> only, parts;
+  std::vector<std::string> only, parts, strange;  // strange: words that nobody knows, for a slip of the pen would measure something else than was asked for
   static bool in(const std::vector<std::string> &v, const char *n) { return std::find(v.begin(), v.end(), n) != v.end(); }
   void read(const char *s) {
     std::string w;
@@ -68,6 +123,7 @@ struct Order {
       if (k == "looks") looks = deep = true;
       if (k == "far") far = deep = true;
       if (k == "near" && x > 0) near = x;
+      if (k == "show") show = true;
       if (k == "trace") trace = true;
       if (k == "quit") quit = true;
       if (k == "scale" && x > 0) scale = clampf(x * .01f, .1f, 1);
@@ -76,6 +132,7 @@ struct Order {
       if (k == "tier") tier = std::max(0, std::min(2, (int)x));
       if (k == "only") list(only);
       if (k == "parts") list(parts), deep = true;
+      if (!k.empty() && !in({"short", "long", "scale", "n", "only", "parts", "rounds", "tier", "lite", "floor", "look", "looks", "near", "far", "show", "trace", "quit"}, k.c_str())) strange.push_back(k);
       w.clear();
       if (!*s) break;
     }
@@ -143,8 +200,13 @@ static struct Tap {
     Pass &p = pass.back();
     const double t = gwNow();
     p.mark = gwMark();
-    if (how == ALONE) p.from = std::max(t, last), p.till = last = gwMarkTime(p.mark), gw_glFinish();
+    if (how == ALONE) p.from = std::max(t, last), p.till = last = finished(p.mark);
     busy = false;
+  }
+  static double finished(int mark) {  // waits for the chip and says when it was done with all it had been given. Not every machine can note that down; then it is now
+    const double at = gwMarkTime(mark);
+    gw_glFinish();
+    return at ? at : gwNow();
   }
   void finish() {
     close();
@@ -680,6 +742,7 @@ struct Result {
 struct Bench {
   bool on = false;      // while it runs, the window leaves everything to it
   bool key = false;     // somebody wants it to stop, or has seen enough of the page
+  bool stop = false;    // of all of it
   bool broken = false;  // the window was gone for a moment: what was being measured says nothing
   Order o;
   std::vector<Result> all;
@@ -696,14 +759,76 @@ struct Bench {
   double skew = 0;  // between the clock of the marks and gwNow()
   bool alive() { return pump() && !key; }
 
-  // True once when somebody has asked for it: on the page with the options, or before the program was started.
+  // True once when somebody has asked for it: on the page of the menu, or before the program was started.
   bool due() {
     static const char *order = getenv("GRIDLOCK_BENCH");
-    if (!front.test && !order) return false;
-    o = Order();
-    if (!front.test) o.read(order);
-    front.test = false, order = nullptr;
+    static bool first = true;
+    if (first) first = false, recall();
+    const char *const w = front.test ? front.test : order;
+    if (!w) return false;
+    (front.test ? front.test : order) = nullptr;
+    if (!strcmp(w, "copy")) return copy(), false;
+    o = Order(), o.read(w);
     return true;
+  }
+
+  // ---- what somebody does meanwhile ----
+  // The window tells it. While it measures, ESC, the phone's "back" or two quick taps stop it; a single one was only a thumb that held the phone. On a page only its buttons do something.
+  enum { MEASURES, SHOWS, PAGE } doing = MEASURES;
+  bool wish = false;  // the results on the clipboard
+  double tapped = -9;
+  void hit(float x, float y) {  // with a finger or the mouse, in the units of the canvas
+    const double t = gwNow();
+    if (doing == PAGE) wish |= copies.has(x, y), key |= goes.has(x, y);
+    if (doing == MEASURES) key |= stop |= t - tapped < 1;
+    if (doing == SHOWS) key = true;
+    tapped = t;
+  }
+  void type(int code) {  // a key by its number on a Mac, as everywhere
+    enum { C = 8, ENTER = 36, SPACE = 49, ESC = 53 };
+    if (doing == PAGE && code == C) wish = true;
+    if (code == ESC) stop = true;
+    if (code == ESC || (doing != MEASURES && (code == ENTER || code == SPACE))) key = true;
+  }
+
+  // ---- what stays of it ----
+  // The results of the last tests in short, the oldest first, as many as go into one message. They also lie beside the saved game: a driver that falls over one of the short shaders takes the
+  // whole program along, and then the last line still says how far it came.
+  static const size_t LETTER = 20000;
+  std::vector<std::string> past;
+  std::string heard;  // what the page of the menu and the pages here say about them
+  std::string letter() const {
+    std::string o;
+    for (const std::string &s : past) o += s;
+    return o;
+  }
+  void note(const std::string &now = "") {  // now: what begins next
+    past.back() = brief(told) + (now.empty() ? "" : "now " + now + "\n");
+    if (past.back().size() > LETTER) past.back().resize(past.back().rfind('\n', LETTER) + 1);
+    while (letter().size() > LETTER) past.erase(past.begin());
+    keep();
+  }
+  void keep() const { Saves::write(saves.dir, "speedtest.txt", letter()); }
+  void recall() {  // what the last start of the program has left
+    std::string s;
+    if (FILE *f = saves.dir.empty() ? nullptr : fopen((saves.dir + "/speedtest.txt").c_str(), "rb")) {
+      char b[4096];
+      for (size_t n; (n = fread(b, 1, sizeof b, f)) > 0 && s.size() < 2 * LETTER;) s.append(b, n);
+      fclose(f);
+    }
+    past.clear();
+    for (size_t a = s.compare(0, 6, "begin ") ? std::string::npos : 0, b; a != std::string::npos; a = b) {  // one test after the other
+      if (b = s.find("\nbegin ", a); b != std::string::npos) b++;
+      past.push_back(s.substr(a, b == std::string::npos ? b : b - a));
+    }
+    heard = past.empty() || past.back().find("\nend ") != std::string::npos ? "" : "The last test did not get to its end. This copies how far it came, for a message.";
+    front.results = (int)past.size(), front.heard = heard;
+  }
+  void copy() {
+    const std::string s = "GRIDLOCK '02, SPEED TEST\n" + letter();
+    const bool ok = gwCopy(s.c_str());
+    front.heard = heard = ok ? fmt("Copied, %.0f KB. Now paste it into a message.", (double)s.size() / 1000) : "It could not be copied. Please take a picture of every page instead.";
+    if (aloud) fprintf(stderr, "BENCH copied=%d letters=%d\n", ok, (int)s.size());
   }
 
   // ---- places ----
@@ -767,7 +892,7 @@ struct Bench {
   }
 
   // ---- time ----
-  void show(Shot &c, float dt, float share_) {
+  void show(Shot &c, float dt, float share_, bool exact = false) {  // exact: the time of every single picture counts, not how many there are in a second
     fresh.picture();
     load.draw();
     R.lite = o.lite || R.lite, R.gpuMs = 0;
@@ -778,6 +903,7 @@ struct Bench {
     laps(Laps::SWAP);
     c.gone = gwNow();
     c.mark = gwMark();
+    if (exact && c.mark < 0) gw_glFinish(), c.gone = gwNow();  // it is asked again when nobody else can tell
   }
   static void settleMarks(std::vector<Shot> &q) {  // every mark is asked for once. A machine that cannot tell: the picture is done when it has been handed over
     for (Shot &c : q)
@@ -894,6 +1020,7 @@ struct Bench {
         std::string b = fmt("beat place=%s how=%s at=%.6f", s.name, h == Tap::ALONE ? "alone" : "row", t0);
         for (size_t i = 0; i < one.size(); i++) {
           const Pass &p = tap.pass[i];
+          if (!p.till) continue;  // no clock for it, see Tap::finished
           (h == Tap::ALONE ? alone : row)[i] += (i || h == Tap::ALONE ? p.till - p.from : p.till - t0) * 1000 / N;
           b += fmt(" %d:%.2f:%.2f", (int)i, (p.from - t0) * 1000, (p.till - t0) * 1000);
         }
@@ -936,7 +1063,7 @@ struct Bench {
         Shot a;
         laps.start();
         a.begun = gwNow();
-        show(a, 0, without && q.share > 0 ? q.share : share);
+        show(a, 0, without && q.share > 0 ? q.share : share, true);
         w.done();
         shots.push_back(a);
         cpu.push_back({0, (a.told - a.begun) * 1000, w.work * 1000, w.cycles});
@@ -993,7 +1120,7 @@ struct Bench {
     gwSwap();
     for (auto &p : tap.pass) calls += p.calls, tris += p.tris;
   }
-  bool dissect(const Spot &s) {
+  bool dissect(const Spot &s, Result &r) {
     if (cut.empty() && !o.looks) cut = cuts(o.far);
     if (cut.empty()) {
       cut.push_back({"lines100", "ALL THE LINES", [] {}, [] {}, 1, true, {}, {}});
@@ -1007,6 +1134,7 @@ struct Bench {
     if (o.looks) load.start(15);
     for (Cut &q : cut) {
       if (!o.parts.empty() && !Order::in(o.parts, q.name.c_str())) continue;
+      note(fmt("place=%s part=%s", s.name, q.name.c_str()));
       q.on(), count(c, t), q.off();
       q.calls = calls - c, q.tris = tris - t;
       if (o.far && !q.calls && !q.tris) {  // nothing of that stands there
@@ -1028,6 +1156,7 @@ struct Bench {
       if (!i) plus(l, "spread", d[0]);
     }
     say(l + fmt(" calls=%ld triangles=%ld size=%dx%d load=%.2f", calls, tris, R.W, R.H, o.looks ? load.ms : 0));
+    if (o.looks) r.full = std::max(0., quick(whole, 0, d[0]) - load.ms);
     if (std::find(deep.begin(), deep.end(), &s) == deep.end()) deep.push_back(&s);
     for (Cut &q : cut) {
       if (q.with.empty()) continue;
@@ -1035,7 +1164,7 @@ struct Bench {
       for (int i = 0; i < 4; i++) {
         m = quick(q.with, i, d[0]) - quick(q.without, i, d[1]);
         plus(l, KEY[i], m);
-        if (!i) plus(l, "spread", sqrt(d[0] * d[0] + d[1] * d[1])), saved.push_back({&s, q.name, q.say, m});
+        if (!i) plus(l, "spread", sqrt(d[0] * d[0] + d[1] * d[1])), saved.push_back({&s, q.name, q.say, m, sqrt(d[0] * d[0] + d[1] * d[1])});
       }
       say(l + fmt(" calls=%ld triangles=%ld", q.calls, q.tris));
     }
@@ -1044,7 +1173,7 @@ struct Bench {
   struct Saving {
     const Spot *s;
     std::string name, say;
-    double chip;
+    double chip, spread;
   };
   std::vector<Saving> saved;
 
@@ -1057,6 +1186,23 @@ struct Bench {
     const char *t = get ? (const char *)get(what) : nullptr;
     return t ? t : "?";
   }
+  const char *title() const { return o.looks ? "WHAT EACH PIECE COSTS" : o.deep ? "SPEED TEST, LONG" : o.look == SIMPLE ? "THE SIMPLE LOOK" : o.look == RICH ? "THE RICH LOOK" : o.look.empty() ? "THE GAME AS IT IS" : "SPEED TEST"; }
+  // Below a page: a button that copies and one that goes on, large enough for a thumb. Nothing else on it does anything, so that nobody loses a page by picking the phone up.
+  struct Button {
+    float x = 0, y = 0, w = 0, h = 0;
+    bool has(float px, float py) const { return px >= x && px < x + w && py >= y && py < y + h; }
+  } copies, goes;
+  static constexpr float FOOT = 78;  // so much of the height is theirs
+  void foot(bool more) {
+    const float h = 54, y = ink.H - h - 14;
+    goes = {ink.W - 40 - 180, y, 180, h}, copies = {goes.x - 16 - 280, y, 280, h};
+    for (const Button *b : {&copies, &goes}) {
+      const bool c = b == &copies;
+      ink.box(b->x, b->y, b->w, b->h, 10, C(c ? Ink::CAB : 0x4a4654));
+      ink.text(FN_STEN, 24, b->x + b->w * .5f, b->y + h * .5f, C(c ? Ink::NIGHT : Ink::PAPER), c ? "COPY THE RESULTS" : more ? "NEXT PAGE" : "DONE", 0);
+    }
+    ink.fit(FN_BODY, 18, 40, y + h * .5f, C(Ink::PAPER), !heard.empty() ? heard : gTouch ? "" : "C copies, ENTER goes on", copies.x - 60);
+  }
   void paper(const char *title) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);
@@ -1065,52 +1211,59 @@ struct Bench {
     ink.text(FN_STEN, 44, 40, 38, C(Ink::CAB), title);
     static const char *Q[] = {"LOW", "MEDIUM", "HIGH"};
     const float r = ink.W - 40;
-    ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER), 1);
+    ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER) + ("    " + Front::built()), 1);
     const int lines = (int)(*ph * share + .5f);
     ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, looks.now.empty() ? Q[tier] : looks.now.c_str(), o.lite ? " lite" : "",
                                                    o.near > 0 ? fmt(", nothing beyond %.0f m", o.near).c_str() : "", o.n), 1);
     ink.checkRow(40, 68, ink.W - 80, 4, .85f);
   }
   void page(const Spot *now) {  // now: the place that is being measured
-    paper("SPEED TEST");
-    const float W = ink.W, x0 = 40, c[] = {W * .355f, W * .44f, W * .53f, W * .62f, W * .71f}, b0 = W * .74f, b1 = W - 40, row = (ink.H - 128 - 46) / 8;
+    paper(title());
+    const float W = ink.W, x0 = 40, c[] = {W * .355f, W * .44f, W * .53f, W * .62f, W * .71f}, b0 = W * .74f, b1 = W - 40, row = (ink.H - 128 - FOOT - 24) / 8;
     static const char *head[] = {"A SECOND", "MIDDLE", "SLOWEST", "GRAPHICS", "PROCESSOR"};
-    for (int k = 0; k < 5; k++) ink.text(FN_CAPS, 15, c[k], 92, C(Ink::DUST), head[k], 1), ink.text(FN_BODY, 14, c[k], 110, C(Ink::DUST), k ? "ms" : "pictures", 1);
+    bool full = false;  // a look: the chip has time to spare and slows down, so what counts is what it needs at full speed
     double top = 36;
-    for (auto &r : all) top = std::max(top, std::max(r.chip, r.steps + r.scene + r.driver) * 1.03);
+    for (auto &r : all) full |= r.full > 0, top = std::max(top, std::max(r.full > 0 ? r.full : r.chip, r.steps + r.scene + r.driver) * 1.03);
+    for (int k = 0; k < 5; k++) ink.text(FN_CAPS, 15, c[k], 92, C(Ink::DUST), head[k], 1), ink.text(FN_BODY, 14, c[k], 110, C(Ink::DUST), k == 3 && full ? "ms, full speed" : k ? "ms" : "pictures", 1);
     auto at = [&](double ms) { return b0 + (float)(ms / top) * (b1 - b0); };
     for (double ms : {1000 / 60., 1000 / 30.}) {
-      ink.box(at(ms) - 1, 118, 2, ink.H - 118 - 46, 0, C(Ink::PAPER, .25f));
+      ink.box(at(ms) - 1, 118, 2, row * 8 + 10, 0, C(Ink::PAPER, .25f));
       ink.text(FN_CAPS, 15, at(ms), 100, C(Ink::DUST), ms < 20 ? "60" : "30", 0);
     }
     float y = 128 + row * .5f;
     for (auto &r : all) {
       ink.text(FN_CAPS, 19, x0, y, C(Ink::PAPER), r.s->say);
       ink.text(FN_STEN, 36, c[0], y, C(r.rate >= 59 ? Ink::GO : r.rate >= 29.5 ? Ink::CAB : Ink::STOP), fmt("%.0f", r.rate), 1);
-      const double cpu = r.steps + r.scene + r.driver, v[] = {r.mid, r.low, r.chip, cpu};
+      const double cpu = r.steps + r.scene + r.driver, gpu = r.full > 0 ? r.full : r.chip, v[] = {r.mid, r.low, gpu, cpu};
       for (int k = 0; k < 4; k++) ink.text(FN_BODY, 22, c[k + 1], y, C(k > 1 && (k == 2) == (r.limit[0] == 'G') && r.limit[0] != 'B' ? Ink::CAB : Ink::PAPER), fmt("%.1f", v[k]), 1);
       const float h = row * .28f;
-      ink.box(b0, y - h - 1, at(r.chip) - b0, h, 2, C(0xe06a3c));
+      ink.box(b0, y - h - 1, at(gpu) - b0, h, 2, C(0xe06a3c));
       float x = b0;
       const std::pair<double, unsigned> part[] = {{r.steps, 0x7fb2e6}, {r.scene, 0x4a82c4}, {r.driver, 0x2f5688}};
       for (auto &q : part) ink.box(x, y + 1, (float)(q.first / top) * (b1 - b0), h, 2, C(q.second)), x += (float)(q.first / top) * (b1 - b0);
       y += row;
     }
     if (now) ink.text(FN_CAPS, 19, x0, y, C(Ink::CAB), now->say), ink.text(FN_BODY, 20, c[0], y, C(Ink::DUST), "is being measured ...", -1);
-    const float f = ink.H - 22;
+    const float f = ink.H - FOOT - 10;
     float x = x0;
     const std::pair<const char *, unsigned> key_[] = {{"graphics chip", 0xe06a3c}, {"steps of the world", 0x7fb2e6}, {"what is to be seen", 0x4a82c4}, {"drawing calls", 0x2f5688}};
     for (auto &q : key_) ink.box(x, f - 7, 14, 14, 2, C(q.second)), x += 20 + ink.text(FN_BODY, 16, x + 20, f, C(Ink::DUST), q.first) + 24;
-    if (!now) ink.text(FN_BODY, 16, W - 40, f, C(Ink::DUST), (loaded > 0 ? fmt("started in %.1f s     ", loaded) : std::string()) + (gTouch ? "tap to go on" : "any key to go on"), 1);
+    if (loaded > 0) ink.text(FN_BODY, 16, W - 40, f, C(Ink::DUST), fmt("started in %.1f s", loaded), 1);
+    if (now)
+      ink.text(FN_BODY, 18, x0, ink.H - 40, C(Ink::PAPER), gTouch ? "Leave it alone until the table is full. Two quick taps stop it." : "Leave it alone until the table is full. ESC stops it.");
+    else
+      foot(!saved.empty());
     ink.flush();
     gwSwap();
   }
-  // What the long form has found: the parts that cost most first. Returns whether there are more of them than fit from this one on.
+  // What the long form has found: the parts that cost most first. Of the looks also what is quicker instead: there the parts are not taken away but put beside the simple look. Returns
+  // whether there are more of them than fit from this one on.
+  static const size_t ROWS = 15;
   bool costs(size_t from) {
-    paper("WHAT IT COSTS");
+    paper(title());
     std::vector<std::pair<double, std::string>> by;  // the mean over the places, and which part it is
     for (auto &q : saved) {
-      if (q.name.compare(0, 5, "lines") == 0) continue;  // another number of lines is no part
+      if (o.looks ? q.name == "lines100" : !q.name.compare(0, 5, "lines")) continue;  // the same once more, to see how it trembles; and another number of lines is no part of a picture
       auto i = std::find_if(by.begin(), by.end(), [&](auto &b) { return b.second == q.name; });
       if (i == by.end()) i = by.insert(by.end(), {0, q.name});
       i->first += q.chip / (double)deep.size();
@@ -1123,22 +1276,75 @@ struct Bench {
       for (char &c : n) c = (char)toupper(c);
       ink.text(FN_CAPS, 17, col(k), 92, C(Ink::DUST), n, 1);
     }
-    ink.text(FN_BODY, 16, x0, 92, C(Ink::DUST), "milliseconds of the graphics chip a picture is quicker without it");
-    const size_t N = 17;
+    if (o.looks) std::reverse(by.begin(), by.end());  // what makes it slower first
+    ink.fit(FN_BODY, 16, x0, 92, C(Ink::DUST), o.looks ? "milliseconds of the graphics chip more (+) or less (-) than the simple look" : "milliseconds of the graphics chip a picture is quicker without it", col(0) - x0 - 90);
     float y = 124;
-    for (size_t k = from; k < by.size() && k < from + N; k++, y += 33) {
+    if (o.looks) {
+      ink.text(FN_CAPS, 17, x0, y, C(Ink::CAB), "THE SIMPLE LOOK ITSELF, AT FULL SPEED");
+      for (size_t c = 0; c < deep.size(); c++)
+        for (auto &r : all)
+          if (r.s == deep[c]) ink.text(FN_STEN, 22, col(c), y, C(Ink::CAB), fmt("%.1f", r.full), 1);
+      y += 33;
+    }
+    for (size_t k = from; k < by.size() && k < from + ROWS; k++, y += 33) {
       if (k % 2) ink.box(x0 - 10, y - 16, W - 60, 32, 4, C(0xffffff, .04f));
       for (auto &q : saved) {
         if (q.name != by[k].second) continue;
         ink.text(FN_CAPS, 17, x0, y, C(Ink::PAPER), q.say);
         for (size_t c = 0; c < deep.size(); c++)
-          if (deep[c] == q.s) ink.text(FN_BODY, 20, col(c), y, C(q.chip > 3 ? Ink::STOP : q.chip > 1 ? Ink::CAB : Ink::PAPER), fmt("%.1f", q.chip), 1);
+          if (deep[c] == q.s) {  // what is smaller than it trembles stays in the dark
+            const double v = o.looks ? -q.chip : q.chip;
+            ink.text(FN_BODY, 20, col(c), y, C(fabs(v) < q.spread ? Ink::DUST : v > 3 ? Ink::STOP : v > 1 ? Ink::CAB : v < -1 ? Ink::GO : Ink::PAPER, fabs(v) < q.spread ? .6f : 1), fmt(o.looks ? "%+.1f" : "%.1f", v), 1);
+          }
       }
     }
-    ink.text(FN_BODY, 16, W - 40, ink.H - 22, C(Ink::DUST), gTouch ? "tap to go on" : "any key to go on", 1);
+    foot(from + ROWS < by.size());
     ink.flush();
     gwSwap();
-    return from + N < by.size();
+    return from + ROWS < by.size();
+  }
+
+  // Nothing is measured: he walks through a place at the usual pace, in the game's own picture, the simple and the rich look, each of them until somebody taps. For eyes, and for pictures of
+  // the screen.
+  bool stroll(const Spot &s) {
+    static const std::pair<const char *, const char *> LOOK[] = {{"", "THE GAME AS IT IS"}, {SIMPLE, "THE SIMPLE LOOK"}, {RICH, "THE RICH LOOK"}};
+    for (auto &q : LOOK) {
+      if (*q.first && !looks.ready()) return true;
+      if (!looks.set(q.first)) continue;  // this driver does not take it
+      note(fmt("show place=%s look=%s", s.name, *q.first ? q.first : "own"));
+      go(s);
+      if (!settle(s)) return false;
+      doing = SHOWS;
+      const double begun = gwNow();
+      double last = begun, since = begun, each = 0;
+      int n = 0, all_ = 0;
+      while (alive()) {
+        const double t = gwNow();
+        if (n++, all_++; t - since > 1) each = (t - since) / n, since = t, n = 0;
+        if (t - begun < 20)
+          hands(s);
+        else
+          game.in.down[K_UP] = false;  // far enough
+        const float dt = (float)std::min(.05, t - last);
+        last = t;
+        view = game.advance(dt);
+        game.mix();
+        game.draw(view, dt, 0, *pw, *ph, share);
+        const std::string l = q.second + (each > 0 ? fmt(", %.0f A SECOND.  ", 1 / each) : std::string(".  ")) + (gTouch ? "A TAP SHOWS THE NEXT ONE" : "ENTER SHOWS THE NEXT ONE");
+        ink.begin(0, *pw, *ph);
+        const float w = ink.width(FN_CAPS, 18, l) + 28;
+        ink.box(ink.W * .5f - w * .5f, 8, w, 30, 6, C(Ink::NIGHT, .8f));  // up there nothing of the game is ever written
+        ink.text(FN_CAPS, 18, ink.W * .5f, 24, C(Ink::PAPER), l, 0);
+        ink.flush();
+        gwSwap();
+      }
+      const bool on_ = pump() && !stop;
+      key = false, doing = MEASURES;
+      say(fmt("show place=%s look=%s rate=%.1f seconds=%.1f", s.name, *q.first ? q.first : "own", all_ / (gwNow() - begun), gwNow() - begun));
+      if (!on_) return false;
+    }
+    looks.set("");
+    return true;
   }
 
   // ---- all of it ----
@@ -1153,7 +1359,7 @@ struct Bench {
   // The window lends its picture; the size may change while this runs. pump lets it see to what the system wants, and says false when the program is to end.
   void open(const int &pw_, const int &ph_, std::function<bool()> pump_) {
     pw = &pw_, ph = &ph_, pump = std::move(pump_);
-    on = true, key = broken = shown = false;
+    on = true, key = stop = wish = broken = shown = false, doing = MEASURES, heard.clear();
     all.clear(), saved.clear(), deep.clear(), told.clear();
     was.reset(new Before{front, gEnv, R.tier, {cam.mode, mcam.mode}, R.scale, R.budget, R.lite, saves.off});
     saves.off = true;  // from here on nothing is written
@@ -1170,7 +1376,6 @@ struct Bench {
     tier = R.tier;
     R.budget = 1e9f, R.lite = false;
     if (o.near > 0) R.unseen = {~0u, o.near, 1e9f};
-    if (!o.look.empty() && looks.ready()) looks.set(o.look);
 #ifdef __ANDROID__
     const float usual = .8f;
     const int many = 48;
@@ -1193,7 +1398,8 @@ struct Bench {
     quiet();
     saves.apply(saves.held);
     front = was->menu;
-    front.title = true, front.page = Front::HOME, front.leg = -1, front.pageT = 0;
+    front.title = true, front.leg = -1, front.pageT = 9;
+    front.results = (int)past.size(), front.heard = heard;
     if (o.quit) front.quit = true;
     gEnv = was->sky;
     cam.mode = was->seat[0], mcam.mode = was->seat[1];
@@ -1206,11 +1412,26 @@ struct Bench {
   void run(const int &pw_, const int &ph_, std::function<bool()> pump_) {
     open(pw_, ph_, std::move(pump_));
     say(fmt("begin version=4 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
-            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, looks.now.empty() ? "own" : looks.now.c_str(), o.near, o.n, gwNow(), loaded));
+            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, o.look.empty() ? "own" : o.look.c_str(), o.near, o.n, gwNow(), loaded));
+    if (!o.look.empty() || o.show) {
+      const bool can = looks.ready();
+      say("offers " + looks.offer);
+      if (!can || !looks.set(o.look)) say("lost look=" + o.look);  // what follows is the game's own picture
+    }
+    for (auto &n : o.only)
+      if (std::none_of(std::begin(SPOTS), std::end(SPOTS), [&](const Spot &s) { return s.name == n; })) o.strange.push_back(n);
+    for (auto &w : o.strange) say("lost word=" + w);
     static const char *const DEEP[] = {"title", "street", "times", "rain", "derby"};
     bool ok = true;
+    past.push_back("");
+    if (o.show) gwHold(true);
     for (const Spot &s : SPOTS) {
       if (!ok || !(o.only.empty() || Order::in(o.only, s.name))) continue;
+      if (o.show) {
+        ok = stroll(s);
+        continue;
+      }
+      note(fmt("place=%s", s.name));
       page(&s);
       Result r;
       for (int again = 0; again < 3; again++) {  // once more if the window was gone for a moment
@@ -1220,22 +1441,27 @@ struct Bench {
         if (!ok || !broken) break;
       }
       if (r.s) memory(s.name, all.empty()), all.push_back(r);
-      if (ok && o.deep && (!o.only.empty() || std::find_if(std::begin(DEEP), std::end(DEEP), [&](const char *n) { return !strcmp(n, s.name); }) != std::end(DEEP))) ok = dissect(s);
+      if (ok && o.deep && (!o.only.empty() || std::find_if(std::begin(DEEP), std::end(DEEP), [&](const char *n) { return !strcmp(n, s.name); }) != std::end(DEEP))) ok = dissect(s, all.back());
     }
     say(fmt("end at=%.6f%s", gwNow(), ok ? "" : " stopped=1"));
-    shown = ok && !o.quit;
+    note();
+    if (past.back().find("\nplace ") == std::string::npos && past.back().find("\nshow ") == std::string::npos) past.pop_back(), keep();  // stopped before there was anything to tell
+    if (!ok && !o.show) heard = "The test was stopped.";
+    shown = ok && !o.quit && !o.show;
+    if (shown) doing = PAGE;
     for (size_t from = 0, p = 0; shown; p++) {
       key = false;
       bool more = false;
       while (alive()) {
+        if (wish) wish = false, copy();
         if (p == 0)
           page(nullptr), more = !saved.empty();
         else
           more = costs(from);
         gwSleep(.05);
       }
-      if (!key || !more) break;
-      if (p) from += 17;
+      if (!key || stop || !more) break;
+      if (p) from += ROWS;
     }
     shown = false;
     close();

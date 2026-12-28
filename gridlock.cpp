@@ -90921,7 +90921,7 @@ static struct Stopwatch {
   float worst() const { return std::max(peak[0], peak[1]); }
 } gWatch;
 struct Front {
-  enum Page { HOME, KEYS, OPTIONS, STATS, CHART } page = HOME;
+  enum Page { HOME, KEYS, OPTIONS, STATS, CHART, TEST } page = HOME;
   int sel = 0, opt = 0, tab = GU_FOOT;
   float t = 0, pageT = 0;
   bool quit = false, title = true, direct = false, asked = false;
@@ -91048,12 +91048,26 @@ struct Front {
         gWatch.on = !gWatch.on;
         break;
       case 10:
-        test = true;
+        go(TEST);
         break;
     }
   }
-  int look = -1;      // the quality he has chosen, or -1: nobody has yet
-  bool test = false;  // he wants to know how fast this machine is: the window starts shared/bench.inc
+  int look = -1;  // the quality he has chosen, or -1: nobody has yet
+  // The speed test, for whoever has no cable and need not know what a shader is: what it can find out, in plain words, and the words with which shared/bench.inc is asked for it. How long each
+  // takes is reckoned from the pictures a second that a phone makes (docs/reports/phone_measurements.md).
+  struct Trial { const char *name, *line, *words; };
+  static const std::vector<Trial> &trials() {
+    static const std::vector<Trial> T = {
+        {"THE GAME AS IT IS", "Eight places in the picture the game has now. A little over a minute.", "short"},
+        {"THE SIMPLE LOOK", "The same eight places, drawn as plainly as can be. About a minute.", "look=simple"},
+        {"THE RICH LOOK", "The same eight places, with more light and detail. About a minute.", "look=rich"},
+        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, drawn in forty ways. About three minutes.", "looks,only=street+times+derby"},
+        {"SEE FOR YOURSELF", "A street by day and Times Square at night in all three pictures. Nothing is measured.", "show,only=street+times"}};
+    return T;
+  }
+  const char *test = nullptr;  // the words of what he has chosen, or "copy": the window hands them to shared/bench.inc
+  int results = 0;             // how many tests there are of which the results are kept
+  std::string heard;           // what is to be said about them
   static const int OPT_N = 11;
 #ifdef GW_PLATFORM
   int opts() const { return title ? OPT_N : OPT_N - 1; }  // the test takes the city for itself, so nobody finds it in the middle of a game
@@ -91074,7 +91088,7 @@ struct Front {
            : i == 6 ? T[cars]
            : i == 8 ? Q[look < 0 ? R.tier : look]
            : i == 9 ? gWatch.on ? "SHOWN" : "OFF"
-           : i == 10 ? "START"
+           : i == 10 ? "OPEN"
            : player.belt ? "ON, ALWAYS"
                          : "OFF";
   }
@@ -91243,6 +91257,25 @@ struct Front {
         opt = at - 200;
         option(opt, mouse.x < valueX ? -1 : 1);
       }
+      if (page == TEST) return NOTHING;
+    }
+    if (page == TEST) {
+      const int n = (int)trials().size() + (results > 0);
+      if (dy) {
+        opt = (opt + dy + n) % n;
+        tick_();
+      }
+      if ((mv || ck) && at >= 300 && at < 300 + n) opt = at - 300, ok |= ck;
+      if (ok) {
+        snd.play(SX_TAPE, .35f, 0, 1.5f);
+        test = opt < n - (results > 0) ? trials()[opt].words : "copy";
+      }
+      if (esc || (ck && at == 99)) {
+        go(OPTIONS);
+        opt = 10;
+        tick_(1.3f);
+      }
+      return NOTHING;
     }
     if (esc || (ck && at == 99) || (page != OPTIONS && ok)) {
       go(HOME);
@@ -91337,7 +91370,7 @@ struct Front {
       ink.box(0, 0, W_, H, 0, C(Ink::NIGHT, .40f));
       ink.side(0, 0, W_ * .75f, H, C(Ink::NIGHT, .72f), C(Ink::NIGHT, 0));
     }
-    const bool many = title && page == OPTIONS;  // its lines need all the room there is below the name
+    const bool many = title && (page == OPTIONS || page == TEST);  // their lines need all the room there is below the name
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = many ? 184 : title ? 262 : 160, room = H - by - (many && gTouch ? 24 : 74);
     optH = std::min(40.f, (room - 84) / opts());
     const float bh = std::min(room, page == OPTIONS ? 84 + opts() * optH : page == STATS ? 404.f : 999.f);
@@ -91371,6 +91404,7 @@ struct Front {
     ink.plate(bx, by, bw, bh, .88f, 12);
     if (page == KEYS) keys(bx, by, bw, bh);
     if (page == OPTIONS) options(bx, by, bw);
+    if (page == TEST) tests(bx, by, bw, bh);
     if (page == STATS) stats(bx, by, bw);
     const float ex = bx + bw - 96;
     ink.text(FN_BODY, 15, ex + 40, by + 24, C(Ink::PAPER, .8f), "Back");
@@ -91380,6 +91414,8 @@ struct Front {
       foot({{"A D", "Other vehicles"}, {"ESC", "Back"}});
     else if (page == OPTIONS)
       foot({{"W S", "Choose"}, {"A D", "Change"}, {"ESC", "Back"}});
+    else if (page == TEST)
+      foot({{"W S", "Choose"}, {"ENTER", "Start"}, {"ESC", "Back"}});
     else
       foot({{"ESC", "Back"}});
   }
@@ -91399,8 +91435,26 @@ struct Front {
     while (z > 11 && Hud::list(tab, 0, 0, w - 50, h - 92, z, false) > h - 92) z -= .5f;
     Hud::list(tab, x + 26, y + 84, w - 50, h - 92, z);
   }
+  void tests(float x, float y, float w, float h) {  // large enough for a thumb, and every one says how long it takes
+    ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "SPEED TEST");
+    ink.fit(FN_BODY, 16, x + 190, y + 33, C(Ink::DUST), gTouch ? "What you have saved stays as it is. Two quick taps stop a test." : "What you have saved stays as it is. ESC stops a test.", w - 300);
+    ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
+    const int n = (int)trials().size();
+    const float rh = std::min(80.f, (h - 78) / (n + 1));
+    for (int i = 0; i <= n; i++) {
+      const float yy = y + 70 + i * rh;
+      const bool copy = i == n, on = i == opt && (!copy || results);
+      const unsigned back = on ? Ink::CAB : copy ? 0x24222a : 0x34313b;
+      const std::string line = !copy ? trials()[i].line : !heard.empty() ? heard : results ? fmt("%d %s kept. This puts the numbers of all on the clipboard, for a message.", results, results > 1 ? "tests are" : "test is") : "Nothing has been measured yet.";
+      ink.box(x + 18, yy, w - 36, rh - 6, 9, C(back));
+      ink.icon(copy ? IC_TAPE : i == n - 1 ? IC_WALK : IC_FLAG, x + 50, yy + rh * .5f - 3, 28, C(on ? Ink::NIGHT : Ink::CAB, copy && !results ? .4f : 1));
+      ink.text(FN_STEN, 24, x + 84, yy + rh * .31f, C(on ? Ink::NIGHT : Ink::PAPER, copy && !results ? .4f : 1), copy ? "COPY THE RESULTS" : trials()[i].name);
+      ink.fit(FN_BODY, 17, x + 84, yy + rh * .67f, C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .75f), line, w - 36 - 84);
+      if (!copy || results) spots.push_back({x + 18, yy, w - 36, rh, 300 + i});
+    }
+  }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture", "Speed test, about a minute"};
+    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture", "Speed test"};
     static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_HEART, IC_MAP, IC_WRENCH, IC_FLAG};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);

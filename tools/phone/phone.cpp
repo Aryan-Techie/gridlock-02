@@ -61,7 +61,7 @@ static void stick(float lx, float ly) {
   send(e);
 }
 static bool until(const std::function<bool()> &f, double most) {
-  for (const double t = gwNow(); gwNow() - t < most; gwSleep(.01))
+  for (const double t = gwNow(); gwNow() - t < most; gwSleep(.01), serve())
     if (f()) return true;
   return false;
 }
@@ -75,6 +75,17 @@ static void tap(float fx, float fy) {
   frames(2);
   finger(2, 0, fx, fy);
   frames(2);
+}
+static void poke(float x, float y) {  // the same while nobody counts the pictures. x, y: in units of the canvas
+  finger(0, 0, x / ink.W, y / ink.H);
+  gwSleep(.05);
+  finger(2, 0, 0, 0);
+  gwSleep(.05);
+}
+static bool spot(int id) {  // something on a page of the menu, by its number
+  for (const auto &q : front.spots)
+    if (q.id == id) return tap((q.x + q.w * .5f) / ink.W, (q.y + q.h * .5f) / ink.H), true;
+  return false;
 }
 static bool heard(const char *s) {
   std::lock_guard<std::mutex> g(saidLock);
@@ -93,6 +104,63 @@ static void window(bool on) {
     endWindow();
     ok(ms < 1500, "the screen was let go of in %.0f ms", ms);
   }
+}
+// The speed test without a cable, as somebody would do it who only has his thumbs: from the title to the results on the clipboard, and back.
+static void speed() {
+  using B = trial::Bench;
+  auto page = [](Front::Page p) { return until([p] { return game.mode == Game::TITLE && front.page == p && !bench.on; }, 30); };
+  const auto it = front.items();
+  for (size_t i = 0; i < it.size(); i++)
+    if (it[i].second == 4) spot((int)i);
+  ok(page(Front::OPTIONS) && spot(210) && page(Front::TEST), "OPTIONS and Speed test open the page of the tests");
+  frames(3);
+  picture("phone_tests");
+  // he looks at the three pictures of the street, and goes back before Times Square
+  spot(304);
+  for (const char *look : {"own", "simple", "rich"}) {
+    const bool there = until([] { return bench.on && bench.doing == B::SHOWS; }, 120);
+    gwSleep(3);  // until there are pictures of it
+    if (ok(there, "he sees the street, %s", look)) picture((std::string("phone_show_") + look).c_str());
+    poke(400, 300);
+    until([] { return bench.doing != B::SHOWS; }, 10);
+  }
+  key(AKEYCODE_BACK);
+  ok(page(Front::TEST) && !trial::told.empty(), "BACK ends it, and the page of the tests is there again");
+  // a test, with as few pictures as it can have
+  front.test = "look=rich,n=4,only=street";
+  const bool begun = until([] { return bench.on; }, 10);
+  poke(400, 300);
+  ok(begun && until([] { return bench.doing == B::PAGE; }, 200), "a test runs to its end, and a thumb on the glass does not stop it");
+  gwSleep(.5);
+  picture("phone_results");
+  poke(300, 300);
+  gwSleep(.3);
+  ok(bench.doing == B::PAGE, "the page stays when it is touched beside the buttons");
+  auto copy = [](const char *how, const std::function<void()> &touch_) {
+    java::board.clear(), bench.heard.clear();
+    touch_();
+    until([] { return bench.heard.find("Copied") == 0; }, 6);
+    ok(java::board.find("\nplace name=street") != std::string::npos && java::board.find("\nweight place=street") != std::string::npos && java::board.size() < 21000 && !java::orphan,
+       "%s puts %d letters on the clipboard", how, (int)java::board.size());
+  };
+  copy("COPY THE RESULTS", [] { poke(bench.copies.x + 50, bench.copies.y + 20); });
+  gwSleep(.3);
+  picture("phone_copied");
+  java::refuses = true, java::board.clear(), bench.heard.clear();
+  poke(bench.copies.x + 50, bench.copies.y + 20);
+  ok(until([] { return !bench.heard.empty(); }, 5) && java::board.empty() && bench.heard.find("could not") != std::string::npos && !java::thrown, "when Java refuses, he is told so");
+  java::refuses = false;
+  poke(bench.goes.x + 50, bench.goes.y + 20);
+  ok(page(Front::TEST), "DONE leads back to the page of the tests");
+  frames(2);
+  copy("the last line of that page", [] { spot(305); });
+  frames(2);
+  picture("phone_tests_after");
+  key(AKEYCODE_BACK);
+  const bool up = page(Front::OPTIONS);
+  key(AKEYCODE_BACK);
+  ok(up && page(Front::HOME), "BACK and BACK: the title");
+  frames(2);
 }
 static void live() {
   static std::string home = std::string(getcwd(nullptr, 0)) + "/work/phone/data";
@@ -124,6 +192,7 @@ static void live() {
   ok(bw > bh, "the picture is wide after the phone was turned: %dx%d", bw, bh);
   ok(picture("phone_title") > 8, "the title is not black");
   ok(until([] { return gSpeaker.peak > .01f; }, 20), "music plays, peak %.2f", gSpeaker.peak.load());
+  speed();
   // a new game with the finger
   auto press = [&](const char *word) {  // a line of the menu
     const auto it = front.items();
@@ -296,6 +365,7 @@ int main(int n, char **a) {
   XInitThreads();
   phone::x = XOpenDisplay(nullptr);
   if (!phone::x) gwFail("no X server: Xvfb :9 -screen 0 1700x1000x24 &  and DISPLAY=:9");
+  ALooper_prepare(0);  // the system's thread has a queue
   phone::live();
   return 1;
 }

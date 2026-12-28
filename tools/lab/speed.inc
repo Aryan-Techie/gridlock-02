@@ -1,5 +1,6 @@
 // lab bench [words]: the speed test of the game (shared/bench.inc), played in the lab. How long things take here says nothing about it. But it has to get to every place, show the same there
 // every time, leave out what it says it leaves out, and put everything back as it was.
+extern std::string gwClip;  // android/platform.cpp
 namespace lab {
 // The test draws into the window, and here is none: what it draws goes to the picture of the lab instead. With LAB_PICS and a real OpenGL there is one of every place, taken where the measuring
 // of it ends.
@@ -55,6 +56,37 @@ static void lookPictures(const char *place, int n, char **want) {
   }
   bench.close();
   windowed(false);
+}
+// lab thumbs [words of a test] [of another]: the speed test without a cable. A picture of its page in the menu, then every test that is named and all pages of its results, and at the end the text
+// that a button puts on the clipboard. Through OpenGL ES with the buttons for fingers.
+static void byHand(int n, char **want) {
+  static int w, h;
+  w = scr.w, h = scr.h;
+  gTouch = touch.on = getenv("LAB_ES");
+  front.title = true, game.mode = Game::TITLE, saves.dir.clear();
+  auto menu = [](Front::Page p, int opt, const char *name) {
+    front.go(p), front.opt = opt;
+    play(.5f), shot(name);
+  };
+  menu(Front::OPTIONS, 10, "thumbs_options"), menu(Front::TEST, 0, "thumbs_tests");
+  windowed(true);
+  for (int i = 0; i < n; i++) {
+    int page = 0, seen_ = 0;
+    bench.o = trial::Order(), bench.o.read(want[i]);
+    bench.run(w, h, [&] {
+      if (bench.doing == trial::Bench::MEASURES) seen_ = 0;
+      else if (++seen_ > 2) {  // it has been drawn
+        grab(fmt("thumbs_%d_%d", i, page++));
+        if (page == 1) bench.type(8);  // C
+        seen_ = 0, bench.type(36);
+      }
+      return true;
+    });
+    printf("%s: %d pages, the text has %d letters now\n", want[i], page, (int)bench.letter().size());
+  }
+  windowed(false);
+  if (n) front.opt = (int)Front::trials().size(), play(.5f), shot("thumbs_after"), bench.copy(), printf("%s", gwClip.c_str());
+  gTouch = touch.on = false;
 }
 // What the test has said: the lines of one kind, each as its words behind the name
 struct Said {

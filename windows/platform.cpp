@@ -801,6 +801,20 @@ void gwIcon(const uint8_t *px, int n) {
   DeleteObject(colour);
   DeleteObject(mask);
 }
+bool gwCopy(const char *text) {
+  std::string s;
+  for (const char *c = text; *c; c++) s += *c == '\n' ? "\r\n" : std::string(1, *c);
+  const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, nullptr, 0);
+  const HGLOBAL g = GlobalAlloc(GMEM_MOVEABLE, (size_t)n * sizeof(wchar_t));
+  if (!g) return false;
+  MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, (wchar_t *)GlobalLock(g), n);
+  GlobalUnlock(g);
+  bool ok = false;
+  for (int k = 0; k < 10 && !(ok = OpenClipboard(wnd)); k++) Sleep(20);  // another program may have it open for a moment
+  if (ok) EmptyClipboard(), ok = SetClipboardData(CF_UNICODETEXT, g), CloseClipboard();
+  if (!ok) GlobalFree(g);
+  return ok;
+}
 char gwKeyLabel(char letter) {
   static const uint8_t SCAN[] = {30, 48, 46, 32, 18, 33, 34, 35, 23, 36, 37, 38, 50, 49, 24, 25, 16, 19, 31, 20, 22, 47, 17, 45, 21, 44};
   const UINT vk = MapVirtualKeyW(SCAN[letter - 'A'], MAPVK_VSC_TO_VK), c = vk ? MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) & 0x7fffffff : 0;

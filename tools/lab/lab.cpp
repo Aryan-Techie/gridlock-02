@@ -147,6 +147,7 @@ static const struct Test {
     {"sizes", "", false, [](const Args &) { return sizes(), 0; }},
     {"bench", "[words]", true, [](const Args &q) { return speedTest(q.word(2) ? q.word(2) : "short,n=8"), 0; }},
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
+    {"thumbs", "[tests]", true, [](const Args &q) { return byHand(std::max(0, q.n - 2), q.a + 2), 0; }},
     {"looks", "[place] [looks]", true, [](const Args &q) { return lookPictures(q.word(2) ? q.word(2) : "street", std::max(0, q.n - 3), q.a + 3), 0; }},
     {"shaders", "folder [game]", true, [](const Args &q) { return q.n > 2 ? (shaderTexts(q.word(2), !q.word(3)), 0) : 1; }},
 };
