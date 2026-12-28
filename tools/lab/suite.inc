@@ -1344,13 +1344,13 @@ static void partBench() {
   const int tier = R.tier;
   const bool lite = R.lite, off = saves.off;
   R.tier = 0;  // as on a phone, for which it is made
-  std::vector<Said> once;
+  std::vector<Said> once, there;
   for (int turn = 0; turn < 2; turn++) {
     speedTest("short,n=48");
     const std::vector<Said> place = said("place"), drawn = said("driver");
     court.want("places the short test gets to", (float)place.size(), 8, 8);
     if (!turn) {
-      once = drawn;
+      once = drawn, there = place;
       for (auto &d : drawn) court.least(fmt("triangles of a picture, %s", d.word("place").c_str()), d["triangles"], 100000);
       for (auto &p : place) {
         const std::string name = p.word("name");
@@ -1360,10 +1360,12 @@ static void partBench() {
       }
       continue;
     }
-    // Two starts of the program show the same but for ten triangles or so. A second run in one and the same game is later by the clock of the world, by which ships and trains go
-    for (size_t i = 0; i < drawn.size() && i < once.size(); i++)
+    // Two starts of the program show the same but for a few triangles, at the wheel too. A second run in one and the same game is later by the clock of the world, by which ships and trains go
+    for (size_t i = 0; i < drawn.size() && i < once.size(); i++) {
       for (const char *k : {"calls", "triangles"})
-        court.want(fmt("%s in the second run, %s, against the first", k, drawn[i].word("place").c_str()), drawn[i][k] / once[i][k], .85f, 1.15f);
+        court.want(fmt("%s in the second run, %s, against the first", k, drawn[i].word("place").c_str()), drawn[i][k] / once[i][k], .9f, 1.1f);
+      court.most(fmt("where he ends in the second run, %s, against the first", place[i].word("name").c_str()), hypotf(place[i]["x"] - there[i]["x"], place[i]["z"] - there[i]["z"]), place[i].word("name") == "chase" ? 12 : .5f, " m");
+    }
   }
   speedTest("long,n=4,rounds=1,only=street");
   court.want("shader words that a part looks for and does not find", (float)said("lost").size(), 0, 0);

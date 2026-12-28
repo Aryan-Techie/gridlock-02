@@ -758,6 +758,7 @@ struct Bench {
     if (s.stars) police.raise((float)s.stars, s.stars);
     for (int k = 0; k < (int)(s.before * 60); k++) {
       if (k % 20 == 0 && !alive()) return false;
+      if (s.ride >= 0) W.stream(hero.p, hero.v, true);  // traffic and police only appear where the ground has been built. Whoever drives ahead of it meets others every time
       hands(s);
       view = game.advance(1 / 60.f, true);
     }
@@ -836,7 +837,7 @@ struct Bench {
     int core = -1, most = 0;
     for (auto &c : cores)
       if (c.second > most) core = c.first, most = c.second;
-    l += fmt(" kmh=%.1f core=%d size=%dx%d limit=%s", way / o.n * 60 * 3.6, core, r.w, r.h, r.limit);
+    l += fmt(" kmh=%.1f core=%d size=%dx%d limit=%s x=%.1f z=%.1f", way / o.n * 60 * 3.6, core, r.w, r.h, r.limit, hero.p.x, hero.p.z);  // x, z: where he was in the end. Two runs of the same must agree
     if (s.ride >= 0 && hero.veh != car) l += " out=1";  // he has lost his car on the way
     if (broken) l += " broken=1";
     say(l);
