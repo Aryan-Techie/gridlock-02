@@ -2217,7 +2217,8 @@ static Prog makeProg(const char *name, const char *vs, const char *fs, const std
 // Side planes of a view volume; meshes are skipped chunk by chunk when they fall outside.
 struct Cull {
   vec4 p[5];
-  int n;
+  int n = 0;
+  Cull() = default;  // nothing is outside
   Cull(const mat4 &a, bool persp) : n(persp ? 5 : 4) {  // shadow volumes only use the four sides (casters may sit nearer the sun)
     const float *m = a.m;
     for (int i = 0; i < n; i++) {
@@ -4566,13 +4567,36 @@ struct Renderer {
     }
   }
 
+  // ---- a picture, in four steps -----------------------------------------------
+  // prepare: the light of this moment, what is to be seen and in which shape, and all of it on its way to the card. shadows: the maps of the sun, and the one of what keeps the rain off. drawPc: the
+  // picture itself. finish: the lists of this picture are empty again. Here is what the later steps need of the first one.
+  struct Shot {
+    mat4 P, VP, RVP;      // projection; the same with the camera before it; and that mirrored in the puddles
+    vec3 fwd, up, rcam;   // where he looks, what is above for him, and his eye as the puddles have it
+    Cull view;
+    float px, crude, reach;  // how large a detail has to be to show, for each metre of distance; the same in points of a shadow map; how far trees are models
+    bool lit, redo[CASC];    // is there a sun, and which of its maps are due
+    bool raining, mirror;    // mirror: some puddle is large enough in the picture to show the street itself
+    vec3 dry;                // round where the roofs are looked at
+    float plane;             // how high the water of those puddles stands
+    int rc[4];               // and the part of the picture they are in
+    bool any;                // some things are drawn thin
+    std::vector<Batch> inMain, inMirror, inSh[3], inThin[3];
+    std::vector<const GpuMesh *> all;  // the still city and what moves, the nearest first
+  };
+  static constexpr float REACH[CASC] = {12, 48, 175, 760};  // metres to each side of the middle of a shadow map
+  float fine(const Shot &s, int c) const { return REACH[c] / SM * s.crude; }  // how large a detail has to be to throw a shadow there
   // ground: how high the land lies below the eye
-  void render(const View &v, vec3 focus, float ground, GLuint outFb, int outW, int outH) {
+  Shot prepare(const View &v, vec3 focus, float ground) {
     clockStart();
-    mat4 P = mPersp(v.fov, (float)W / H, nearZ, farZ);
-    vec3 fwd = norm(v.at - v.eye), upv = v.up;
-    if (v.roll != 0) upv = qrot(qaxis(fwd, v.roll), upv);
-    mat4 Vm = mLook(v.eye, v.at, upv), VP = P * Vm;
+    Shot s;
+    s.P = mPersp(v.fov, (float)W / H, nearZ, farZ);
+    s.fwd = norm(v.at - v.eye), s.up = v.up;
+    if (v.roll != 0) s.up = qrot(qaxis(s.fwd, v.roll), s.up);
+    const mat4 Vm = mLook(v.eye, v.at, s.up);
+    s.VP = s.P * Vm;
+    const mat4 &VP = s.VP;
+    const vec3 fwd = s.fwd;
     environment();
     lampLights(v.eye);
     airLights(v.eye, fwd);
@@ -4580,13 +4604,14 @@ struct Renderer {
     lights.clear();
     sortInsts();
     // which shadow maps need work: the sun moves in steps of a thirtieth of a degree, the big maps take turns
-    static const float R[CASC] = {12, 48, 175, 760}, SNAP[CASC] = {0, 8, 24, 110};
+    static const float SNAP[CASC] = {0, 8, 24, 110};
     static const int WAIT[CASC] = {0, 0, 14, 45};
     vec3 ls = norm(vec3{sun.x, std::max(sun.y, .055f), sun.z});
     if (len(ls - shSun) > .0005f) shSun = ls;
     laps(Laps::LIGHT);
-    const bool lit = sunCol.y > .002f && !(omit & NO_MAPS);
-    bool redo[CASC] = {true, false, false, false};
+    const bool lit = s.lit = sunCol.y > .002f && !(omit & NO_MAPS);
+    bool *const redo = s.redo;
+    redo[0] = true, redo[1] = redo[2] = redo[3] = false;
     int budget = 1;
     for (int c = 0; c < CASC; c++) {
       Casc &k = cs[c];
@@ -4594,7 +4619,7 @@ struct Renderer {
       vec3 a = c == 0 ? focus : v.eye + flat(fwd) * (c == 1 ? 16.f : c == 2 ? 40.f : 0.f);
       if (c) a = {floorf(a.x / g + .5f) * g, c == 1 ? floorf(a.y / 6) * 6 : ground > 45 ? floorf(ground / g + .5f) * g : 0.f, floorf(a.z / g + .5f) * g};  // up in the hills the wide ones go along
       k.age++;
-      bool moved = len(a - k.at) > .01f, far = len(a - k.at) > R[c] * .4f;
+      bool moved = len(a - k.at) > .01f, far = len(a - k.at) > REACH[c] * .4f;
       if (c) {
         redo[c] = lit && (far || ((moved || k.ver != statVer || len(k.sun - shSun) > 1e-6f) && k.age > WAIT[c]));
         if (c >= 2 && redo[c] && !far && budget-- <= 0) redo[c] = false;
@@ -4604,37 +4629,37 @@ struct Renderer {
         k.sun = shSun;
         k.ver = statVer;
         k.age = 0;
-        k.M = sunView(a, shSun, R[c]);
+        k.M = sunView(a, shSun, REACH[c]);
       }
       fr.sh[c] = k.M;
     }
     laps(Laps::CHOICE);
     dyn.flow(moving, fr.sh);
     laps(Laps::SEND);
-    const bool raining = gEnv.rain > .02f || gEnv.wet > .02f;
-    vec3 ra{floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
+    s.raining = gEnv.rain > .02f || gEnv.wet > .02f;
+    const vec3 ra = s.dry = {floorf(v.eye.x / 10) * 10, 0, floorf(v.eye.z / 10) * 10};
     fr.rainM = mOrtho(-45, 45, -45, 45, 1, 460) * mLook(ra + vec3{0, 420, 0}, ra, {0, 0, -1});
     fr.rainP = {fr.envA.x * smooth(.2f, .45f, v.vhs) * .9f, 0, 0, 0};
-    const float plane = mirrorPlane(v.eye, fwd);
-    int rc[4];
-    const bool mirror = q().mirror && !lite && mirrorRect(VP, v.eye, rc) && rc[2] * rc[3] > refl.w * refl.h / 400;  // a puddle far off makes do with the sky and the fronts
+    const float plane = s.plane = mirrorPlane(v.eye, fwd);
+    const int *const rc = s.rc;
+    s.mirror = q().mirror && !lite && mirrorRect(VP, v.eye, s.rc) && rc[2] * rc[3] > refl.w * refl.h / 400;  // a puddle far off makes do with the sky and the fronts
     mat4 M;
     M.m[5] = -1;
     M.m[13] = 2 * plane;
-    mat4 RVP = P * Vm * M;
-    vec3 rcam{v.eye.x, 2 * plane - v.eye.y, v.eye.z};
-    const float px = 2 * tanf(v.fov * .5f) / H * std::max(q().small, lite ? 2.8f : 0.f) * (lite && !tier ? 1.3f : 1) * coarse, crude = std::max(q().crude, lite ? 6.f : 0.f);
-    auto TX = [crude](int c) { return R[c] / SM * crude; };
-    const Cull view(VP, true);
+    s.RVP = s.P * Vm * M;
+    s.rcam = {v.eye.x, 2 * plane - v.eye.y, v.eye.z};
+    const float px = s.px = 2 * tanf(v.fov * .5f) / H * std::max(q().small, lite ? 2.8f : 0.f) * (lite && !tier ? 1.3f : 1) * coarse;
+    s.crude = std::max(q().crude, lite ? 6.f : 0.f), s.reach = q().wood[1];
+    const Cull view = s.view = Cull(VP, true);
     hang(view, VP, v.eye);
-    std::vector<Batch> inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0), inMirror, inSh[3], inThin[3];
-    bool any = false;
-    for (auto &q : insts) any |= q.thin > 0;
-    if (any)
-      for (int k = 0; k < 3; k++) inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
-    if (mirror) inMirror = pick(Cull(RVP, true), rcam, px * 6, 0, 90);
+    s.inMain = pick(view, v.eye, px, 0, 1e9f, &veil, 0);
+    s.any = false;
+    for (auto &q : insts) s.any |= q.thin > 0;
+    if (s.any)
+      for (int k = 0; k < 3; k++) s.inThin[k] = pick(view, v.eye, px, 0, 1e9f, nullptr, k + 1);
+    if (s.mirror) s.inMirror = pick(Cull(s.RVP, true), s.rcam, px * 6, 0, 90);
     if (lit)
-      for (int c = 0; c < (tier ? 3 : 2); c++) inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, TX(c), 1e9f, nullptr, -1, c);
+      for (int c = 0; c < (tier ? 3 : 2); c++) s.inSh[c] = pick(Cull(fr.sh[c], false), v.eye, c ? .004f : 0.f, fine(s, c), 1e9f, nullptr, -1, c);
     laps(Laps::CHOICE);
     glBindBuffer(GL_ARRAY_BUFFER, ivb);
     if (!iv.empty()) glBufferData(GL_ARRAY_BUFFER, iv.size() * sizeof(InstV), iv.data(), GL_STREAM_DRAW);
@@ -4656,8 +4681,27 @@ struct Renderer {
     tex(TU_LDAT, GL_TEXTURE_2D, lDat);
     tex(TU_LIDX, GL_TEXTURE_2D, lIdx);
     tex(TU_REFL, GL_TEXTURE_2D, noise);
+    if (!parts.empty()) {
+      glBindBuffer(GL_ARRAY_BUFFER, partVb);
+      glBufferData(GL_ARRAY_BUFFER, parts.size() * sizeof(PartV), parts.data(), GL_STREAM_DRAW);
+    }
+    std::vector<const GpuMesh *> &all = s.all;
+    all = statics;
+    all.push_back(&dyn);
+    for (auto &q : fades)
+      if (auto at = std::find(all.begin(), all.end(), q.m); at != all.end()) all.erase(at);
+    {  // the nearest first, so that what lies behind them is dropped before it gets a colour
+      auto gap = [&](const GpuMesh *m) {
+        const vec3 d{std::max(0.f, fabsf(m->c.x - v.eye.x) - m->h.x), std::max(0.f, fabsf(m->c.y - v.eye.y) - m->h.y), std::max(0.f, fabsf(m->c.z - v.eye.z) - m->h.z)};
+        const float q = m == &dyn ? -1 : dot(d, d);
+        return m->shared && q > 640000 ? 1e12f : q;  // far off they stay in the order of their buffers, so that neighbours join
+      };
+      std::stable_sort(all.begin(), all.end(), [&](const GpuMesh *a, const GpuMesh *b) { return gap(a) < gap(b); });
+    }
     laps(Laps::SEND);
-
+    return s;
+  }
+  void shadows(const View &v, const Shot &s) {
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
@@ -4668,31 +4712,32 @@ struct Renderer {
     glEnable(GL_DEPTH_CLAMP);
     glViewport(0, 0, SM, SM);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, 0);
-    const float reach = q().wood[1];  // trees nearer than that are models; the two near maps get those, the others make do with the cards
-    if (lit)
+    const float reach = s.reach;  // trees nearer than that are models; the two near maps get those, the others make do with the cards
+    const bool *const redo = s.redo;
+    if (s.lit)
       for (int c = 0; c < CASC; c++) {
         const mat4 &M_ = fr.sh[c];
         if (c == 0 || c == 3 || (c == 2 && !tier)) {  // on Low nothing that moves casts a shadow farther away than some fifty metres
           if (!redo[c]) continue;
           glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
           glClear(GL_DEPTH_BUFFER_BIT);
-          cast(M_, true, c ? nullptr : &inSh[0], TX(c), v.eye, shSun, c ? 0 : reach, c ? 9 : 0);
+          cast(M_, true, c ? nullptr : &s.inSh[0], fine(s, c), v.eye, shSun, c ? 0 : reach, c ? 9 : 0);
           continue;
         }
         if (redo[c]) {
           glBindFramebuffer(GL_FRAMEBUFFER, keepFb[c - 1]);
           glClear(GL_DEPTH_BUFFER_BIT);
-          cast(M_, true, nullptr, TX(c), v.eye, shSun, c == 1 ? reach : 0);
+          cast(M_, true, nullptr, fine(s, c), v.eye, shSun, c == 1 ? reach : 0);
         }
         if (c == 2 && !redo[2] && (farTurn = !farTurn)) continue;  // what moves more than fifty metres away may do so every other picture
         glBindFramebuffer(GL_READ_FRAMEBUFFER, keepFb[c - 1]);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, smFb[c]);
         glBlitFramebuffer(0, 0, SM, SM, 0, 0, SM, SM, GL_DEPTH_BUFFER_BIT, GL_NEAREST);
         glBindFramebuffer(GL_FRAMEBUFFER, smFb[c]);
-        cast(M_, false, &inSh[c], 0, v.eye, shSun, 0, c);
+        cast(M_, false, &s.inSh[c], 0, v.eye, shSun, 0, c);
       }
-    if (raining && (len(ra - roofAt) > .1f || roofVer != statVer)) {
-      roofAt = ra;
+    if (s.raining && (len(s.dry - roofAt) > .1f || roofVer != statVer)) {
+      roofAt = s.dry;
       roofVer = statVer;
       glBindFramebuffer(GL_FRAMEBUFFER, roofFb);
       glViewport(0, 0, 512, 512);
@@ -4704,11 +4749,13 @@ struct Renderer {
     glDisable(GL_DEPTH_CLAMP);
     tex(TU_SHADOW, GL_TEXTURE_2D_ARRAY, smTex);
     tex(TU_E, GL_TEXTURE_2D, roofTex);
-
-    if (!parts.empty()) {
-      glBindBuffer(GL_ARRAY_BUFFER, partVb);
-      glBufferData(GL_ARRAY_BUFFER, parts.size() * sizeof(PartV), parts.data(), GL_STREAM_DRAW);
-    }
+  }
+  void drawPc(const View &v, const Shot &s, GLuint outFb, int outW, int outH) {
+    const mat4 &P = s.P, &VP = s.VP, &RVP = s.RVP;
+    const vec3 fwd = s.fwd, upv = s.up, rcam = s.rcam;
+    const Cull &view = s.view;
+    const float px = s.px;
+    const std::vector<const GpuMesh *> &all = s.all;
     auto drawParts = [&](const mat4 &vp, vec3 cam, float w, float h, float soft) {  // soft: 1 when uZ holds the depth of what they are drawn over
       if (parts.empty() || omit & NO_FLOATS) return;
       common(part, cam, w, h);
@@ -4737,10 +4784,10 @@ struct Renderer {
         Prog &p = pr[f];
         common(p, cam, w, h);
         p.m("uVP", vp);
-        p.f("uPlane", mirror ? plane : -99.f);
+        p.f("uPlane", s.mirror ? s.plane : -99.f);
         p.f("uGust", gTime);
         if (f == FM_CUT || f == FM_BASE) burnt(p);
-        if (f == FM_CUT) trees(p, cam, {0, 0, 0}, reach);
+        if (f == FM_CUT) trees(p, cam, {0, 0, 0}, s.reach);
         solidSides(f, pr == low);
         if (pr == scene && swift[f][0].id) {
           play(p, swift[f], f, &b, [&](Prog &q) { common(q, cam, w, h), q.m("uVP", vp); });
@@ -4753,29 +4800,16 @@ struct Renderer {
       glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
       glDisable(GL_BLEND);
     };
-    static std::vector<const GpuMesh *> all;
-    all = statics;
-    all.push_back(&dyn);
-    for (auto &q : fades)
-      if (auto at = std::find(all.begin(), all.end(), q.m); at != all.end()) all.erase(at);
-    {  // the nearest first, so that what lies behind them is dropped before it gets a colour
-      auto gap = [&](const GpuMesh *m) {
-        const vec3 d{std::max(0.f, fabsf(m->c.x - v.eye.x) - m->h.x), std::max(0.f, fabsf(m->c.y - v.eye.y) - m->h.y), std::max(0.f, fabsf(m->c.z - v.eye.z) - m->h.z)};
-        const float q = m == &dyn ? -1 : dot(d, d);
-        return m->shared && q > 640000 ? 1e12f : q;  // far off they stay in the order of their buffers, so that neighbours join
-      };
-      std::stable_sort(all.begin(), all.end(), [&](const GpuMesh *a, const GpuMesh *b) { return gap(a) < gap(b); });
-    }
-    if (mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
+    if (s.mirror) {  // mirrored scene for the puddles; only the part of the screen that shows them is worth drawing
       full(refl);
       glEnable(GL_SCISSOR_TEST);
-      glScissor(rc[0], rc[1], rc[2], rc[3]);
+      glScissor(s.rc[0], s.rc[1], s.rc[2], s.rc[3]);
       glClearColor(0, 0, 0, 0);
       glClear(GL_DEPTH_BUFFER_BIT | GL_COLOR_BUFFER_BIT);
       glEnable(GL_CLIP_DISTANCE0);
       see(Cull(RVP, true), all, rcam, px * 6, 0, 260);
       float w = (float)refl.w, h = (float)refl.h;
-      opaque(low, RVP, rcam, w, h, inMirror);
+      opaque(low, RVP, rcam, w, h, s.inMirror);
       glDisable(GL_CLIP_DISTANCE0);
       drawSky(RVP, rcam, w, h);
       glEnable(GL_BLEND);
@@ -4809,7 +4843,7 @@ struct Renderer {
       glDrawBuffer(GL_COLOR_ATTACHMENT0);
       glDisable(GL_POLYGON_OFFSET_FILL);
     }
-    opaque(scene, VP, v.eye, fw, fh, inMain);
+    opaque(scene, VP, v.eye, fw, fh, s.inMain);
     if (!fades.empty()) {
       static const GLbitfield some[] = {0, 1, 9, 11, 15};
       glEnable(GL_SAMPLE_MASK);
@@ -4827,12 +4861,12 @@ struct Renderer {
     }
     auto thinly = [&](const std::function<void(const std::vector<Batch> &)> &draw) {
       static const GLbitfield some[] = {11, 9, 1};
-      if (!any) return;
+      if (!s.any) return;
       glEnable(GL_SAMPLE_MASK);
       for (int k = 0; k < 3; k++)
-        if (!inThin[k].empty()) {
+        if (!s.inThin[k].empty()) {
           glSampleMaski(0, some[k]);
-          draw(inThin[k]);
+          draw(s.inThin[k]);
         }
       glDisable(GL_SAMPLE_MASK);
     };
@@ -4864,9 +4898,9 @@ struct Renderer {
       common(scene[FM_PANE], v.eye, fw, fh);
       scene[FM_PANE].m("uVP", VP);
       if (swift[FM_PANE][0].id)
-        play(scene[FM_PANE], swift[FM_PANE], FM_PANE, &inMain, [&](Prog &q) { common(q, v.eye, fw, fh), q.m("uVP", VP); });
+        play(scene[FM_PANE], swift[FM_PANE], FM_PANE, &s.inMain, [&](Prog &q) { common(q, v.eye, fw, fh), q.m("uVP", VP); });
       else
-        play(FM_PANE), play(inMain, FM_PANE);
+        play(FM_PANE), play(s.inMain, FM_PANE);
       thinly([&](const std::vector<Batch> &b) { play(b, FM_PANE); });
     }
     glBlendFuncSeparate(GL_ONE, GL_ONE_MINUS_SRC_ALPHA, GL_ZERO, GL_ONE_MINUS_SRC_ALPHA);
@@ -4948,7 +4982,7 @@ struct Renderer {
     }
     tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msDep);
     tex(TU_A, GL_TEXTURE_2D, hdr.tex);
-    if (!(omit & NO_REFLECTIONS) && (raining || (river && !lite) || (fr.envA.x > .05f && q().shine && !lite))) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
+    if (!(omit & NO_REFLECTIONS) && (s.raining || (river && !lite) || (fr.envA.x > .05f && q().shine && !lite))) {  // wet streets, open water and, after dark, polished asphalt mirror what is on the screen
       tex(TU_C, GL_TEXTURE_2D_MULTISAMPLE, msCol);
       full(halfT);
       half.use();
@@ -5031,9 +5065,17 @@ struct Renderer {
     post.f("uFar", farZ);
     post.f("uCrisp", v.vhs > .01f || !tier ? 0.f : .065f);  // twice as much made the grain of the road flicker twice as much
     tri();
+  }
+  void finish() {
     halos.clear();
     clockStop();
     laps(Laps::AFTER);
+  }
+  void render(const View &v, vec3 focus, float ground, GLuint outFb, int outW, int outH) {
+    const Shot s = prepare(v, focus, ground);
+    shadows(v, s);
+    drawPc(v, s, outFb, outW, outH);
+    finish();
   }
   vec3 roofAt{1e9f, 0, 0};
   int roofVer = -1;
