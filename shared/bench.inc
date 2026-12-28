@@ -16,8 +16,8 @@
 //   tier=0             the quality, 0 to 2
 //   lite               with the last resort of the renderer
 //   floor              the city in flat colours under one light and nothing else, the least that can be drawn of it: how quick the game could be at best
-//   look=tex+sun+tone  in short shaders made of these pieces, see bench_looks.inc
-//   looks              the long form then tries what every such piece costs, and not the parts of a picture
+//   look=tex+sun+tone  in short shaders made of these pieces, see bench_looks.inc; look=simple and look=rich stand for two sets of them
+//   looks              the long form then tries what every such piece costs, beside the simple look, and not the parts of a picture
 //   near=150           nothing that stands farther away than so many metres
 //   far                the long form tries what lies near, in the middle and far away, kind by kind, and not the parts of a picture
 //   trace              more pictures of which every pass is timed by itself, for tools/phone/counters.py
@@ -26,10 +26,16 @@
 namespace trial {
 static const float RAD = PI / 180;
 static std::vector<std::string> told;  // all of it, for whoever wants to read it in the program
-static void say(const std::string &s) { told.push_back(s), fprintf(stderr, "BENCH %s\n", s.c_str()); }
+static bool aloud = true;               // it goes to the log as well
+static void say(const std::string &s) {
+  told.push_back(s);
+  if (aloud) fprintf(stderr, "BENCH %s\n", s.c_str());
+}
 static std::string plus(std::string &s, const char *k, double v, int digits = 2) { return s += fmt(" %s=%.*f", k, digits, v); }
 
 // ---- what it is asked for ----
+// Two of the looks of bench_looks.inc: about what a weak phone could show, and what a good one
+static const char *const SIMPLE = "tex+sun+above+haze+tone", *const RICH = "tex+sun+above+haze+tone+slant+tex2+lamps2+gloss";
 struct Order {
   bool deep = false, lite = false, far = false, looks = false, trace = false, quit = false;
   float scale = 0, near = 0;  // 0: as this kind of machine usually draws; everything
@@ -57,7 +63,7 @@ struct Order {
       const float x = (float)atof(v.c_str());
       if (k == "long") deep = true;
       if (k == "lite") lite = v != "0";
-      if (k == "floor") look = "flat+tone+one+nosky";
+      if (k == "floor") look = "flat+one+nosky";
       if (k == "look") look = v;
       if (k == "looks") looks = deep = true;
       if (k == "far") far = deep = true;
@@ -73,7 +79,8 @@ struct Order {
       w.clear();
       if (!*s) break;
     }
-    if (looks && look.empty()) look = "tex+sun+above+haze+tone";
+    if (look == "simple" || (looks && look.empty())) look = SIMPLE;
+    if (look == "rich") look = RICH;
   }
 };
 
@@ -226,29 +233,6 @@ static void listen(bool on) {
 #undef X
 }
 
-struct Target {  // what the renderer draws into, by the number of its framebuffer
-  GLuint fb;
-  std::string name;
-  int w, h;
-  const char *form;
-  int samples;
-};
-static std::vector<Target> targets(int pw, int ph) {
-  std::vector<Target> o;
-  auto add = [&](const ::Target &t, const std::string &n, const char *f) {
-    if (t.fb) o.push_back({t.fb, n, t.w, t.h, f, 1});
-  };
-  for (int c = 0; c < 4; c++) o.push_back({R.smFb[c], fmt("shadow%d", c), Renderer::SM, Renderer::SM, "d16", 1});
-  for (int c = 0; c < 2; c++) o.push_back({R.keepFb[c], fmt("keep%d", c + 1), Renderer::SM, Renderer::SM, "d16", 1});
-  o.push_back({R.roofFb, "roof", 512, 512, "d24", 1});
-  o.push_back({R.msFb, "scene", R.W, R.H, R.omit & NO_RESOLVE ? "look+d24" : "rgba16f+d32f", 4});
-  add(R.zT, "halfdepth", "r32f"), add(R.aoT, "occlusion", "rg16f"), add(R.aoB, "blur", "rg8"), add(R.airT, "air", "r11g11b10f"), add(R.hdr, "resolve", "rgba16f");
-  add(R.halfT, "half", "rgba16f"), add(R.ssrT, "reflections", "rgba16f"), add(R.refl, "mirror", "rgba16f"), add(R.eyeT, "meter", "rgba16f");
-  for (int i = 0; i < Renderer::BL; i++) add(R.bloom[i], fmt("glow%d", i + 1), "r11g11b10f");
-  o.push_back({0, "window", pw, ph, "rgba8", 1});
-  return o;
-}
-
 // ---- parts of a picture that can be left out or done in a simpler way ----
 struct Cost {  // of a picture: milliseconds of the graphics chip, of the processor by the clock and by what the game's thread worked, and that in millions of its cycles
   double chip = 0, draw = 0, work = 0, cycles = 0;
@@ -262,13 +246,20 @@ struct Cut {
   std::vector<Cost> with, without;  // turns, see Bench::turns()
   long calls = 0, tris = 0;         // what it saves
 };
-// Shaders with other words in them. The text is changed on its way to the driver, so that nothing in the game has to know of it.
+// Shaders with other words in them. The text is changed on its way to the driver, so that nothing in the game has to know of it. A shader that the driver does not take would end the game; here it
+// only costs the part or the look that it was made for, and the driver's complaint is told.
 typedef std::vector<std::pair<const char *, const char *>> Words;
 static const Words *words = nullptr;
 static std::vector<int> found;
-static PFNGLSHADERSOURCEPROC source_ = nullptr;
-static bool reword(const Words &w, const std::function<void()> &make) {  // false: one of the words is not in there any more
-  words = &w, found.assign(w.size(), 0), source_ = gw_glShaderSource;
+static std::string refused;
+static struct {
+  PFNGLSHADERSOURCEPROC source = nullptr;
+  PFNGLGETSHADERIVPROC shader = nullptr;
+  PFNGLGETPROGRAMIVPROC program = nullptr;
+} real_;
+static bool reword(const Words &w, const std::function<void()> &make) {  // false: one of the words is not in there any more, or the driver has refused what came of it
+  words = &w, found.assign(w.size(), 0), refused.clear();
+  real_.source = gw_glShaderSource, real_.shader = gw_glGetShaderiv, real_.program = gw_glGetProgramiv;
   gw_glShaderSource = [](GLuint s, GLsizei n, const GLchar *const *p, const GLint *) {
     std::string all;
     for (GLsizei i = 0; i < n; i++) all += p[i];
@@ -277,11 +268,27 @@ static bool reword(const Words &w, const std::function<void()> &make) {  // fals
       for (size_t at = 0; (at = all.find(q.first, at)) != std::string::npos; at += strlen(q.second)) all.replace(at, strlen(q.first), q.second), found[k]++;
     }
     const char *q = all.c_str();
-    source_(s, 1, &q, nullptr);
+    real_.source(s, 1, &q, nullptr);
+  };
+  gw_glGetShaderiv = [](GLuint s, GLenum what, GLint *o) {
+    real_.shader(s, what, o);
+    if (what != GL_COMPILE_STATUS || *o) return;
+    char log[300] = "";
+    glGetShaderInfoLog(s, sizeof log, nullptr, log);
+    refused += log, *o = 1;
+  };
+  gw_glGetProgramiv = [](GLuint p, GLenum what, GLint *o) {
+    real_.program(p, what, o);
+    if (what != GL_LINK_STATUS || *o) return;
+    char log[300] = "";
+    if (refused.empty()) glGetProgramInfoLog(p, sizeof log, nullptr, log);
+    refused += log[0] ? log : " it does not link", *o = 1;
   };
   make();
-  gw_glShaderSource = source_;
-  bool ok = true;
+  gw_glShaderSource = real_.source, gw_glGetShaderiv = real_.shader, gw_glGetProgramiv = real_.program;
+  bool ok = refused.empty();
+  std::replace(refused.begin(), refused.end(), '\n', ' ');
+  if (!ok) say("lost shader=\"" + refused.substr(0, 600) + "\"");
   for (size_t k = 0; k < w.size(); k++)
     if (!found[k]) ok = false, say(fmt("lost words=\"%.60s\"", w[k].first));
   return ok;
@@ -334,7 +341,7 @@ static void storeOn(Samples how, GLenum colour, GLenum depth) {
     if (const GLenum other = z ? store.depth : store.colour) f = other;
     if (store.how == FOUR) return store.image(t, n, f, w, h, fix);
     gw_glTexImage2D(GL_TEXTURE_2D, 0, (GLint)f, w, h, 0, z ? GL_DEPTH_COMPONENT : GL_RGBA, f == GL_RGBA8 ? GL_UNSIGNED_BYTE : f == GL_DEPTH_COMPONENT24 ? GL_UNSIGNED_INT : GL_FLOAT, nullptr);
-    for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gw_glTexParameteri(GL_TEXTURE_2D, p, GL_NEAREST);
+    for (GLenum p : {GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER}) gw_glTexParameteri(GL_TEXTURE_2D, p, z ? GL_NEAREST : GL_LINEAR);  // the last pass of a look stretches it over the screen
   };
   gw_glBindTexture = [](GLenum t, GLuint i) { store.bind(t == GL_TEXTURE_2D_MULTISAMPLE && store.how != FOUR ? GL_TEXTURE_2D : t, i); };
   gw_glFramebufferTexture2D = [](GLenum b, GLenum a, GLenum t, GLuint i, GLint l) {
@@ -547,6 +554,29 @@ static std::vector<Cut> cuts(bool far) {
   return o;
 }
 
+struct Target {  // what the renderer draws into, by the number of its framebuffer
+  GLuint fb;
+  std::string name;
+  int w, h;
+  const char *form;
+  int samples;
+};
+static std::vector<Target> targets(int pw, int ph) {
+  std::vector<Target> o;
+  auto add = [&](const ::Target &t, const std::string &n, const char *f) {
+    if (t.fb) o.push_back({t.fb, n, t.w, t.h, f, 1});
+  };
+  for (int c = 0; c < 4; c++) o.push_back({R.smFb[c], fmt("shadow%d", c), Renderer::SM, Renderer::SM, "d16", 1});
+  for (int c = 0; c < 2; c++) o.push_back({R.keepFb[c], fmt("keep%d", c + 1), Renderer::SM, Renderer::SM, "d16", 1});
+  o.push_back({R.roofFb, "roof", 512, 512, "d24", 1});
+  o.push_back({R.msFb, "scene", R.W, R.H, store.colour == GL_RGBA8 ? "rgba8+d24" : store.colour == GL_R11F_G11F_B10F ? "r11g11b10f+d24" : store.colour ? "rgba16f+d24" : "rgba16f+d32f", store.how == ONE ? 1 : 4});
+  add(R.zT, "halfdepth", "r32f"), add(R.aoT, "occlusion", "rg16f"), add(R.aoB, "blur", "rg8"), add(R.airT, "air", "r11g11b10f"), add(R.hdr, "resolve", "rgba16f");
+  add(R.halfT, "half", "rgba16f"), add(R.ssrT, "reflections", "rgba16f"), add(R.refl, "mirror", "rgba16f"), add(R.eyeT, "meter", "rgba16f");
+  for (int i = 0; i < Renderer::BL; i++) add(R.bloom[i], fmt("glow%d", i + 1), "r11g11b10f");
+  o.push_back({0, "window", pw, ph, "rgba8", 1});
+  return o;
+}
+
 // ---- what lies in the memory of the graphics chip ----
 // The driver itself is asked how large everything is. What it puts beside that for its own use nobody can ask.
 static void memory(const char *place, bool each) {
@@ -643,7 +673,7 @@ struct Toil {
 struct Result {
   const Spot *s = nullptr;
   int w = 0, h = 0;
-  double rate = 0, avg = 0, mid = 0, low = 0, chip = 0, steps = 0, scene = 0, driver = 0, swap = 0, work = 0;
+  double rate = 0, avg = 0, mid = 0, low = 0, chip = 0, steps = 0, scene = 0, driver = 0, swap = 0, work = 0, full = 0;  // full: see Bench::weigh
   const char *limit = "";
 };
 
@@ -748,7 +778,7 @@ struct Bench {
     c.gone = gwNow();
     c.mark = gwMark();
   }
-  static void close(std::vector<Shot> &q) {  // every mark is asked for once. A machine that cannot tell: the picture is done when it has been handed over
+  static void settleMarks(std::vector<Shot> &q) {  // every mark is asked for once. A machine that cannot tell: the picture is done when it has been handed over
     for (Shot &c : q)
       if (!(c.done = gwMarkTime(c.mark))) c.done = c.gone;
   }
@@ -779,7 +809,7 @@ struct Bench {
     }
     laps.on = false;
     const double all1 = gwWorked(true), n = o.n;
-    close(q);
+    settleMarks(q);
     std::vector<double> t;
     r.s = &s, r.w = R.W, r.h = R.H;
     double lag = 0;
@@ -912,7 +942,7 @@ struct Bench {
       }
       if (without) q.off();
     }
-    close(shots);
+    settleMarks(shots);
     if (!ok) return false;
     std::string at[2];
     for (size_t t = 0; t < o_.size(); t++) {
@@ -940,6 +970,20 @@ struct Bench {
     spread = n ? (v[n - 1] - v[0]) / 2 : 0;
     return m;
   }
+  // What the chip needs for a picture of a look at full speed. Left to itself it slows down as soon as it has time to spare, and then its milliseconds say nothing. So the picture is drawn behind a
+  // load that keeps the chip busy, in turns with one that lacks the main pass.
+  bool weigh(const Spot &s, Result &r) {
+    load.start(15);
+    Cut q{"nothing", "", [w = o.look] { looks.set(w + "+nothing"); }, [w = o.look] { looks.set(w); }};
+    const bool ok = turns(s, q);
+    load.n = 0;
+    if (!ok) return false;
+    double a, b;
+    const double all = quick(q.with, 0, a), main = all - quick(q.without, 0, b);
+    r.full = std::max(0., all - load.ms);
+    say(fmt("weight place=%s chip=%.2f main=%.2f spread=%.2f load=%.2f", s.name, r.full, main, sqrt(a * a + b * b), load.ms));
+    return true;
+  }
   void count(long &calls, long &tris) {
     calls = tris = 0;
     listen(true), tap.begin(Tap::COUNT);
@@ -953,8 +997,7 @@ struct Bench {
     if (cut.empty()) {
       cut.push_back({"lines100", "ALL THE LINES", [] {}, [] {}, 1, true, {}, {}});
       cut.push_back({"lines55", "55 % OF THE LINES", [] {}, [] {}, .55f, true, {}, {}});
-      for (auto &q : looks.tries(o.look))
-        cut.push_back({q.first, q.first, [w = q.second] { looks.set(w); }, [w = o.look] { looks.set(w); }, 0, Looks::remakes(o.look, q.second), {}, {}});
+      for (auto &q : looks.tries(o.look)) cut.push_back({q.name, q.say, [w = q.words] { looks.set(w); }, [w = o.look] { looks.set(w); }, 0, looks.remakes(o.look, q.words), {}, {}});
     }
     for (Cut &c : cut) c.with.clear(), c.without.clear();
     std::vector<Cost> whole;
@@ -983,7 +1026,7 @@ struct Bench {
       plus(l, KEY[i], quick(whole, i, d[0]));
       if (!i) plus(l, "spread", d[0]);
     }
-    say(l + fmt(" calls=%ld triangles=%ld size=%dx%d", calls, tris, R.W, R.H));
+    say(l + fmt(" calls=%ld triangles=%ld size=%dx%d load=%.2f", calls, tris, R.W, R.H, o.looks ? load.ms : 0));
     if (std::find(deep.begin(), deep.end(), &s) == deep.end()) deep.push_back(&s);
     for (Cut &q : cut) {
       if (q.with.empty()) continue;
@@ -1098,17 +1141,20 @@ struct Bench {
   }
 
   // ---- all of it ----
+  struct Before {  // everything that will be changed, to put it back
+    Front menu;
+    Env sky;
+    int tier, seat[2];
+    float scale, budget;
+    bool lite, off;
+  };
+  std::unique_ptr<Before> was;
   // The window lends its picture; the size may change while this runs. pump lets it see to what the system wants, and says false when the program is to end.
-  void run(const int &pw_, const int &ph_, std::function<bool()> pump_) {
+  void open(const int &pw_, const int &ph_, std::function<bool()> pump_) {
     pw = &pw_, ph = &ph_, pump = std::move(pump_);
     on = true, key = broken = shown = false;
     all.clear(), saved.clear(), deep.clear(), told.clear();
-    // Everything that will be changed, to put it back.
-    const Front menu = front;
-    const Env sky = gEnv;
-    const int before = R.tier, seat[2] = {cam.mode, mcam.mode};
-    const float scale = R.scale, budget = R.budget;
-    const bool lite = R.lite, off = saves.off;
+    was.reset(new Before{front, gEnv, R.tier, {cam.mode, mcam.mode}, R.scale, R.budget, R.lite, saves.off});
     saves.off = true;  // from here on nothing is written
     SaveData d;
     d.jobs = (1u << DEF_N) - 1;  // all jobs are done, so nobody rings
@@ -1122,8 +1168,8 @@ struct Bench {
     if (o.tier >= 0) R.choose(o.tier);
     tier = R.tier;
     R.budget = 1e9f, R.lite = false;
-    if (!o.look.empty() && looks.ready()) looks.set(o.look);
     if (o.near > 0) R.unseen = {~0u, o.near, 1e9f};
+    if (!o.look.empty() && looks.ready()) looks.set(o.look);
 #ifdef __ANDROID__
     const float usual = .8f;
     const int many = 48;
@@ -1134,9 +1180,32 @@ struct Bench {
     share = o.scale > 0 ? o.scale : usual;
     if (!o.n) o.n = many;
     skew = gwNow() - std::chrono::duration<double>(Laps::Clock::now().time_since_epoch()).count();
-    say(fmt("begin version=3 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
-            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, looks.now.empty() ? "own" : looks.now.c_str(), o.near, o.n, gwNow(), loaded));
     gwHold(false);
+  }
+  void close() {  // back to the title, as if nothing had happened
+    looks.end();
+    R.omit = 0, R.unseen = Unseen(), game.plain = false;
+    gwHold(true);
+    for (auto &q : dresses)
+      for (Prog &p : *q) glDeleteProgram(p.id);
+    dresses.clear(), cut.clear();
+    quiet();
+    saves.apply(saves.held);
+    front = was->menu;
+    front.title = true, front.page = Front::HOME, front.leg = -1, front.pageT = 0;
+    if (o.quit) front.quit = true;
+    gEnv = was->sky;
+    cam.mode = was->seat[0], mcam.mode = was->seat[1];
+    R.choose(was->tier);
+    R.scale = was->scale, R.lite = was->lite, R.budget = was->budget;
+    game.mode = Game::TITLE, game.in = Input(), game.acc = 0;
+    saves.off = was->off;
+    on = key = false;
+  }
+  void run(const int &pw_, const int &ph_, std::function<bool()> pump_) {
+    open(pw_, ph_, std::move(pump_));
+    say(fmt("begin version=4 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
+            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, looks.now.empty() ? "own" : looks.now.c_str(), o.near, o.n, gwNow(), loaded));
     static const char *const DEEP[] = {"title", "street", "times", "rain", "derby"};
     bool ok = true;
     for (const Spot &s : SPOTS) {
@@ -1146,15 +1215,12 @@ struct Bench {
       for (int again = 0; again < 3; again++) {  // once more if the window was gone for a moment
         r = Result();
         go(s);
-        ok = settle(s) && measure(s, r) && look(s);
+        ok = settle(s) && measure(s, r) && look(s) && (looks.now.empty() || o.deep || weigh(s, r));
         if (!ok || !broken) break;
       }
       if (r.s) memory(s.name, all.empty()), all.push_back(r);
       if (ok && o.deep && (!o.only.empty() || std::find_if(std::begin(DEEP), std::end(DEEP), [&](const char *n) { return !strcmp(n, s.name); }) != std::end(DEEP))) ok = dissect(s);
     }
-    looks.end();
-    R.omit = 0, R.unseen = Unseen(), game.plain = false;
-    gwHold(true);
     say(fmt("end at=%.6f%s", gwNow(), ok ? "" : " stopped=1"));
     shown = ok && !o.quit;
     for (size_t from = 0, p = 0; shown; p++) {
@@ -1171,22 +1237,7 @@ struct Bench {
       if (p) from += 17;
     }
     shown = false;
-    for (auto &q : dresses)
-      for (Prog &p : *q) glDeleteProgram(p.id);
-    dresses.clear(), cut.clear();
-    // Back to the title, as if nothing had happened.
-    quiet();
-    saves.apply(saves.held);
-    front = menu;
-    front.title = true, front.page = Front::HOME, front.leg = -1, front.pageT = 0;
-    if (o.quit) front.quit = true;
-    gEnv = sky;
-    cam.mode = seat[0], mcam.mode = seat[1];
-    R.choose(before);
-    R.scale = scale, R.lite = lite, R.budget = budget;
-    game.mode = Game::TITLE, game.in = Input(), game.acc = 0;
-    saves.off = off;
-    on = key = false;
+    close();
   }
 };
 }  // namespace trial

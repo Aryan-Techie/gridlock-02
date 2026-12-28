@@ -93,6 +93,7 @@ static void suit(GLint &in, GLenum &f, GLenum &t) {
     case GL_R32F: case GL_R16F: f = GL_RED, t = GL_FLOAT; break;
     case GL_RG16F: f = GL_RG, t = GL_FLOAT; break;
     case GL_RG8: f = GL_RG, t = GL_UNSIGNED_BYTE; break;
+    case GL_RGBA8: t = t == GL_FLOAT ? GL_UNSIGNED_BYTE : t; break;
     case GL_DEPTH_COMPONENT24: f = GL_DEPTH_COMPONENT, t = GL_UNSIGNED_INT; break;
     case GL_DEPTH_COMPONENT16: f = GL_DEPTH_COMPONENT, t = GL_UNSIGNED_SHORT; break;
     default: break;

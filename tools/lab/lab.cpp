@@ -147,6 +147,7 @@ static const struct Test {
     {"sizes", "", false, [](const Args &) { return sizes(), 0; }},
     {"bench", "[words]", true, [](const Args &q) { return speedTest(q.word(2) ? q.word(2) : "short,n=8"), 0; }},
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
+    {"looks", "[place] [looks]", true, [](const Args &q) { return lookPictures(q.word(2) ? q.word(2) : "street", std::max(0, q.n - 3), q.a + 3), 0; }},
     {"shaders", "folder [game]", true, [](const Args &q) { return q.n > 2 ? (shaderTexts(q.word(2), !q.word(3)), 0) : 1; }},
 };
 }  // namespace lab
@@ -161,6 +162,7 @@ int main(int n, char **a) {
   }
   setenv("LAB_SELF", a[0], 1);
   if (!strcmp(test->name, "suite") && n != 3) return lab::suite(n - 2, a + 2);  // it starts the parts one after the other, each in a game of its own
+  if (!strcmp(test->name, "suite")) lab::suiteScreen(a[2]);
   if (test->looks || getenv("LAB_SEE")) {
     int w = 1280, h = 720;
     if (const char *z = getenv("LAB_SIZE")) sscanf(z, "%dx%d", &w, &h);

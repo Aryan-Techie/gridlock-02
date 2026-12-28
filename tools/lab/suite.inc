@@ -1333,6 +1333,7 @@ static void partDerby() {
 }
 // The speed test of the game itself, see speed.inc
 static void partBench() {
+  trial::aloud = false;
   GLuint ids[FM_N + 5];
   auto programs = [](GLuint *o) {
     for (int f = 0; f < FM_N; f++) o[f] = R.scene[f].id;
@@ -1395,12 +1396,106 @@ static void partBench() {
   court.must(!R.omit && !R.unseen.kinds && R.scale == scale && R.lite == lite && saves.off == off, "nothing stays left out, and the settings are the old ones");
   court.must(game.mode == Game::TITLE && front.title, "it ends on the title page");
   R.tier = tier;
+  trial::aloud = true;
+}
+// ---- the looks of the speed test: every one is taken by a driver, drawn, does what it says, and leaves nothing behind ----
+// Through OpenGL ES, with a stand-in for what phones have and Mesa has not (tile.inc). A piece whose picture looks the same with and without it would measure something else than it says.
+static void partLooks() {
+  static int w, h;
+  w = scr.w, h = scr.h;
+  auto &L = trial::looks;
+  auto things = [] {  // all that lies in the memory of the graphics chip, by kind
+    std::array<int, 4> n{};
+    static const char *const IS[] = {"glIsTexture", "glIsBuffer", "glIsProgram", "glIsFramebuffer"};
+    for (int k = 0; k < 4; k++)
+      if (const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL(IS[k]))
+        for (GLuint id = 1; id < 6000; id++) n[k] += is(id);
+    n[3] -= tile::helper != 0;  // that one is the lab's own
+    return n;
+  };
+  struct Drawn {
+    std::vector<uint8_t> px;
+    long calls = 0, tris = 0;
+    float other(const Drawn &o) const {  // share of the points that look different
+      size_t n = 0;
+      for (size_t i = 0; i + 2 < px.size(); i += 3) n += abs(px[i] - o.px[i]) > 2 || abs(px[i + 1] - o.px[i + 1]) > 2 || abs(px[i + 2] - o.px[i + 2]) > 2;
+      return (float)(3 * n) / px.size();
+    }
+  };
+  trial::aloud = false;
+  windowed(true);
+  bench.o = trial::Order();
+  bench.open(w, h, [] { return true; });
+  bench.share = 1;
+  auto draw = [&](const std::string &look) {
+    Drawn d;
+    tile::did = {};
+    bench.count(d.calls, d.tris), readPicture();
+    d.px = drawn;
+    court.must(shotStats.error == 0, fmt("%s: no OpenGL error (%x)", look.c_str(), shotStats.error));
+    return d;
+  };
+  // What is to be seen of each: '=' nothing at all, 'x' something, 't' fewer triangles as well. By day beside the river, where the sun reaches the ground, and at night among the lamps
+  static const struct { const char *place, *look; char is; } SEEN[] = {
+      {"fast", "less_tex", 'x'},   {"fast", "less_sun", 'x'},    {"fast", "less_above", '='},  {"fast", "less_haze", 'x'},   {"fast", "more_bi", 'x'},      {"fast", "more_slant", 'x'},  {"fast", "more_tex2", 'x'},
+      {"fast", "more_gloss", 'x'}, {"fast", "more_one", 'x'},    {"fast", "more_first", '='},  {"fast", "more_x2", 't'},     {"fast", "more_x4", 't'},      {"fast", "more_to500", 't'},  {"fast", "more_to150", 't'},
+      {"fast", "more_nosky", 'x'}, {"fast", "more_nomaps", '='}, {"fast", "more_noleaves", 't'}, {"fast", "more_pairs", '='}, {"fast", "more_fours", '='},   {"fast", "plain", 'x'},       {"fast", "sun0", 'x'},
+      {"fast", "sun4", 'x'},       {"fast", "post", 'x'},        {"fast", "wide", 'x'},        {"fast", "corner", 'x'},      {"fast", "rich", 'x'},         {"fast", "nothing", 't'},     {"times", "less_above", 'x'},
+      {"times", "more_lamps2", 'x'}, {"times", "more_lamps4", 'x'}, {"times", "more_lamps8", 'x'}, {"times", "more_lampsgrid", 'x'}, {"times", "corner4", 'x'}, {"times", "rich", 'x'}};
+  for (const char *place : {"fast", "times"}) {
+    for (const trial::Spot &s : trial::SPOTS)
+      if (!strcmp(s.name, place)) bench.go(s), bench.settle(s);
+    for (int k = 0; k < 4; k++) game.draw(bench.view, 0, 0, w, h, 1);  // the wide shadow maps have had their turn
+    const Drawn own = draw("the game's own picture");
+    const std::array<int, 4> had = things();
+    court.must(L.ready() && L.set(trial::SIMPLE), "the simple look is there");
+    const Drawn simple = draw("simple");
+    court.want(fmt("%s, brightness of the simple look", place), shotStats.mean, 20, 190);
+    auto all = L.tries(trial::SIMPLE);
+    if (*place == 'f') court.least("looks that are tried", (float)all.size(), 38), all.push_back({"floor", "", "flat+one+nosky"});
+    for (auto &q : all) {
+      char is = 0;
+      for (auto &e : SEEN)
+        if (!strcmp(e.place, place) && q.name == e.look) is = e.is;
+      if (!is && *place != 'f') continue;  // once is enough for a shader to be taken
+      const std::string n = fmt("%s, %s", place, q.name.c_str());
+      if (!L.set(q.words)) {
+        court.must(false, n + ": the driver takes its shaders");
+        continue;
+      }
+      const Drawn d = draw(n);
+      const float other = d.other(simple);
+      if (is == '=') court.most(n + ": share of the picture it changes", other, 0);
+      if (is == 'x' || is == 't') court.least(n + ": share of the picture it changes", other, .0001f);
+      if (is == 't') court.most(n + ": triangles, against the simple look", (float)d.tris / simple.tris, .995f);
+      const bool rate = q.name == "more_pairs" || q.name == "more_fours" || q.name == "rich_fours";
+      court.must((int)tile::did.coarse.size() == rate && (!rate || tile::did.coarse.count(R.msFb)), n + (rate ? ": points share a colour in the main pass alone" : ": every point has a colour of its own"));
+      court.must(!tile::did.stored && !tile::did.fetched, n + fmt(": what is in the tile stays there (depth stored %d times, a target fetched back %d times)", tile::did.stored, tile::did.fetched));
+      court.want(n + ": times the four samples became one", (float)tile::did.merged, q.name == "more_one" || q.name == "floor" ? 0 : 1, q.name == "more_one" || q.name == "floor" ? 0 : 1);
+    }
+    L.end();
+    const Drawn again = draw("the game's own picture afterwards");
+    court.most(fmt("%s, share of the game's own picture that is not as before", place), again.other(own), 0);
+    court.must(again.calls == own.calls && again.tris == own.tris, "it takes as many calls and triangles as before");
+    court.must(things() == had, "nothing of the looks stays in the memory");
+  }
+  bench.close();
+  windowed(false);
+  court.want("shaders that a driver has refused, or words that were not found", (float)said("lost").size(), 0, 0);
+  // and the whole way through it, as a phone goes
+  speedTest("looks,n=4,rounds=1,only=times,parts=less_tex+more_x2+rich");
+  court.must(!scr.error(), "no OpenGL error on the way");
+  court.want("milliseconds that the load takes which keeps the chip awake", (float)trial::load.ms, 8, 25);
+  court.want("looks tried in the long form", (float)said("without").size(), 3, 3);
+  court.want("shaders that a driver has refused, or words that were not found", (float)said("lost").size(), 0, 0);
+  trial::aloud = true;
 }
 static const struct Part {
   const char *name;
   void (*f)();
   bool looks;  // draws pictures: only with LAB_SEE=1
   bool alone;  // holds the whole game against the clock on the wall: nothing may run beside it
+  bool phone;  // draws small pictures as a phone does; always, where there is Mesa
 } PARTS[] = {
     {"eyes", partEyes, true},  // the longest first, so that they do not come last when the others are done
     {"ground", partGround, true},
@@ -1422,6 +1517,7 @@ static const struct Part {
     {"kerb", partKerb},
     {"lots", partLots},
     {"holes", partHoles},
+    {"looks", partLooks, false, false, true},
     {"bench", partBench},
     {"feet", partFeet},
     {"save", partSave},
@@ -1431,6 +1527,15 @@ static const struct Part {
 };
 // The parts by name; none: all of them. Each plays in a game of its own: what one leaves behind cannot spoil the next, and one that crashes does not hide the others.
 // They run side by side, one for each core.
+static bool mesa() {
+  static const bool is = dlopen("libEGL.so.1", RTLD_NOW);
+  return is;
+}
+static void suiteScreen(const char *part) {  // before the game starts: what this part wants to be drawn with
+  for (auto &p : PARTS)
+    if (p.phone && !strcmp(p.name, part))
+      for (auto &q : {std::make_pair("LAB_SEE", "1"), std::make_pair("LAB_ES", "1"), std::make_pair("LAB_TIER", "0"), std::make_pair("LAB_SIZE", "480x216"), std::make_pair("LIBGL_ALWAYS_SOFTWARE", "1")}) setenv(q.first, q.second, 1);
+}
 static int suite(int n, char **want) {
   if (n == 1) {
     for (auto &p : PARTS)
@@ -1443,7 +1548,7 @@ static int suite(int n, char **want) {
   }
   std::vector<const Part *> side, alone_;
   for (auto &p : PARTS)
-    if (n ? std::any_of(want, want + n, [&](const char *w) { return !strcmp(w, p.name); }) : !p.looks || getenv("LAB_SEE")) (p.alone ? alone_ : side).push_back(&p);
+    if (n ? std::any_of(want, want + n, [&](const char *w) { return !strcmp(w, p.name); }) : (!p.looks || getenv("LAB_SEE")) && (!p.phone || mesa())) (p.alone ? alone_ : side).push_back(&p);
   std::string bad;
   std::mutex say;
   auto playPart = [&](const Part &p) {

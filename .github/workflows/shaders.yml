@@ -37,10 +37,20 @@ jobs:
         if: steps.malioc.outputs.there
         run: |
           if ! LAB_B=1 bash tools/lab/lab.sh > build.log 2>&1; then echo "::error title=build::$(grep -m6 -A3 error build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; fi
-          bash tools/lab/lab.sh shaders work/texts game > texts.txt 2>&1 || { echo "::error title=texts::$(head -c 3500 texts.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+          bash tools/lab/lab.sh shaders work/texts > texts.txt 2>&1 || { echo "::error title=texts::$(head -c 3500 texts.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - name: the game
         if: steps.malioc.outputs.there
         run: python3 tools/shaders/malioc.py -k game -o work/reports --notes "the game at LOW," work/texts
+      # and the short shaders of the speed test (shared/bench_looks.inc). A step of its own for every chip, for GitHub shows no more than ten notes of one
+      - name: the looks on the owner's chip
+        if: always() && steps.malioc.outputs.there
+        run: python3 tools/shaders/malioc.py -k looks -c Mali-G615 -o work/reports --notes "the looks," work/texts
+      - name: the looks on a weak chip
+        if: always() && steps.malioc.outputs.there
+        run: python3 tools/shaders/malioc.py -k looks -c Mali-G57 -o work/reports --notes "the looks," work/texts
+      - name: the looks on an old chip
+        if: always() && steps.malioc.outputs.there
+        run: python3 tools/shaders/malioc.py -k looks -c Mali-G52 -o work/reports --notes "the looks," work/texts
       - uses: actions/upload-artifact@v4
         if: always() && steps.malioc.outputs.there
         with:

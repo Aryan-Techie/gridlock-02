@@ -22,11 +22,11 @@ static int writeTexts(const std::string &dir, GLuint prog, const std::string &na
   }
   return (int)n;
 }
-static const char *const FAMILY[FM_N] = {"base", "ground", "wall", "rich", "cut", "pane"};
 static void shaderTexts(const std::string &dir, bool looks) {
   const std::string game = dir + "/game", look = dir + "/looks";
   mkdir(dir.c_str(), 0755), mkdir(game.c_str(), 0755);
   std::map<GLuint, std::string> name;
+  static const char *const FAMILY[FM_N] = {"base", "ground", "wall", "rich", "cut", "pane"};
   for (int f = 0; f < FM_N; f++) name[R.scene[f].id] = FAMILY[f], name[R.low[f].id] = std::string("mirror ") + FAMILY[f];
   const std::pair<const char *, const Prog *> OTHER[] = {{"depth", &R.depth}, {"depth cut", &R.depthCut}, {"sky", &R.sky}, {"particles", &R.part}, {"rain", &R.rainP}, {"depth resolve", &R.linz}, {"half", &R.half},
                                                          {"reflections", &R.ssr}, {"reflection mean", &R.ssrAvg}, {"reflection mix", &R.ssrMix}, {"air light", &R.air}, {"halos", &R.haloP}, {"resolve", &R.resolve},
@@ -40,22 +40,25 @@ static void shaderTexts(const std::string &dir, bool looks) {
   printf("%d texts of the game\n", n);
   if (!looks) return;
   mkdir(look.c_str(), 0755);
-  if (!trial::looks.ready()) gwFail("the looks cannot be made");
-  n = writeTexts(look, trial::looks.last[0].id, "last pass, copy") + writeTexts(look, trial::looks.last[1].id, "last pass, colours") + writeTexts(look, trial::looks.sky.id, "sky");
+  auto &L = trial::looks;
+  if (!L.ready()) gwFail("the looks cannot be made");
+  n = writeTexts(look, L.last[0].id, "last pass, copy") + writeTexts(look, L.last[1].id, "last pass, colours") + writeTexts(look, L.sky[0].id, "sky");
   trial::Order o;
   o.read("looks");
-  std::vector<std::pair<std::string, std::string>> all = trial::looks.tries(o.look);
-  all.insert(all.begin(), {"", o.look});
+  auto all = L.tries(o.look);
+  all.insert(all.begin(), {{"", "", "flat"}, {"", "", o.look}});
   std::map<std::string, int> seen_;
   for (auto &q : all) {
-    const std::string w = trial::Looks::look(q.second).shader;
+    const std::string w = L.look(q.words).shader;
     if (seen_[w]++) continue;
-    const auto d = trial::Looks::dress(q.second);
-    if (!d) gwFail(("this look cannot be made: " + q.second).c_str());
-    const std::string at = look + "/" + (w.empty() ? "flat" : w.substr(1));
+    const auto d = L.dress(q.words);
+    if (!d) gwFail(("this look cannot be made: " + q.words).c_str());
+    const std::string at = look + "/" + w.substr(1);
     mkdir(at.c_str(), 0755);
-    for (int f = 0; f < FM_N; f++) n += writeTexts(at, (*d)[f].id, FAMILY[f]), glDeleteProgram((*d)[f].id);
+    n += writeTexts(at, (*d)[FM_WALL].id, "solid") + writeTexts(at, (*d)[FM_CUT].id, "cut") + writeTexts(at, (*d)[FM_PANE].id, "glass");
+    L.drop(*d);
   }
+  L.end();
   printf("%d texts of %zu looks\n", n, seen_.size());
 }
 }  // namespace lab

@@ -67,7 +67,7 @@ def ask(malioc, chip, path, keep):
 
 
 def tables(malioc, chip, texts, keep):
-    """{path: text} -> the lines of the table for this chip, and the complaints. Equal texts are asked about once, and those of one folder that cost the same share a line."""
+    """{path: text} -> the lines of the table for this chip, and the complaints. Equal texts are asked about once and share a line, as do those of one folder that cost the same."""
     first, code = {}, {}
     for p, t in texts.items():
         code[p] = (p[-5:], hashlib.sha1(t.encode()).hexdigest())
@@ -79,24 +79,27 @@ def tables(malioc, chip, texts, keep):
         if keep:
             os.makedirs(os.path.join(keep, chip), exist_ok=True)
         answer = dict(zip(first, pool.map(one, first.values())))
-    bad, group = [], {}
+    bad, group, also = [], {}, {}
     for p in texts:
         a = answer[code[p]]
+        if os.path.dirname(first[code[p]]) != os.path.dirname(p) and not isinstance(a, str):  # it stands in the line of the first folder that has it
+            also[first[code[p]]] = also.get(first[code[p]], 0) + 1
+            continue
         if isinstance(a, str):
             bad.append('%s, %s: %s' % (chip, p, a))
             continue
         folder, name = os.path.split(p[:-5])
         for line in a:
-            group.setdefault((p[-5:] == '.vert', line, folder), []).append(name)
+            group.setdefault((p[-5:] == '.vert', line, folder), []).append((name, p))
     out = []
     for vert in (False, True):
         rows = [(k, n) for k, n in group.items() if k[0] == vert]
         if not rows:
             continue
         out.append('%-34s %5s %5s %5s %5s %-3s| %5s %5s %5s %5s |  r   s   h' % ('CORNERS' if vert else 'POINTS', 'A', 'LS', 'V', 'T', '', 'A', 'LS', 'V', 'T'))
-        for (_, (half, far, limit, near, regs, spill, small, flags), folder), names in sorted(rows, key=lambda r: -max(x or 0 for x in r[0][1][1])):
-            same = set(names) if len(names) > 4 else ()
-            label = (folder + ': ' if folder else '') + (', '.join(names[:3]) + ' and %d more' % (len(same) - 3) if same else ', '.join(names)) + (' ' + half if half else '')
+        for (_, (half, far, limit, near, regs, spill, small, flags), folder), owners in sorted(rows, key=lambda r: -max(x or 0 for x in r[0][1][1])):
+            names, more = [n for n, _ in owners], sum(also.get(p, 0) for _, p in owners)
+            label = (folder + ': ' if folder else '') + (', '.join(names[:3]) + ' and %d more' % (len(names) - 3) if len(names) > 4 else ', '.join(names)) + (' (+%d)' % more if more else '') + (' ' + half if half else '')
             out.append('%-34s %5s %5s %5s %5s %-3s| %5s %5s %5s %5s | %2d %3s %3s %s' % (label, *map(number, far), limit, *map(number, near), regs, spill or '-', '-' if small is None else small, ' '.join(flags)))
     return [l.rstrip() for l in out], bad
 

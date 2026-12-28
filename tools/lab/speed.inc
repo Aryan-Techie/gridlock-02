@@ -1,12 +1,60 @@
 // lab bench [words]: the speed test of the game (shared/bench.inc), played in the lab. How long things take here says nothing about it. But it has to get to every place, show the same there
 // every time, leave out what it says it leaves out, and put everything back as it was.
 namespace lab {
+// The test draws into the window, and here is none: what it draws goes to the picture of the lab instead. With LAB_PICS and a real OpenGL there is one of every place, taken where the measuring
+// of it ends.
+static PFNGLBINDFRAMEBUFFERPROC toWindow = nullptr;
+static void windowed(bool on) {
+  if (!scr.w || on == !!toWindow) return;
+  if (!on) {
+    gw_glBindFramebuffer = toWindow, toWindow = nullptr;
+    return;
+  }
+  toWindow = gw_glBindFramebuffer;
+  gw_glBindFramebuffer = [](GLenum t, GLuint f) { toWindow(t, f ? f : scr.fb); };
+}
 static void speedTest(const std::string &words) {
-  static const int w = 1280, h = 720;
+  static int w, h;
+  w = scr.w ? scr.w : 1280, h = scr.w ? scr.h : 720;
   bench.o = trial::Order();
   bench.o.read((words + ",quit").c_str());  // or it waits for somebody who has read the results
-  bench.run(w, h, [] { return true; });
+  windowed(true);
+  size_t heard = 0;
+  bench.run(w, h, [&] {
+    for (; scr.w && heard < trial::told.size(); heard++)
+      if (const std::string &l = trial::told[heard]; !l.compare(0, 11, "span place=")) grab("bench_" + l.substr(11, l.find(' ', 11) - 11));
+    return true;
+  });
+  windowed(false);
   front.quit = false;
+}
+// lab looks [place] [looks]: a place of the speed test as the game draws it, then in the simple and the rich look and in all that are tried against them, or in those that are named (tex+sun+haze).
+// One picture each, called after what is different.
+static void lookPictures(const char *place, int n, char **want) {
+  static int w, h;
+  w = scr.w, h = scr.h;
+  bench.o = trial::Order();
+  auto &L = trial::looks;
+  windowed(true);
+  bench.open(w, h, [] { return true; });
+  for (const trial::Spot &s : trial::SPOTS) {
+    if (strcmp(s.name, place)) continue;
+    bench.go(s), bench.settle(s);
+    if (!L.ready()) gwFail("the looks cannot be made");
+    auto all = n ? decltype(L.tries("")){} : L.tries(trial::SIMPLE);
+    if (!n) all.insert(all.begin(), {{"own", "", ""}, {"simple", "", trial::SIMPLE}, {"floor", "", "flat+one+nosky"}});
+    for (int i = 0; i < n; i++) all.push_back({want[i], "", want[i]});
+    for (auto &q : all) {
+      if (!L.set(q.words)) continue;
+      for (int k = 0; k < 3; k++) {
+        game.draw(bench.view, 0, 0, w, h, 1);
+        if (getenv("LAB_EACH")) grab(fmt("each_%d_%s", k, q.name.c_str()));
+      }
+      grab(fmt("look_%s_%s", place, q.name.c_str()));
+    }
+  }
+  bench.close();
+  windowed(false);
 }
 // What the test has said: the lines of one kind, each as its words behind the name
 struct Said {
