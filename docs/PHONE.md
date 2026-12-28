@@ -37,6 +37,7 @@ Put several questions into one parcel, and go on with work that does not hang on
 One worker at a time. The next step starts when the last one is checked, joined and pushed, and GitHub's three runs (suite, windows, android) are green.
 
 ### 1. Finish the measuring tools and write the design
+**Done on 28 December, except that parcel 1 waits for an app** (GitHub's machines are switched off). Design: `reports/phone_renderer.md`. Parcel: `reports/phone_parcel_1.md`.
 - Repair and finish `shared/bench_looks.inc` (marked unfinished: it compiles as C++, but none of its shaders has been through a driver). `reports/phone_measurements.md` says how to begin. After it `floor` must again give what it gave at commit 66a2d41.
 - Every look can be started from OPTIONS and shows its results on the page.
 - Check: speed test on Windows builds, the lab's part `suite bench`, `tools/phone/phone.sh`, pictures of the normal game before and after are the same.
@@ -45,7 +46,7 @@ One worker at a time. The next step starts when the last one is checked, joined 
 - **Do not wait for the answer.** Go on with step 2 along the design, and correct it when the numbers come.
 
 ### 2. The renderer
-In this order, each a commit of its own with pictures by day, at dusk, at night and in rain:
+`reports/phone_renderer.md` decides how; its section 12 deals these eight parts out into fifteen commits, each with the test that stays. In this order, with pictures by day, at dusk, at night and in rain:
 1. One main pass with four samples that never leave the tile, 32 bit colour, depth thrown away at the end; tone and colour in the material shader; text and buttons on top at full sharpness.
 2. Short shaders for materials: patterns baked into packed textures, sun with one shadow read, shade per corner or baked, sky light, haze. Within the budget of the design, no spilling, at most 32 registers. **And short ones for corners**: what stands still gets a program of its own (today every corner runs 691 steps for its place, a sketch needs 39), dents, crowds and wind one each; places of corners lie in a stream of their own, small numbers, small indices.
 3. Lamps, signs, windows and headlights at night. Night must be colourful and readable; Times Square is the test.
