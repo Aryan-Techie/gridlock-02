@@ -27,7 +27,7 @@ Order in the main pass: people, cars and things, near ones first; walls, fronts,
 | what is blended over it | .2 | .6 | .3 | .1 | .3 |
 | window with all text | 1.4 | 1.4 | 1.4 | .6 (720 lines) | .6 |
 | **sum** | **6.6** | **7.7** | **7.8** | **3.6** | **4.2** |
-| the same if a triangle still costs 18, and points a tenth more | 7.9 | 9.0 | 9.2 | 4.4 | 4.9 |
+| the same if a triangle still costs 18, in the shadow map too, and points a tenth more | 8.2 | 9.0 | 9.2 | 4.5 | 4.9 |
 | **may cost** | 11 | 11 | 11 | 4 to 4.5 | 4 to 4.5 |
 
 **Part by part, LOW** [E]: Mcycles of corners and points; thousands of triangles; calls; MB read and written. The shares of the picture that the points come from were counted in 28 places (street: ground 44 %, walls and things 27, cut out 13, fronts and towers 8, sky 4, people 3, cars 1) [C].
@@ -70,7 +70,7 @@ LOW has room even in the worst case, so it may give the owner's phone 90 to 100 
 
 ## 3. Programs
 The sketches lie in `phone_studies/sketches/phone/` (written by `make.py` beside it) and are counted in `phone/sketch-costs.txt` for G610, G57 and G52 [C]. All need 32 registers or fewer, none spills.
-**Seen once** (`phone/picture-sketches.jpg`): 40 of the 43 have drawn a street, a quay and a meadow that were made up for it, through OpenGL ES on Mesa's software driver, with invented patterns and the colours of `colour_water.md`. That is neither the city nor its look; it says that the sums are right. Windows had no lines round them, rooms varied, two bays did not look repeated, signs stood in the wet, water went from turquoise to blue. By day the far program and the near one differed by 1 of 255 in the mean. It also found what no compiler sees, all repaired: fronts got no light from the lamps, hills glowed, halos vanished, puddles had torn edges like specks, windows turned black when seen from above. Not drawn: `wet_sun`, `plain`, `shade_cut`.
+**Seen once** (`phone/picture-sketches.jpg`): 40 of the 43 have drawn a street, a quay and a meadow that were made up for it, through OpenGL ES on Mesa's software driver, with invented patterns and the colours of `colour_water.md`. That is neither the city nor its look; it only says that the formulas do what they are meant to do. Windows had no lines round them, rooms varied, two bays did not look repeated, signs stood in the wet, water went from turquoise to blue. By day the far program and the near one differed by 1 of 255 in the mean. It also found what no compiler sees, all repaired: fronts got no light from the lamps, hills glowed, halos vanished, puddles had torn edges like specks, windows turned black when seen from above. Not drawn: `wet_sun`, `plain`, `shade_cut`.
 Whatever is lit comes in up to three kinds: **sun** (two shadow maps), **dusk** (the far shadow map and the lamps), **lamp** (the lamp map alone). Bodies need two, for the processor hands them their lamp light.
 
 | Program | Draws | Texture reads for a point | Steps: sun / dusk / lamp (limit) | Corner: place + rest |
@@ -137,7 +137,7 @@ Between 12 and 9 degrees the near map shrinks to nothing, dark patches under fee
 - The light is carried 2 m into the houses, so that a wall reads what falls on the pavement before it; no shift in the shader.
 - On smooth walls the points of 1 m show as faint upright bands [S]; a pattern hides them, plain walls need two points more of softening when the map is put together.
 - Street, bridge deck and underground are three layers. The layer belongs to the draw: `cook` sorts by it beside the family. Rooms have a lamp share of 0 and their own light in the corners.
-- **No real lamp in any shader**, against the lead's decision g: a single one is 42 steps, A +.53, about 2.6 Mcycles at night, and front, cut and wet pass their limits [C, E]. Instead: headlights of his car, his torch and the six nearest cars are a fan of mesh on the road that brightens what lies there (blend: colour of the target, one), with the sharp edge they have today, one read and only where they lie. Blasts, sirens and shots are stamped into the map, up to 32 m high. Bodies get all of that from the processor with its direction.
+- **No real lamp in any shader**, against the lead's decision g: a single headlight is 32 to 42 steps, A +.38 to .53, about 2 to 2.6 Mcycles at night, and front, cut and wet pass their limits; even a ball of light without a direction is 16 steps and 1 Mcycle [C, E]. Instead: headlights of his car, his torch and the six nearest cars are a fan of mesh on the road that brightens what lies there (blend: colour of the target, one), with the sharp edge they have today, one read and only where they lie. Blasts, sirens and shots are stamped into the map, up to 32 m high. Bodies get all of that from the processor with its direction.
 
 **Haze, exposure, tone.** How much haze: at every point, from its depth. Its colour towards the sun: from the corner. Exposure: one number a picture from hour, weather and a ray upwards, eased over a second. Tone: all three channels are divided by one plus the brightest, so a hue stays what it is. The table of the last step (32 x 32 x 32) undoes that and applies what `FS_POST` does today, so phone and PC look alike until step 5 changes both; the processor fills it from some twenty numbers when they move. It gets 8 bits in sRGB, not the 10 of `colour_water.md`: the alpha is needed for the wet, and this format carries four samples everywhere. Against bands half a step of noise lies in sky, clouds and far haze.
 
@@ -202,7 +202,7 @@ Before: counted at the size of the phone's picture, main pass, thousands (street
 | river | 355 | 21 / 8 / 3 / 199 | 0 | 112 | 1 | 0 | **45** |
 
 The first number of the houses also holds whatever moves and is built anew for each picture.
-- **Houses near by**, which no study had looked at (`lab sizes skate` [C]): in the street the near tiles send 177 thousand triangles within 150 m, trees with them. 56 of them stand beyond 90 m and become boxes. Within 40 m 77 are sent, but only 24 can be seen: a piece of 16 m next to him goes out whole and in its finest form. So pieces of 8 m. A quarter of all is metal, stairs, rails and ladders; they become cut-out pictures. Together 60 instead of 177. Times Square and midtown send 44 and 35 today.
+- **Houses near by**, which no study looks at (`lab sizes skate` [C]): in the street the near tiles send 177 thousand triangles within 150 m, trees with them. 56 of them stand beyond 90 m and become boxes. Within 40 m 77 are sent, but only 24 lie in his view in the form that their distance asks for: a piece of 16 m next to him goes out whole and in its finest form. So pieces of 8 m. A quarter of all is metal, stairs, rails and ladders; they become cut-out pictures. Together 60 instead of 177. Times Square and midtown send 44 and 35 today.
 - **Cars:** 7,000 triangles to 8 m, 2,000 to 20, 600 to 45, 150 to 120, 60 beyond. In Times Square that is the largest saving, 188 to 50.
 - People: 1,800 triangles to 5 m, 700 to 15, 300 to 30, 120 to 60; beyond, and in the stands from 25 m, flat pictures. By the processor to 21 m, farther off by `folkTex`. One short program for all; faces are a page of 64 heads, so that no second program is needed.
 - Street trees: 120 cards to 12 m, 45 to 30, then portraits. Rain keeps its 5,000 drops, now of one triangle each: 1,400, as `actors.md` has it, looked like a drizzle [S]. Closed bodies leave out their backs (all backs together are worth 11 ms today [M]).
@@ -214,7 +214,7 @@ The first number of the houses also holds whatever moves and is built anew for e
 |---|---|---|---|
 | meant for | Helio G99, Dimensity 6300 at 60; Helio G85, Snapdragon 680 at 30 | the owner's phone | chips twice as quick as his |
 | may cost, Mcycles of his chip | 4 to 4.5 | 11 | 22 |
-| lines: aim, never below (rungs of 100, 90, 80, 72, 65, 58 % of the window) | 576, 480 | 864, 640 | all, 864 |
+| lines: aim, never below (rungs of 100, 90, 80, 72, 65, 58 % of the window) | 576, 470 (window of 720) | 864, 630 (of 1080) | all, 780 |
 | samples | 4 in the tile | 4 | 4 |
 | near tile, full boxes to | 60, 300 m | 90, 500 | 130, 900 |
 | parts smaller than so many points go | 5 | 4 | 2 |
@@ -328,7 +328,7 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 **Decided differently**
 | From | It said | Here | Why |
 |---|---|---|---|
-| the lead, g | two real lamps in the shader | none; beams as mesh on the road, blasts in the map | 42 steps, A +.53 for one |
+| the lead, g | two real lamps in the shader | none; beams as mesh on the road, blasts in the map | 2 to 2.6 Mcycles for one |
 | the lead, f | shadow map chosen in the corner | at the point | a triangle across the border would read nonsense; 5 steps |
 | `colour_water.md` | 10 bits into the table | 8 bits in sRGB | alpha is needed for the wet |
 | `seam.md`, sketches a to c | haze from the corner | amount at the point, colour from the corner | long roads |
