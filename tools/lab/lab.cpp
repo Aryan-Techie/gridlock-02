@@ -24,6 +24,7 @@
 #include "derby.inc"
 #include "extras.inc"
 #include "faces.inc"
+#include "every.inc"
 #include "speed.inc"
 #include "texts.inc"
 #include "suite.inc"
@@ -94,6 +95,7 @@ static const struct Test {
     {"flight", "", false, [](const Args &) { return flight(), 0; }},
     {"tour", "[hour] [rain] [names]", true, [](const Args &q) { return tour(q.num(2, 15), q.num(3, 0), std::max(0, q.n - 4), q.a + 4), 0; }},
     {"see", "[places]", true, [](const Args &q) { return see(q.n - 2, q.a + 2), 0; }},
+    {"every", "[hour] [rain] [names]", true, [](const Args &q) { return every(q.num(2, 15), q.num(3, 0), std::max(0, q.n - 4), q.a + 4), 0; }},
     {"what", "x y z yaw pitch", false, [](const Args &q) { return what({q.num(2, 0), q.num(3, 1.7f), q.num(4, 0)}, q.num(5, 0), q.num(6, 0)), 0; }},
     {"folk", "[hour]", true, [](const Args &q) { return folk(q.num(2, 15)), 0; }},
     {"faces", "[hour] [first] [what]", true, [](const Args &q) { return facePictures(q.num(2, 15), q.whole(3, 1), q.word(4)), 0; }},

@@ -188,11 +188,11 @@ static struct Tap {
   std::vector<Pass> pass;
   std::vector<int> times;     // by framebuffer: how often it has had its turn
   double spent[T_N] = {}, last = 0;
-  long calls[T_N] = {};
+  long calls[T_N] = {}, early = 0;  // early: bytes that are sent before there is a target, which is most of them: bodies, places of things, lamps, smoke
   GLuint fb = 0;
   bool busy = false, quick = false;
   void begin(How h) {
-    how = h, pass.clear(), times.clear(), fb = ~0u;
+    how = h, pass.clear(), times.clear(), fb = ~0u, early = 0;
     std::fill(spent, spent + T_N, 0.), std::fill(calls, calls + T_N, 0L);
   }
   void close() {
@@ -229,9 +229,7 @@ static struct Tap {
     const long t = (mode == GL_TRIANGLES ? n / 3 : mode == GL_TRIANGLE_STRIP ? n - 2 : 0) * times_;
     p.calls++, p.figures += times_, p.tris += t, p.quick += quick * t;
   }
-  void send(long n) {
-    if (!pass.empty()) pass.back().sent += n;
-  }
+  void send(long n) { (pass.empty() ? early : pass.back().sent) += n; }
   static long texel(GLenum f, GLenum t) {
     return (f == GL_RED || f == GL_DEPTH_COMPONENT ? 1 : f == GL_RG ? 2 : f == GL_RGB ? 3 : 4) * (t == GL_FLOAT ? 4 : t == GL_UNSIGNED_SHORT || t == GL_SHORT || t == GL_HALF_FLOAT ? 2 : 1);
   }
@@ -1007,7 +1005,7 @@ struct Bench {
     };
     still(Tap::COUNT);
     const std::vector<Pass> one = tap.pass;
-    long calls = 0, tris = 0, placed = 0, quick_ = 0, sent = 0;
+    long calls = 0, tris = 0, placed = 0, quick_ = 0, sent = tap.early;
     std::vector<std::pair<double, int>> top;
     double spent = 0;
     for (auto &p : one) calls += p.calls, tris += p.tris, placed += p.placed, quick_ += p.quick, sent += p.sent;
