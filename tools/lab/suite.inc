@@ -1595,6 +1595,127 @@ static void partLooks() {
   court.want("shaders that a driver has refused, or words that were not found", (float)said("lost").size(), 0, 0);
   trial::aloud = true;
 }
+// ---- the corner of the phone's renderer: what slim() makes says what cook() and brew() have made ------------------------
+static void nasty() {
+  auto hold_ = [](const std::string &what, const Mesh &m, int ranges, bool lod = true, float fine = Slim::FINE) {
+    const Cooked c = cook(m, 0, lod);
+    const Slim s = slim(c, fine);
+    Held h;
+    if (hold(c, s, STILL, h, what) != s.ch.size()) h.wrong(h.order, "pieces that belong to nobody");
+    court.must(h.good(), what + ": " + h.say());
+    court.want(what + ": ranges", (float)s.r.size(), (float)ranges, (float)ranges);
+    court.must(s.i.size() == c.i.size(), what + ": as many indices as before");
+    return h;
+  };
+  hold_("nothing at all", Mesh(), 0);
+  hold_("one triangle", strip(3, 1), 1);
+  for (bool lod : {false, true}) {
+    const char *how = lod ? ", all levels of detail" : "";
+    hold_(fmt("65,536 corners in one piece%s", how), strip(65536, 1 / 512.f), 1, lod);
+    const Held over = hold_(fmt("65,537 corners in one piece%s", how), strip(65537, 1 / 512.f), 2, lod);
+    if (!lod) court.want("65,537 corners: what the triangle across the border shares is there twice", (float)(over.corners - over.given), 2, 2);
+  }
+  hold_("a pattern that runs on for 250 m", strip(51, 5, true), 1);
+  hold_("a band of 700 m", strip(141, 5, true), 3);
+  hold_("a triangle of 700 m among small ones", [] { Mesh m = strip(41, 5); m.v[0].p.x = -700; return m; }(), 1);
+  hold_("a triangle as long as a range", [] { Mesh m = strip(3, 1); m.v[2].p.x = 254.9f; return m; }(), 1);
+  hold_("far from the middle of the world, on odd places", [] { Mesh m = strip(400, .37f); for (Vtx &v : m.v) v.p = v.p + vec3{-7391.317f, 311.123f, 8599.77f}; return m; }(), 1);
+  Mesh two = strip(24, 1);  // every second triangle lies 400 m away: no range holds two that follow each other
+  for (int k = 0; k < 24; k += 3)
+    for (int j = 0; j < 3 && k % 6; j++) two.v[k + j].p.x += 400;
+  two.i.clear();
+  for (uint32_t k = 0; k < 24; k++) two.i.push_back(k);
+  const Held far_ = hold_("triangles that lie here and there by turns", two, 8);
+  court.want("triangles that lie here and there by turns: pieces", (float)far_.pieces, 8, 8);
+  // Several meshes one after the other share a range as long as there is room, and the pieces of each one are its own
+  Slimmer s;
+  std::vector<Cooked> c;
+  for (int k = 0; k < 5; k++) {
+    Mesh m = strip(41, 2);
+    for (Vtx &v : m.v) v.p.x += 80 * k;
+    c.push_back(cook(m, 0)), s.add(c.back(), {Slim::FINE, Slim::FINE, Slim::FINE});
+  }
+  const Slim all = s.done();
+  Held h;
+  Spots at;
+  size_t k = 0;
+  for (auto &q : c) k = hold(q, all, STILL, h, "five in one", k, &at, [](vec3) { return true; });
+  court.must(h.good() && k == all.ch.size(), "five meshes in one pair of buffers: " + h.say());
+  court.want("five meshes of 80 m: ranges", (float)all.r.size(), 2, 2);
+}
+// The checker itself: whatever is spoilt in a mesh that was good has to be found
+static void spoilt() {
+  Kit k;
+  for (auto &t : W.tile)
+    if (t->kind == TK_BLOCK && t->dist({796, 0, 640}) < 5 && k.mesh.i.empty()) World::buildNear(*t, k);
+  const Cooked c = cook(k.mesh, 16);
+  const Slim good = slim(c);
+  static const struct { const char *what; void (*f)(Slim &); } HOW[] = {
+      {"nothing", [](Slim &) {}},
+      {"a corner a step to the side", [](Slim &s) { s.p[s.p.size() / 2].x++; }},
+      {"an origin a step too high", [](Slim &s) { s.r.back().at.y += s.r.back().step.y; }},
+      {"two corners of a triangle the wrong way round", [](Slim &s) { std::swap(s.i[s.i.size() / 2 / 3 * 3], s.i[s.i.size() / 2 / 3 * 3 + 1]); }},
+      {"two triangles the wrong way round", [](Slim &s) { for (int j = 0; j < 3; j++) std::swap(s.i[300 + j], s.i[303 + j]); }},
+      {"a base that is one too high", [](Slim &s) { s.r[0].base++; }},
+      {"a piece that ends too soon", [](Slim &s) { s.ch[s.ch.size() / 2].n[0] -= 3; }},
+      {"a colour two steps too light", [](Slim &s) { uint8_t &q = s.v[s.v.size() / 3].c[1]; q += q < 128 ? 2 : -2; }},
+      {"a direction", [](Slim &s) { s.v[s.v.size() / 3].n ^= 1 << 12; }},
+      {"uv two steps off", [](Slim &s) { int16_t &q = s.v[s.v.size() / 3].uv[1]; q += q < 0 ? 2 : -2; }},
+      {"uv measured by another measure", [](Slim &s) { for (auto &q : s.v) if (q.n >> 30 == 3 && abs(q.uv[0]) > 9) { q.n &= 0x3fffffff; break; } }},
+      {"another material", [](Slim &s) { s.v[s.v.size() / 3].m[0] ^= 1; }},
+      {"another parameter", [](Slim &s) { s.v[s.v.size() / 3].m[1] ^= 1; }},
+      {"own light where there is none", [](Slim &s) { s.v[s.v.size() / 3].c[3] ^= 9; }},
+      {"paint that lies in its wall", [](Slim &s) { for (auto &q : s.p) if (q.w) { q.w = 0; break; } }}};
+  for (auto &q : HOW) {
+    Slim s = good;
+    q.f(s);
+    Held h;
+    hold(c, s, STILL, h, "spoilt");
+    court.must(h.good() == (&q == HOW), fmt("the checker looks at a block with %s wrong: %s", q.what, h.say().c_str()));
+  }
+}
+static void partPhone() {
+  tapGl();
+  nasty(), spoilt();
+  // Tiles of every kind with their neighbours, for that is where a crack would be
+  static const struct { const char *name; vec3 at; float r; } WHERE[] = {{"Midtown", {792, 0, 608}, 1},     {"Hell's Kitchen", {-88, 0, 0}, 1},    {"Times Square", {440, 0, 380}, 1},   {"Park Avenue", {1144, 0, 228}, 1}, {"the quay", {-440, 0, 304}, 1},
+                                                                        {"the East River", {1848, 0, 76}, 1}, {"the park", {528, 0, -1039}, 1},      {"the north end", {264, 0, -988}, 1}, {"the south end", {616, 0, 1064}, 1}, {"the bridge", {-598, 0, -760}, 1},
+                                                                        {"New Jersey", {-1435, 0, 525}, 1},   {"the hills", {-2596, 0, -34}, 40},    {"the lake", {-2262, 0, 262}, 40}};
+  Held all;
+  for (auto &w : WHERE) {
+    const auto t = tilesAround(w.at, w.r);
+    court.least(fmt("%s: tiles", w.name), (float)t.size(), 2);
+    Held h[2];
+    Spots at[2];
+    auto every_ = [](vec3) { return true; };
+    for (const Tile *q : t) h[0].add(tileHeld(*q, NEAR_, &at[0], every_)), h[0].add(tileHeld(*q, PANES, &at[0], every_)), h[1].add(tileHeld(*q, AFAR, &at[1], every_));
+    for (int far_ = 0; far_ < 2; far_++) {
+      const std::string n = std::string(w.name) + (far_ ? " from afar" : "");
+      court.must(h[far_].good(), n + ": " + h[far_].say());
+      court.most(n + ": a place is off by", (float)h[far_].metres * 1000, 1000 * (far_ ? World::steps(t[0]->kind) : Slim::FINE) / 2, " mm");
+      all.add(h[far_]);
+    }
+  }
+  {
+    Held h;
+    int n = 0;
+    for (auto &t : W.tile)
+      if (World::distant(t->kind) && n++ % 9 == 0) h.add(tileHeld(*t, AFAR));
+    court.must(h.good(), "water, ridges, massifs, the city beyond: " + h.say());
+  }
+  court.least("things in copies that have been looked at", (float)heldCopies.pieces, 1000);
+  court.must(heldCopies.good(), "things in copies: " + heldCopies.say());
+  court.most("things in copies: a place is off by", (float)heldCopies.metres * 1000, 1.3f, " mm");  // the largest is a piece of river of 169 m
+  const Held crowd_ = crowdHeld();
+  court.must(crowd_.good(), "the crowd: " + crowd_.say());
+  heldBodies = Held();
+  for (const char *p : {"midtown", "times", "cpark", "fair", "drive", "lake"}) bodiesAt(p);
+  court.least("triangles of all that moves that have been looked at", (float)heldBodies.tris, 50000);
+  court.must(heldBodies.good(), "whatever moves: " + heldBodies.say());
+  court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .75f);
+  court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
+  court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
+}
 static const struct Part {
   const char *name;
   void (*f)();
@@ -1627,6 +1748,7 @@ static const struct Part {
     {"feet", partFeet},
     {"save", partSave},
     {"models", partModels},
+    {"phone", partPhone},
     {"sound", partSound, false, true},
     {"cost", partCost, false, true},
 };

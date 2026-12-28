@@ -2691,6 +2691,7 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
     }
   });
 }
+#include "shared/phone_mesh.inc"
 struct InstV {
   float m[12];
   float tint[4];
@@ -2765,7 +2766,16 @@ struct GpuMesh {
     know(m);
     return true;
   }
-  void upload(const Mesh &m) { commit(cook(m, 0)); }  // small things that repeat; tiles are cooked with a grain
+#ifdef GRIDLOCK_LAB
+  static inline void (*shown)(const Cooked &, bool) = nullptr;  // the lab looks at every thing that is sent to be drawn in copies, and with true at all that moves
+  static void show(const Cooked &m, bool moves) { if (shown) shown(m, moves); }
+#else
+  static void show(const Cooked &, bool) {}
+#endif
+  void upload(const Mesh &m) {  // small things that repeat; tiles are cooked with a grain
+    const Cooked o = cook(m, 0);
+    show(o, false), commit(o);
+  }
   // Puts many meshes that stay for good into one pair of buffers, the parts of one family and one level side by side: neighbours that are seen together are drawn with a single call. Whoever
   // looks at the whole city from the mountain would need thousands of them otherwise.
   static void share(std::vector<Cooked> &src, const std::vector<GpuMesh *> &to) {
@@ -2802,7 +2812,7 @@ struct GpuMesh {
   void flow(const std::vector<const Mesh *> &parts, const mat4 *map) {  // all that moves
     static Cooked o;
     brew(parts, map, o);
-    commit(o, true);
+    show(o, true), commit(o, true);
   }
   void free() {
     if (vb && !shared) {
@@ -33012,6 +33022,8 @@ struct World {
     addTile(TK_RIDGE, 0, 1, 3400, 8540, -3000, 3000);
   }
   static bool distant(TileKind k) { return k == TK_WATER || k == TK_RIDGE || k == TK_MASSIF || k == TK_OUTER; }  // only ever seen from afar
+  // Metres to a step of the phone's corner (Slim), as a tile looks from afar: so fine that nobody sees it, and so coarse that a range holds a whole tile, or a few. Tiles that touch have the same, or a crack opens
+  static float steps(TileKind k) { return k == TK_RIDGE || k == TK_WATER ? 1 / 8.f : 1 / 64.f; }
   static void buildNear(const Tile &t, Kit &k) {
     switch (t.kind) {
       case TK_BLOCK:

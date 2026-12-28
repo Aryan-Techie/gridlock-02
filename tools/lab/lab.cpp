@@ -27,6 +27,7 @@
 #include "every.inc"
 #include "speed.inc"
 #include "texts.inc"
+#include "phone.inc"
 #include "suite.inc"
 
 namespace lab {
@@ -146,6 +147,7 @@ static const struct Test {
     {"portraits", "", true, [](const Args &) { return portraits(), 0; }},
     {"plants", "[hour]", true, [](const Args &q) { return plants(q.num(2, 15)), 0; }},
     {"cost", "[place]", false, [](const Args &q) { return cost(q.word(2)), 0; }},
+    {"phone", "", false, [](const Args &) { return phoneTable(), 0; }},
     {"sizes", "[place]", false, [](const Args &q) {
        if (!q.word(2)) return sizes(), 0;
        for (auto &p : PLACES)
@@ -180,6 +182,7 @@ int main(int n, char **a) {
   snd.begun = strncmp(test->name, "hear", 4) != 0;  // sounds are only made for the tests that record them
   if (const char *t = getenv("LAB_TIER")) R.tier = atoi(t);
   lab::cutShaders();
+  if (!strcmp(a[n > 2 && !strcmp(test->name, "suite") ? 2 : 1], "phone")) lab::watchMeshes();
   game.init();
   front.title = false;
   missions.done = missions.told = (1u << DEF_N) - 1;  // nobody rings while something else is being tried. A test of the story, or a new game, begins at the beginning again
