@@ -1,27 +1,320 @@
 # The phone's own renderer: the design
 
-28 December 2026, for step 2 of `../PHONE.md`. It decides; where a study in `phone_studies/` says something else, this file wins. **Being written: a section without numbers is not finished.**
-Every number says where it comes from: **[M]** measured on the owner's phone, **[C]** counted by a compiler, in the lab or in the code, **[S]** seen in pictures of the lab, **[E]** estimated or computed from the others. Nothing in here has been built or timed.
-Mcycles are millions of cycles of the owner's chip (Mali-G615 MC2, 1047 MHz [M]): a beat of 60 a second has 17.4. LOW may take 11, WEAK 4 to 4.5.
+28 December 2026, for step 2 of `../PHONE.md`. It decides. Where a study in `phone_studies/` says something else, this file wins; the reasons are in section 13. Nothing in it has been built or timed.
+**[M]** measured on the owner's phone. **[C]** counted: by the open compiler for Mali chips (`bash tools/shaders/mali.sh`, G610, next of kin to his G615), in the lab, or in the code. **[S]** seen in pictures of the lab. **[E]** estimated or computed from the others.
+Mcycles are millions of cycles of his chip (Mali-G615 MC2, 1047 MHz [M]). A beat of 60 a second has 17.4. LOW may take 11, WEAK 4 to 4.5.
 
 ## 0. How the prices were found
-Nineteen pictures with flat colours and four with a short shader were measured on the phone. A sum of three terms fits the nineteen to .3 Mcycles on the mean, .7 at worst:
-`Mcycles = 3.35 x corners put in place + 12.5 x corners of visible triangles + 2.96 x groups of 16 points` (each in millions, as a mean of the two cores) [E from M].
-- **A triangle** costs about 18 cycles that way: 1.9 corners to place, one to finish. That is today's long corner program with 64 registers.
-- **A point.** The short shader (223 steps, sums 1.86 in the table of `mali.sh`) gave 45.6, 54.3 and 30.8 pictures a second in the street, at speed and in the Mud Bowl. The same sum explains them within 3 %, Times Square within 10, if its points cost 8.7 to 9.5 Mcycles in a picture of 1.66 million points.
-- So the points of a picture at 80 % of the lines cost about **the largest of 4.9 A, 1.8 V and 3.5 T** Mcycles, where A, V and T are the means of the table (sums, numbers handed over from the corners, texture reads). A is firm to about a tenth. V and T are upper limits only: no measured picture hung on them. [E]
-- At 576 lines instead of 864 the same points cost .64 of that, not .44: the groups at the edges of small triangles stay. [E from M]
+Nineteen pictures with flat colours were measured with the counters of the chip. One sum fits them to .3 Mcycles on the mean, .7 at worst [E from M]:
+`3.35 x corners put in their place + 12.5 x corners of triangles that show + 2.96 x groups of 16 points` (per core).
+- **A triangle costs about 18 cycles** that way, in the street as in the Mud Bowl. That is today's corner program: 691 steps for the place, 478 to 830 for the rest, 64 registers [C]. The new ones have 42 and 70 to 150 with 32 registers and read 24 bytes, not 32. What such a triangle costs nobody has measured. **Assumed here: 10 cycles, somewhere between 6 and 18.** Of today's 691 steps a house walks only 53, so the gain is less than the ratio promises.
+- **Points.** The one short shader that was measured (223 steps; 45.6, 54.3 and 30.8 pictures a second in the street, at speed, in the Mud Bowl) fits the same sum within 3 % if its points cost 8.7 to 9.5 Mcycles; Times Square within 10 %. Its sums are 1.86 in the table of `mali.sh`. So the points of a picture at 80 % of the lines cost about **4.9 Mcycles x A**, A being the mean of that column, with the overlap and the small triangles of today. Texture reads (T) and numbers handed over from the corners (V) work beside the sums and cost less, as far as the measured passes show: at most 2.2 T and 1.0 V.
+- At 576 lines the same points cost .64 of that at 864, not .44: groups at the edges of triangles stay [E from M].
+- The last pass into the window as a bare copy with text and radar: 1.3 Mcycles [M].
+
+**What this foretells for parcel 1, so that it can be proved wrong:** the simple look 44 pictures a second in the street (41 to 48), the rich look 35 (32 to 38). `still` saves about 4 Mcycles there if a triangle falls to 10 cycles.
 
 ## 1. The picture in one page
+Four steps, and nobody reads the picture before the last one: **1.** the near shadow map, by day. **2.** One small job, at most one a picture: the far shadow map, one side of the small picture of the town, a piece of the clouds, or two video boards. **3.** The main pass, everything in it. **4.** The window: stretch, colours, text.
+Order in the main pass: people, cars and things, near ones first; walls, fronts, shops; ground and water; far city and hills; what is cut out; sky. Then what is blended: marks and beams of light on the ground, signs mirrored in the wet, panes, smoke, rims of light and halos, rain.
+
+| Mcycles [E] | LOW: street, day | Times Square, rain at night | midtown, dusk | WEAK: street | Times Square, rain |
+|---|---|---|---|---|---|
+| near shadow map | .45 | 0 | 0 | .2 | 0 |
+| small job, mean | .3 | .3 | .3 | .15 | .15 |
+| corners: thousands of triangles x 10 cycles | 170: 1.7 | 135: 1.35 | 170: 1.7 | 100: 1.0 | 80: .8 |
+| points of what is solid, or cut out | 2.9 | 4.3 | 4.6 | 1.7 | 2.4 |
+| what is blended over it | .2 | .5 | .3 | .1 | .3 |
+| window with all text | 1.4 | 1.4 | 1.4 | .6 (720 lines) | .6 |
+| **sum** | **6.9** | **7.9** | **8.3** | **3.75** | **4.25** |
+| the same if a triangle still costs 18, and points a tenth more | 8.6 | 9.4 | 10.1 | 4.7 | 5.1 |
+| may cost | 11 | 11 | 11 | 4 to 4.5 | 4 to 4.5 |
+| calls | 200 to 250 | 200 to 250 | 250 | 150 | 150 |
+| read / written, MB | 34 / 31 | 32 / 29 | 34 / 30 | 16 / 14 | 16 / 14 |
+
+Today the street takes 90 to 98 Mcycles, 890 calls, 743 thousand triangles with the shadow maps, and reads 440 and writes 340 MB [M].
+LOW has room even in the worst case, so it may give the owner's phone 90 to 100 % of the lines; that is decided by the numbers of parcel 2, not here. **WEAK stands or falls with the price of a corner.**
+
 ## 2. Passes and targets
+| Pass | Target | At its start | At its end | MB in / out [E] |
+|---|---|---|---|---|
+| near shadow map | 1024 x 1024, depth 16 | cleared | kept | 1 / 2.0 |
+| far shadow map, when the sun has moved half a degree or he 25 m, or a tile has come | the same, a second texture layer | cleared | kept | 2 / 2.0, about once a second while driving |
+| one side of the town | cube, 128 x 128, RGBA8; depth 16 | both cleared | colour kept, depth thrown away | .1 / .1 |
+| a piece of the clouds | 256 x 256 beside, then `glCopyTexSubImage2D` into the sheet | thrown away | kept | .3 / .5 |
+| two video boards | 256 x 128 each | thrown away | kept | .1 / .3 |
+| **main** | SRGB8_ALPHA8 texture, four samples by `glFramebufferTexture2DMultisampleEXT`; depth 24 as renderbuffer by `glRenderbufferStorageMultisampleEXT` | colour, depth **and stencil** cleared (a forgotten stencil makes Adreno load the old picture) | depth thrown away, colour kept as one sample | corners 16, textures 8, shadow maps 3 / corners 12, colour 6.6 |
+| window | what the system gives: 8 bits, no samples, no depth | thrown away | shown | 6.6 / 10.4 |
+
+- One target for the main pass, as large as the highest rung this phone uses. Lower rungs draw into a part of it (smaller viewport and scissor) and the last step reads that part. So a change of resolution makes nothing anew, and six targets of 39 MB are not needed.
+- The alpha of the picture is a message, not cover: how much the ground mirrors here. Everything else writes 0. Nothing is read back; the blending unit of the chip uses it (section 5).
+- No depth pass of walls, exposure, glow, occlusion, reflections on the screen, half-size pictures.
+- Small pictures and lamp maps are used one picture after they were made, never in the same one: PowerVR may read too early.
+
 ## 3. Programs
+The sketches lie in `phone_studies/sketches/phone/` (written by `make.py` beside it) and are counted in `phone/sketch-costs.txt` for G610, G57 and G52 [C]. All need 32 registers or fewer, none spills. None has drawn anything yet.
+Whatever is lit comes in up to three kinds: **sun** (two shadow maps), **dusk** (the far shadow map and the lamps), **lamp** (the lamp map alone). Bodies need two, for the processor hands them their lamp light.
+
+| Program | Draws | Texture reads for a point | Steps: sun / dusk / lamp (limit) | Corner: place + rest |
+|---|---|---|---|---|
+| **solid** | walls without windows, things in tiles | tile, shadow or lamps | 73 / 93 / 81 (110) | 42 + 95 to 129 |
+| ground | streets, pavements | tile, soft picture, light | 86 / 105 / 91 (110) | the same |
+| wet | the same in rain, and until they dry | tile, soft, light, town | 146 / - / 158 (170) | the same |
+| land | hills, lawns, earth | two tiles, light | 95 / - / 101 (110) | 42 + 113 |
+| **front** | houses near by, with rooms behind the glass | tile, room, light | 138 / 160 / 148 (170) | 42 + 111 to 143 |
+| tower | glass towers | tile, town, light | 161 / - / 167 (170) | 42 + 146 |
+| shop | shop windows | back wall, goods | 65 | 42 + 102 |
+| **cut** | signs, fences, leaves farther off | picture, light | 85 / 105 / 93 (110) | 42 + 95 to 129 |
+| sway | leaves to 25 m | the same | 85 / - / 93 (110) | 98 + 163 |
+| tree | trees from afar, cards | portrait twice | 89 (110) | 72 + 110 |
+| far, plain | houses beyond 90 m; far ground and roofs | tile; none | 126; 45 (170) | 42 + 108 |
+| piece, loose, crowd | things in many copies; people near; people far and in the stands | tile, shadow | 73 by day, 54 at night (120) | 49 + 153; 34 + 109; 74 + 211 |
+| paint, bent | lacquer, chrome, dark glass; dented cars | dirt, town, shadow | 124 by day, 102 at night (130) | 49 + 164; 70 + 197 |
+| pane | glass one sees through | town | 95 (130) | 42 + 57 |
+| water | rivers, lakes, pools | two waves, town, shadow | 151 (170) | 91 + 202 |
+| sky | dome of 250 triangles | colours, clouds | 19 (40) | 35 + 22 |
+| puff | smoke, dust, fire, marks, beams on the road | sheet | 27 (45) | 34 + 58 |
+| mirrored | signs and lamps upside down in the wet | page, ripples | 42 (45) | 42 + 52 |
+| halo; rain | lamps, sun, moon, stars, rims of signs; drops | disc; none | 17 (15); 6 (15) | 54 + 35; 207 + 150 |
+| **last** | the window | picture, colour table | 39 (45) | 13 + 13 |
+| shadow maps | everything; what is cut out | none; its picture | 0; 8 | the first number of each row |
+
+- 42 programs and about 7 for the shadow maps. Today's 34 have 200 to 32,000 steps for a point [C].
+- **Over a limit:** the corners of front at dusk (143) and tower (146) against 130, crowd (211) against 200, halo by 2 steps. Few corners, few points. No program for points that carries the picture is over.
+- Besides these: tape look, sharp focus and fade of the replay are a second form of `last`; the video boards, the clouds and the colours of the sky keep today's long shaders, cut out of `FS_SCENE` and `FS_SKY`, because they draw small pictures only.
+- One array of textures for each size, so that everything that shares a program is drawn without a change of texture: 1024 (ground), 512 (things, walls, fronts), 256 (clothes, hair, dirt), rooms, shops, signs, leaves, portraits. At most five textures in one program.
+- Numbers for a whole picture lie in one block of at most 32 vectors, so that the chip has them at hand. For a draw only its origin and its lamp level change.
+- **Handed over from corner to point: 14 to 33 numbers of 16 bits.** That unit is the narrowest on a G57 (V is 1.25 to 2.1 against .5 to 1.3 for the sums). Whoever adds one adds it there.
+
 ## 4. The corner
-## 5. Light, shadow, haze, sky, water, glass, wet streets, smoke, halos
+| Stream | Bytes | What |
+|---|---|---|
+| 1, place | 3 x 16 bit | place in the tile, steps of 1/256 m, origin on the same grid, so that neighbouring tiles leave no crack. Tiles higher than 250 m become two meshes; hills beyond the river take 1/32 m, ridges 1/4 m; a thing that repeats takes 1/32767 of its size |
+| | 16 bit | how far paint is pulled forward, or how much a leaf stirs |
+| 2, all else | 4 | way it faces, 10 bits each; 2 bits: its uv lies within one page, or repeats up to 32 times either way |
+| | 2 x 16 bit | uv, in repeats of its tile |
+| | 4 | colour as its root, already made linear and darkened as `VS_SCENE` does it now; own light |
+| | 4 | layer of its array; seed of the house, second ground or how much it mirrors; share of lamp light, home or office, or "takes the colour of the piece"; shade |
+| **together** | **24** (today 32) | indices 16 bit (today 32) |
+- Shadow maps read stream 1 alone, and so does the chip when it sorts triangles into its tiles.
+- **One function makes it:** `slim(const Cooked &)`, called on the worker after `cook`, and by `GpuMesh::commit`, `feed` and `share`. What builds the city does not change. `slim` also: picks layer and repeat by material, parameter and house; divides uv by the size of the tile; cuts a front into foot, middle and crown at whole floors; cuts a strip of 1.3 m of pavement along houses and of road along kerbs for the dirt; works out the shade.
+- **Shade** is what today's occlusion pass and the factor for streets in `ambient()` give: 1 under the open sky, .55 to .8 in a street by its width and the height above it, darker along the foot of a wall, in courts, under roofs. It also stands in for the shadow where no map reaches.
+- 16 bit indices hold for 65,536 corners; larger meshes are drawn in ranges with a base (`glDrawElementsBaseVertex`, else `glBindVertexBuffer` with an offset, both without a new vertex array).
+- What moves: things in copies keep a matrix of three rows, a tint, and get the light of the lamps on them (colour, direction): 72 bytes, with a divisor, not by `gl_InstanceID` (faulty on GE8320). People near by come from the processor: place from the eye in 32 bits, stream 2, light of the lamps: 32 bytes. Crowd: today's `folkTex`. Dents: seven by three by four knots in a texture that the chip blends itself, one read where it is nine now; how far the skin turns there is worked out once at the blow. Today's fine creases in the outline are lost beyond that; a crumpled tile takes their place.
+- What stands still and moves in no wind has the first program; leaves use `sway` only to 25 m.
+
+## 5. Light, and everything it falls on
+**Which light when.** Programs change only at moments when what changes is nought.
+| Kind | When | Sun or moon | Lamps |
+|---|---|---|---|
+| sun | sun higher than 9 degrees (until about 19:00); after dark where no lamp stands: hills, river, open country, by the moon | near map where it reaches, else the far one | none |
+| dusk | from 9 degrees to 1.5 below the horizon, about 55 minutes of the clock | far map alone: shadows are long and soft then | yes |
+| lamp | after that, and in rain at any hour | none; the moon only through the light from the sky | yes; by day the map is black |
+
+Between 12 and 9 degrees the near map shrinks to nothing, dark patches under feet and cars stay. The light of the lamps on the ground begins at 9 degrees with nought and has caught up with today's curve at 5; lamp glass and halos come as today. Rain takes the sun away first, over ten seconds, then the program changes.
+
+**Shadow.** Near map: 48 m wide, its middle 14 m before the eye, 4.7 cm a point, with everything that moves. Far map: 350 m wide, 34 cm a point, still things only; above 20 m over the ground it grows with the height up to 1,500 m, for then nothing is near. Which of them, the point decides (5 steps [C]): decided in the corner, a triangle across the border would read nonsense. One read with comparison, smoothed by the chip. The corner moves the place 5 cm along its normal against freckles. Beyond the far map the sun counts times the square of the shade; cars and people outside the near map have a dark patch.
+
+**Lamps.** One map seen from above, 256 x 256 points of 1 m round the eye, fixed to the world: colour as root, up to 4; alpha: up to which height it lights, 64 m at most. The processor puts it together (`night.md`, 2) and sends 256 KB a picture, three textures in turn. Boards, screens and shop windows light the street in it, which they do nowhere today.
+- The light is carried 2 m into the houses, so that a wall reads what falls on the pavement before it; no shift in the shader.
+- Street, bridge deck and underground are three layers. The layer belongs to the draw: `cook` sorts by it beside the family. Rooms have a lamp share of 0 and their own light in the corners.
+- **No real lamp in any shader**, against the lead's decision g: a single one is 42 steps, A +.53, about 2.6 Mcycles at night, and front, cut and wet pass their limits [C, E]. Instead: headlights of his car, his torch and the six nearest cars are a fan of mesh on the road that brightens what lies there (blend: colour of the target, one), with the sharp edge they have today, one read and only where they lie. Blasts, sirens and shots are stamped into the map, up to 32 m high. Bodies get all of that from the processor with its direction.
+
+**Haze, exposure, tone.** How much haze: at every point, from its depth. Its colour towards the sun: from the corner. Exposure: one number a picture from hour, weather and a ray upwards, eased over a second. Tone: all three channels are divided by one plus the brightest, so a hue stays what it is. The table of the last step (32 x 32 x 32) undoes that and applies what `FS_POST` does today, so phone and PC look alike until step 5 changes both; the processor fills it from some twenty numbers when they move. It gets 8 bits in sRGB, not the 10 of `colour_water.md`: the alpha is needed for the wet, and this format carries four samples everywhere. Against bands half a step of noise lies in sky, clouds and far haze.
+
+**Ground.** The tile, and one soft picture (brightness, puddles) against repetition. Covers, trenches, patches and cracks return as marks. In rain: darker, puddles where the soft picture is low, the town and the sky in them, stronger at a slant.
+**Signs in the wet.** After all solid things the boards that face the eye within 120 m are drawn again upside down at the road, 1.3 times as tall, from a page three sizes smaller, shaken by ripples; lamps, signals, head and tail lights as tall soft sprites. Blend: alpha of the target, one; no test of the depth. Cars and people have alpha 0 and so hide them. Rivers write their alpha too: bridge lamps make long columns.
+
+**Fronts.** One tile is two bays by two floors in true colours, eight styles in three or four kinds of wall, with feet and crowns of their own. Its alpha means glass and nothing else, and the colour of the frame goes on beneath the glass: there are never two masks that could disagree and draw a line round a window. The corner holds only how the colour of the house differs from the tile's. Behind the glass the number of the window chooses one of twelve rooms, lit or not against `uHomes` and `uOffice`, how strong and how warm. The higher one looks up, the more sky is mirrored, the lower, the more street. Narrow windows come in every second bay, not every third, so that two bays are enough. Far off windows go together in groups of 2, 4, 8, as today.
+**Shops.** Back wall and goods as two pictures that shift with the way one looks. **Glass towers** and **lacquer** mirror the town: a cube drawn from the bare boxes of the far city, big signs and sky at the eye's place, one side a picture and only when he has moved 2 m or the light has changed. So paint shows the real street, which it does not today.
+
+**Sky.** Clouds lie in a sheet that drifts by shifting where it is read, so nothing ticks when it is drawn anew. It is made in pieces by the long shader, which may cost ten times what it does today. Sun, moon and stars are sprites; one ray of the processor hides the glare of the sun.
+**Water.** Four waves lift the mesh, the same table for eye and boat (`colour_water.md`, 4); two layers of short waves; colour by depth in the corner, from the map of depths made at the start; the town mirrored; the path of the sun; foam within 8 m of anything solid. Bed, rings of rain and the look under water come with step 6.
+**Smoke, marks, halos, rain.** As `actors.md` 3 and `night.md` 4 say: one read each, light from the processor, smoke thin at the ground and near the eye because there is no depth to ask, halos added after the tone.
+
+**Where a face is too large for its corners.** Light on a flat face is the same all over it, so corners give it exactly. Both ways were compared in the lab with the looks of the speed test: in the street by day 3.4 of 100 points differ by more than 8 of 255, nearly all of them leaves [S]. What is not even across a face, and what is done:
+| What | Where it would show | Done |
+|---|---|---|
+| lamps | every street: with lamp light from the corners the road of Times Square goes dark [S] | read at every point |
+| amount of haze | long roads, river, hills | at every point |
+| colour of haze towards the sun | roads and water at a low sun; the error is largest near by, where haze is under 5 % | left |
+| mirrored ray, ray into a shop, place in a map | fronts of 60 m, water | handed over with its length, which changes evenly on a plane and so is exact; made a direction at the point |
+| how steeply one looks at a window | tall fronts near by: the border between street and sky in the panes lies wrong | left, it is a soft change |
+| dirt at walls and kerbs | pavements 60 m long | `slim` cuts a strip |
+| sway of light under trees, shade of courts | - | in the shadow map, in the shade |
+
+**What is lost, what gets better, and which picture decides** (all beside today's LOW, 14 h, 19:20, 22 h and rain)
+| Part | Lost against today's LOW | Better than today | Picture |
+|---|---|---|---|
+| ground | trenches and covers at their exact place, traffic painted on roads seen from the air (both return as marks) | signs mirrored at their place; no crawling grain | street, `wall`, `raintimes` |
+| fronts, shops | reveals that follow the sun, single sashes, side walls of shops | steady far off; rooms lit one by one stay | `lofts`, `parkave`, `sidenight` |
+| leaves | leaves as single ones beyond 12 m | three layers where eight lie now | `skate`, `cpark` |
+| cars | flakes, waves of the lacquer, creases sharp to the point | the real street in the paint | `midtown`, chase |
+| people | folds and weave beyond 6 m | lit from the right side after dark | `times`, `portraits` |
+| night | highlights of single lamps | boards and shops colour the street; three hues and more on the ground of Times Square | `times`, `sidenight` |
+| sky | grain in the clouds | clouds with bodies | `noon`, `quayeve` |
+| far city | fire escapes and cornices beyond 90 m | calm, no shimmer | `fromtop`, `airsouth`, Mud Bowl |
+| water | two of the small waves | clear colour by depth; the true skyline | `beach`, `quayeve`, `bridge` |
+| whole picture | glow round bright things (rims and halos stand in), darkening in corners by the screen, grain | 80 to 100 % of the lines with four samples, text always sharp | all |
+
 ## 6. The far city
-## 7. Figures and cars
+| Form | From, to | Made of | Triangles a block [E] |
+|---|---|---|---|
+| near tile | 0 to 90 m | today's mesh; bars, ladders, gratings and rails as cut-out pictures from 12 m on | - |
+| full boxes | 90 to 500 m | each house a box with its front, colour, height; cornice as a strip; tanks, stair heads, set-backs; trees as cards | 300 to 600 |
+| bare boxes | beyond | neighbours of like height joined; nothing under 3 m; trees as one low body | 80 to 150 |
+| towers over 150 m, bridges, gas works | everywhere | boxes at every distance, some 40 of them | 100 to 400 |
+- Today a far block has 1,437 triangles at its finest and all of it 1.7 million [C]; it is drawn 8 to 25 times finer than the rule for LOW asks.
+- Both box forms are built at the start for all 348 blocks, the shores and the city beyond, by a small builder of their own from the same plan (`plan`, `raise`), in one pair of buffers and some ten calls. Same tile, same colour, same shade as the near tile, so the brightness does not jump. Changes fade over .7 s by samples, as today (`SWAP`).
+- The world keeps building tiles within 150 m, for walls one can touch must be there; their mesh is made and sent only within 110 m and thrown away beyond 150.
+- **No pictures of blocks now.** They would take the Mud Bowl from about 145 to 80 thousand triangles, .65 Mcycles at 10 cycles, for two passes a picture, a store of 28 MB and three changes to hide. Asked again if parcel 2 says that triangles there are the limit.
+- Haze hides nothing by itself any more once step 5 clears the air; so the boxes must stand up to a clear noon.
+
+## 7. Triangles: people, cars, trees, houses
+Before: counted at the size of the phone's picture, main pass, thousands (street, Times Square, chase, Mud Bowl on the phone [M], the others in the lab [C]). After: [E], shapes and distances of `actors.md` 3.
+| Place | before | of it houses to 40 / 150 / 500 m / beyond | cars | plants | things | people | **after** |
+|---|---|---|---|---|---|---|---|
+| street, day | 440 | 95 / 52 / 41 / 60 | 47 | 32 | 58 | 18 | **170** |
+| Times Square | 400 | 57 / 20 / 13 / 52 | 188 | 8 | 13 | 17 | **135** |
+| chase | 378 | 37 / 25 / 10 / 81 | 105 | 14 | 53 | 9 | **115** |
+| Mud Bowl | 1,075 | 27 / 25 / 38 / 658 | 23 | 120 | 0 | 4, crowd 85 | **145** |
+| title | 608 | 3 / 1 / 23 / 469 | 6 | 76 | 0 | 1 | **65** |
+| rain | 359 | 31 / 20 / 13 / 128 | 94 | 27 | 25 | 9 | **100** |
+| driving fast | 280 | 35 / 14 / 9 / 72 | 85 | 29 | 16 | 10 | **90** |
+| river | 355 | 21 / 8 / 3 / 199 | 0 | 112 | 1 | 0 | **50** |
+- Largest saving in the streets: cars (7,000 triangles to 8 m, 2,000 to 20, 600 to 45, 150 to 120, 60 beyond) and houses within 40 m, which no study had looked at: 95 thousand in the street, mostly small parts in the family BASE. Bars and rails as cut-out pictures and parts under 4 points instead of 2.6 shall make 66 of them; that is the weakest number here.
+- People: 1,800 triangles to 5 m, 700 to 15, 300 to 30, 120 to 60; beyond, and in the stands from 25 m, flat pictures. By the processor to 21 m, farther off by `folkTex`. One short program for all; faces are a page of 64 heads, so that no second program is needed.
+- Street trees: 120 cards to 12 m, 45 to 30, then portraits. Rain: 1,400 drops of one triangle. Closed bodies leave out their backs (all backs together are worth 11 ms today [M]).
+- The radar's 26 to 34 thousand triangles become a small picture that is drawn again when he has moved 1 m or turned 2 degrees.
+
 ## 8. Levels
+`R.tier` stays 0 for all three, so the game code sees LOW and nothing in it changes; the level is a number of the phone's renderer alone.
+| | WEAK | LOW | STRONG |
+|---|---|---|---|
+| meant for | Helio G99, Dimensity 6300 at 60; Helio G85, Snapdragon 680 at 30 to 60 | the owner's phone | chips twice as quick as his |
+| may cost, Mcycles of his chip | 4 to 4.5 | 11 | 22 |
+| lines: aim, never below (rungs of 100, 90, 80, 72, 65, 58 % of the window) | 576, 480 | 864, 640 | all, 864 |
+| samples | 4 in the tile | 4 | 4 |
+| near tile, full boxes to | 60, 300 m | 90, 500 | 150, 900 |
+| parts smaller than so many points go | 5 | 4 | 2 |
+| near shadow map | 512 over 40 m, every second picture | 1024 over 48 m | 2048 over 64 m |
+| far shadow map | none, the shade of the corner | 1024 | 2048 |
+| ground | tile | and the soft picture | and relief, slant 4 |
+| wet ground | puddles, one colour of the sky | the town in it | the same, sharper |
+| rooms behind windows | 24 of 64 points | 24 of 128 | and the town in the glass |
+| lamp map | 128 points of 2 m, every second picture | 256 of 1 m | with four heights |
+| in the wet | signs as plain cards, 24 streaks | signs with their picture, all streaks | the same |
+| halos; glow | 60; none | 250; none | 250; from one small picture |
+| the town, each side | 64, every fourth picture | 128 | 256 |
+| sheet of clouds | 512 | 1024 | 2048 |
+| cars change shape at | -, 8, 25, 80 m | 8, 20, 45, 120 | 15, 35, 80, 200 |
+| people: best form to, flat from | 3 (one), 35 m | 5 (three), 60 | 8, 100 |
+| street trees: many cards, fewer, then portraits | -, 15 m | 12, 30 | 25, 60 |
+| rain, smoke | 700 drops, 150 puffs | 1,400, 300 | 4,000, 800 |
+| water | 2 waves, 1 layer | 4, 2 | 6, 3 and the bed |
+| tiles; signs | 6 MB; half size, 6x6 | 24 MB; 6x6 and 5x5 | 27 MB; 5x5 |
+| memory (PSS) | under 500 MB | under 700 | under 900 |
+
+People, cars, missions, places are the same in number at every level; only shapes and distances of shapes differ.
+First start: the street of the title page at 80 and 58 % of the lines, ten pictures each, by fences: level and rung are known from that (`pacing.md`, 5). In play the rung changes, never the level.
+
 ## 9. Other chips
+Needed: OpenGL ES 3.1. Everything else has a stand-in; the game asks at the start (`android/es.cpp`, `look`).
+| May be missing or faulty | Stands in |
+|---|---|
+| `EXT_multisampled_render_to_texture` | one sample; what is cut out by `discard`; one rung more if the time is there |
+| ASTC | ETC2, made from the same blocks at the first start and kept |
+| `glDrawElementsBaseVertex` (ES 3.2) | an offset with `glBindVertexBuffer` |
+| `EXT_texture_sRGB_decode` | a root in the last step, as sketched |
+| stored programs (crash on Adreno 4xx, 5xx) | compiled at each start |
+| `gl_InstanceID` (GE8320), reading the tile (Adreno), shading rate, timers, clip distances | never used |
+| a target read too early (PowerVR) | small pictures are used one picture later |
+| more than 13 textures at once (PowerVR) | at most five |
+| invalidating (Adreno 4xx loses draws) | off there |
+
 ## 10. Where it is connected
-## 11. Memory
-## 12. Order of building
-## 13. What is not known
+- **`R.phone`, fixed for the whole run:** true on Android; on the PC and in the lab only with `GRIDLOCK_PHONE=1`. Until the gate OPTIONS has an entry on the phone, NEW PICTURE or OLD PICTURE, that holds from the next start, and the speed test says on its page and in its lines which of them it has measured. Fixed, so that corners, programs and textures never exist twice.
+- **First cut, before anything new:** `Renderer::render` becomes `prepare` (environment, lamps, lists, choice of what is seen, sending), `shadows`, `drawPc`, `finish` (empties `halos`, `lights`, `bulbs`, `defN`). Then `phone ? drawPhone : drawPc`, and `shadows` in two forms.
+- **Common to both:** all game code, `front.paint`, `see`, `play`, `pick`, `cast`, `hang`, `Veil`, `Cull`, `cook`, `brew`, `inst`, `light`, `halo`, `defRow`, `FrameU`. **Asked for the path:** `GpuMesh::commit`, `feed`, `share`, `layout` (which corner is sent), `init`, `resize`, `choose`, `warm`, the governor (a rung is a viewport), the speed test.
+- `Chunk::fam` holds the program and the array: `famOf` gets a sister for the phone with 16 kinds. `see` and `play` work on them as they do on six.
+- Three files beside `bench_looks.inc`, included after `struct Renderer`: `shared/phone_mesh.inc` (`slim`, the table material to tile), `phone_glsl.inc` (the texts, put together from pieces as `make.py` does), `phone.inc` (targets, maps, small jobs, `drawPhone`).
+- Of the 22 traps in `seam.md` 6 these bite here: lists emptied inside `render` (1), `see` wipes `runs` (3), depth texts that `es.cpp` looks for (5), units of textures by name (6), soft edges only for the array `scene` (7), shared units and leaking blend (10, 12), tables of three by `tier` (15), programs finished in play if `warm` does not touch them (20).
+
+## 11. Memory, MB
+| | today | LOW [E] | WEAK [E] |
+|---|---|---|---|
+| targets of the picture | 112 [C] | 21 (100 % of the lines; 52 if the driver keeps four samples of depth) | 9 |
+| shadow maps, roof | 14 [C] | 5 | 2 |
+| town, clouds, boards, lamp maps, table | - | 10 | 3 |
+| signs | 291 [M] | 38 | 10 |
+| tiles, fronts, rooms, shops, faces (today: noise, wear, cloth) | 32 [C] | 24 | 6 |
+| leaves, portraits | 29 [C] | 11 | 5 |
+| letters | 14 [C] | 14 | 14 |
+| near city | 33 to 120 [M] | 30 to 60 | 15 to 25 |
+| far city | 128 [M] | 20 | 12 |
+| cars, people, animals, things | 30 to 50 [E] | 20 to 35 | 15 to 25 |
+| sent in every picture, three in turn | - | 5 | 4 |
+| pictures of the window | 31 [C] | 31 | 14 |
+| programs, lists of tiles, the driver itself | 60 to 75 [E] | 40 to 60 | 35 to 50 |
+| own heap | 341 to 375 [M] | 220 to 260 | 200 to 240 |
+| program, packs, system | 50 to 80 [M] | 50 to 80 | 50 to 80 |
+| **sum** | **1,241 to 1,332** [M] | **540 to 675** | **395 to 500** |
+
+The heap needs three small savings from `loading_memory.md` for that: voices read from their pack while they play (34), sounds as 16 bit numbers (20 to 35), the allocator asked to give back after loading (30 to 100). Without them LOW ends at 660 to 790.
+
+## 12. The order of building
+Each line is one commit or a few, builds, and leaves its test behind. After every one: `same.py` says that the PC picture is the same point for point at HIGH, MEDIUM and LOW, `mali.sh -m` that no program is over its limit, and the ten places (street, Times Square, midtown, `lofts`, `parkave`, `sidenight`, `cpark`, `quayeve`, `beach`, Mud Bowl) are looked at by day, dusk, night and in rain beside today's LOW.
+| # | What | Test that stays | Pictures that decide |
+|---|---|---|---|
+| 1 | `render` cut into four functions, nothing else | point for point, PC and OpenGL ES, all tours | - |
+| 2 | the bare path: switch, `slim`, everything with the program `plain`, main pass in the tile, last step, text | order and number of passes; every target cleared at its start and thrown away or kept as in section 2; corners within 1/256 m of the old ones; no GL error; memory | street, Mud Bowl |
+| 3 | baking: `BAKE` in `FS_SCENE`, `lab bake`, the packer and its unpacker | mean of a tile is a half to 1 %; left edge meets right, top meets bottom; error of packing | sheet of tiles beside today's surfaces from 2, 10 and 40 m |
+| 4 | solid, ground, land; both shadow maps; haze, exposure, tone | shadow of a post in the same place in both maps; brightness of a wall in sun and shade against today's | street, `parkave`, `cpark` |
+| 5 | front, tower, shop | in 50 houses as many bays and floors as today; share of lit windows is `uHomes` to 3 %; no point beside a window darker or lighter than frame and wall | `lofts`, `parkave`, `sidenight` |
+| 6 | cut, sway, tree | cover of a crown at 5, 20 and 60 m to 5 %; no flicker above today's | `skate`, `cpark` |
+| 7 | lamp map, dusk and lamp, bodies lit by the processor, beams, halos, rims | light at 100 places against `lampsOn` to a quarter; no light in a court behind a house; time of the processor | `times`, `sidenight`, 19:00 to 20:30 in ten steps |
+| 8 | wet, signs in the wet, rain | the mirror image of a sign stands under it to two points; none through a house | `raintimes`, `rainday` |
+| 9 | the town, paint, panes, sky | north of the cube is north; never read in the picture that draws it; clouds do not jump when a piece is new | midtown, `noon`, `quayeve` |
+| 10 | water | height drawn is height felt, to 1 cm | `beach`, `river`, `bridge` |
+| 11 | both forms of far houses, near tile to 90 m | mean brightness of a block in two forms to 3 % by day, 6 % at night; triangles as in section 7 | `fromtop`, `airsouth`, Mud Bowl |
+| 12 | cars, people, crowd, dents, trees, bars and rails in new shapes | outline before and after a change of shape: at most 3 % of its points; triangles | `portraits`, chase, street |
+| 13 | smoke, marks, holes, tape look | as many as today, none through a wall by more than half a metre | Mud Bowl, a fire, a replay |
+| 14 | levels, measurement at the first start, rungs | half an hour on made-up phones in a second (`pacing.md`, 6) | the street on every rung |
+| 15 | memory: signs, leaves, portraits packed; what the phone no longer uses is not made; the three savings of the heap | limits by item | every page of signs at 100 and 200 % |
+| | **Gate: parcel 2** | | |
+
+If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Until GitHub's machines run again, tiles are baked by the lab into `work/` and never committed; afterwards the Android run bakes them before it packs the app and keeps them under a checksum of shader text, noise and list.
+
+## 13. What is not known, and what was decided differently
+**Asked of parcel 1** (`phone_parcel_1.md`; the words are those of the test "what each piece costs")
+| Question | Told by | If the answer is bad |
+|---|---|---|
+| What does a corner cost? | `still`, `plain_still`, `rich_still`, `x2`, `x4`, `to150` | saves `still` under 1 ms in the street, corners hang on memory: 11 and 12 come first, WEAK gets 480 lines |
+| Sums, texture reads or handed-over numbers: which is the limit? | `tex`, `tex2`, `above`, `haze`, `corner` against the simple look | if reads: no soft picture on the ground, rooms only within 40 m |
+| 16 against 32 bits | `full`, `rich_full` | then nothing is gained by care with them |
+| One sample against four | `one` | one sample and all lines on his phone |
+| Lamps one by one, 2, 4, 8, against the map | `lamps2`, `lamps4`, `lamps8`, `above` | confirms or refutes "no real lamp" |
+| Mirror and highlight | `gloss` | the town only in cars and towers |
+| A last pass of its own, 32 or 64 bits | `post`, `wide` | decides whether STRONG may have a glow |
+| Packed or not, ASTC or ETC2 | `rgba`, `etc`, `rich_rgba` | - |
+| One colour for two or four points | `pairs`, `fours` | a rung for warm phones, if it is much |
+| Memory; warmth | the line `weight`; his hand | - |
+
+**Only parcel 2 or a second phone can tell:** what a small pass costs by itself; whether sending 256 KB of lamp light a picture makes the driver wait; whether the driver gives memory to four samples of depth that never leave the tile; Adreno and PowerVR as a whole; how long 49 short programs take to compile.
+**The least sure numbers here:** the price of a triangle (6 to 18 cycles), and with it WEAK; triangles of houses within 40 m (95 to 66 thousand, no shape for it exists yet); 4.9 Mcycles x A, which rests on one shader in four places and on today's overlap.
+**The least sure looks:** fronts of two repeated bays on long houses, and boxes from 90 m on; one height for each point of the lamp map where boards of 40 m hang over lamps of 8 m.
+
+**Decided differently**
+| From | It said | Here | Why |
+|---|---|---|---|
+| the lead, g | two real lamps in the shader | none; beams as mesh on the road, blasts in the map | 42 steps, A +.53 for one |
+| the lead, f | shadow map chosen in the corner | at the point | a triangle across the border would read nonsense; 5 steps |
+| `colour_water.md` | 10 bits into the table | 8 bits in sRGB | alpha is needed for the wet |
+| `seam.md`, sketches a to c | haze from the corner | amount at the point, colour from the corner | long roads |
+| `farcity.md` | pictures of blocks beyond 1,400 m | not now | .65 Mcycles for two passes and 28 MB |
+| `farcity.md` | boxes from 150 m | from 90 m | houses are the largest item in the street |
+| `materials.md` | glass by a rectangle, alpha says how much of the wall's colour | alpha is the glass, colours are true | one mask instead of two, so no line round windows; 138 steps instead of 185 [C] |
+| `pacing.md` | a target for every rung | one target, smaller viewport | 20 to 30 MB |
+| `night.md` | read the map 1.5 m before the wall | the map carries light 2 m into the wall | no shift that depends on the eye |
+
+**Afterwards, not now:** `Renderer::swift` (short corners) for the game's own materials on the PC: it would save corners there too, but doubles the programs a PC compiles at the start. The lamp map and the far boxes for LOW and MEDIUM on the PC. Pictures of blocks. A real lamp and a glow for STRONG. Relief close by. The crowd as pictures at every distance.

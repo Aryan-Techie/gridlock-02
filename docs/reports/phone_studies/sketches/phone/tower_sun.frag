@@ -1,5 +1,5 @@
 #version 310 es
-// Glass towers: a tile of their bars, rooms lit in threes, and mostly the town in the glass. A flat wall mirrors along a line, so the corner hands over the mirrored ray. Light: sun
+// Glass towers: a tile of their bars, rooms lit in threes, and mostly the town in the glass. On a flat wall the mirrored ray changes evenly as long as nobody makes its length one, so the corner may hand it over. Light: sun
 precision mediump float; precision mediump sampler2DArray; precision mediump sampler2DArrayShadow; precision mediump sampler2D; precision mediump sampler3D; precision mediump samplerCube;
 in vec4 vL; in vec4 vS; in highp vec2 vUV; in highp vec3 vG;
 uniform sampler2DArray uSkin; uniform vec3 uHaze,uHazeD; uniform highp float uFog; uniform float uExp; layout(location=0) out vec4 o;
