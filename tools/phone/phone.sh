@@ -18,7 +18,7 @@ S="shared/platform_api.h android/platform.h windows/gl_names.h"
 if old "$B/platform.o" android/platform.cpp android/truetype.inc shared/*.inc $S; then clang++ $F -c android/platform.cpp -o "$B/platform.o" & fi
 if old "$B/es.o" android/es.cpp $S; then clang++ $F -c android/es.cpp -o "$B/es.o" & fi
 if old "$B/app.o" android/app.cpp tools/phone/include/*/*.h $S; then clang++ $F -Wall -Wextra -c android/app.cpp -o "$B/app.o" & fi
-if old "$B/phone.o" gridlock.cpp android/*.inc tools/phone/*.cpp tools/phone/*.inc tools/lab/png.inc $S; then echo "building ..." >&2; rm -f "$B/phone.o"; clang++ $F -w -ferror-limit=8 -c tools/phone/phone.cpp -o "$B/phone.o"; fi
+if old "$B/phone.o" gridlock.cpp shared/*.inc android/*.inc tools/phone/*.cpp tools/phone/*.inc tools/lab/png.inc $S; then echo "building ..." >&2; rm -f "$B/phone.o"; clang++ $F -w -ferror-limit=8 -c tools/phone/phone.cpp -o "$B/phone.o"; fi
 wait
 if old "$B/phone" "$B"/*.o; then rm -f "$B/phone"; clang++ $F "$B/phone.o" "$B/platform.o" "$B/es.o" "$B/app.o" -o "$B/phone" -l:libEGL.so.1 -lX11 -lpthread -ldl; fi
 [ -z "$PHONE_B" ] || exit 0

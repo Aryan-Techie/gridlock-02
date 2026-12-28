@@ -21,7 +21,7 @@ dealt() {
 exec 9> "$B/lock"; flock 9      # whoever comes while another one builds waits for it, and then finds everything built
 if old "$B/platform.o" android/platform.cpp android/truetype.inc shared/painter.inc shared/lettering.inc $S; then clang++ $F -c android/platform.cpp -o "$B/platform.o"; fi
 if old "$B/es.o" android/es.cpp $S; then clang++ $F -c android/es.cpp -o "$B/es.o"; fi
-if old "$B/lab" gridlock.cpp tools/lab/*.cpp tools/lab/*.inc "$B/platform.o" "$B/es.o" $S; then
+if old "$B/lab" gridlock.cpp shared/*.inc android/*.inc tools/lab/*.cpp tools/lab/*.inc "$B/platform.o" "$B/es.o" $S; then
   exec 8> "/tmp/gridlock-build.1"; flock -n 8 || { exec 8> "/tmp/gridlock-build.2"; flock 8; }
   echo "building ..." >&2; touch "$B/begun"
   if [ -z "$LAB_F" ] && [ "$O" != 0 ] && [ -x "$L/opt" ] && [ -x "$L/llvm-split" ] && [ -x "$L/ld.lld" ]; then dealt; else whole; fi
