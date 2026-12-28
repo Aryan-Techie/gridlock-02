@@ -109,3 +109,23 @@ Ratio = share of a Mali-G615 MC2 in Manhattan 3.1 / Aztec, taken from `phone_mea
 | Unisoc T616 | Mali-G57 MC1, 750 MHz | 48 | .09 | .15 / .14 | S\* https://nanoreview.net/en/soc-compare/unisoc-tiger-t616-vs-unisoc-tiger-t610 |
 | Unisoc T606 | Mali-G57 MC1, 650 MHz | 42 | .08 | about .13 | C, same sum with 650 MHz |
 | Helio P35 | PowerVR GE8320, 680 MHz | 44 | .08 | .11 | S\* https://www.cpu-monkey.com/en/cpu-mediatek_helio_p35 |
+
+## 4. What follows for the renderer
+Where a cell says "known", it is common knowledge about these chips and not looked up, because the lists by device were refused. The game asks every phone at the start anyway (`android/es.cpp`, `look`), so a wrong cell costs speed, never a picture.
+
+| Wanted | Where | If it is missing |
+|---|---|---|
+| Four samples that stay in the tile, colour: `EXT_multisampled_render_to_texture` | Mali, Adreno (S\*), PowerVR (S\* for older series, known for GE8xxx) | one sample, edges smoothed in the last step; cut-outs by `discard` |
+| the same for depth as a texture: `..._texture2` | fewer drivers, known | **not needed**: depth is a renderbuffer made with `glRenderbufferStorageMultisampleEXT` and thrown away, so the first extension is enough. The speed test asks for both today; the renderer should not |
+| Colour of 32 bits, `SRGB8_ALPHA8` or `RGB10_A2` | everywhere, part of ES 3.0 | - |
+| ASTC up to 6x6 | everything with ES 3.2, known | ETC2, part of ES 3.0 |
+| Shadow read with comparison, 16 bit depth | everywhere, ES 3.0 | - |
+| Shading rate | Mali from G615 on (this phone lists it), Adreno under another name | nothing: only a gain, never relied on |
+| Reading colour or depth in the tile | Mali and PowerVR yes, faulty on many Adreno (S) | never used by the design |
+| Stored programs | nearly everywhere; crashes on Adreno 4xx and 5xx (S) | off there; else a trial mark in a file, see `loading_memory.md` |
+| Timer in the graphics chip | Adreno mostly, Mali rarely; wrong on some (S) | never used while playing; fences only (`pacing.md`) |
+| `gl_InstanceID` | faulty on GE8320 (S) | per-piece attributes with a divisor, as today |
+| 16 bit numbers | everywhere; on Mali and Adreno a gain, on PowerVR lowp is the same | - |
+| Polygon offset, alpha to coverage | everywhere, ES 3.0 | - |
+
+**By speed** (section 3): a picture that takes this phone 11 Mcycles (65 % of a beat of 60) needs on a Mali-G57 MC2 (Helio G99, Dimensity 6300) about two and a half times as long, on Adreno 610 and Mali-G52 about four and a half times, on Mali-G57 MC1 seven times, on PowerVR GE8320 nine times. So the level WEAK has to cost about 4 to 4.5 of this phone's Mcycles to reach 60 on the G57 MC2 class, and 2.5 for the class below it. Flat colours alone cost 7.3 to 9.7 today: **without fewer triangles and smaller corners no weak phone reaches 60, whatever its shaders look like.** [C]

@@ -8,12 +8,12 @@
 | `materials.md` | step 2, part 2 | all 37 materials: which become a tile, a page of their own, or stay computed; 178 small pictures, about 24 MB; the game's own shader bakes them | complete |
 | `night.md` | step 2, parts 3 and 4 | one map of all lamp light seen from above, bodies lit by the processor, signs mirrored in wet streets without reading the screen, ten pictures that decide | complete |
 | `farcity.md` | step 2, part 5 | far houses as boxes first (nine tenths of the gain), pictures only beyond 1,400 m | complete |
-| `actors.md` | step 2, part 6 | what people, cars, trees and smoke are made of today, what nobody sees on a small screen | **ends after section 2**: the proposal, the budget and the traps are missing |
-| `chips.md` | step 2, parts 1 and 7 | Adreno, PowerVR, old Mali: known faults of drivers, speed of weak chips | **ends after section 3**: extensions by chip are missing; the public list could not be opened from here |
+| `actors.md` | step 2, part 6 | what people, cars, trees and smoke are made of today, what nobody sees on a small screen | complete |
+| `chips.md` | step 2, parts 1 and 7 | Adreno, PowerVR, old Mali: known faults of drivers, speed of weak chips | complete, but the extensions by chip are from memory: the public list could not be opened from here |
 | `loading_memory.md` | step 2 part 8, step 3 | the start step by step, six programs that LOW never uses, every texture, what the own heap holds, measures by gain | complete |
 | `pacing.md` | step 2 part 7, step 3 | why the governor cannot tell the graphics chip from the processor, a clock and fixed steps of resolution instead, warmth | complete |
 | `processor.md` | step 3 | one picture of the drawing thread in order, twelve savings with their risk | complete |
-| `controls.md` | step 4 | every button of today in millimetres, what jumps under the thumb, a layout for walking and driving | **ends in section 5**: other shapes of screen, settings, editor and scripted fingers are missing |
+| `controls.md` | step 4 | every button of today in millimetres, what jumps under the thumb, a layout for walking and driving | complete |
 | `screen.md` | step 4 | every text and row in millimetres, menus for thumbs, what the lab can check by itself | complete |
 | `colour_water.md` | steps 5 and 6 | the three places where blue dies on its way to the screen, start values for five hours, water by depth, one set of waves for eye and boat | complete |
 | `port_faults.md` | step 3, some at once | ten faults of the Android part found by reading, with a test and a repair for each | complete as a list, none repaired |

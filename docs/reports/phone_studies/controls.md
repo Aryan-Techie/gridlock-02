@@ -185,3 +185,53 @@ R = from the right, L = from the left, B = from the bottom, T = from the top. D 
 One rule for all: a place means one *kind* of thing. Main action under the thumb, dangerous ones (LEAVE, LET GO) always at the far left of the right-hand group.
 
 ### Other screens
+
+Worked out with the tables above: every button as a circle against every other one, on six shapes of screen. [M]
+
+- The groups need 61.5 mm of safe height. On anything lower the weapon runs into ENTER and HANDBRAKE, and the radar into HORN.
+- One factor for all places and sizes repairs that: **k = safe height / 61.5 mm, never above 1, never below .85.** No second layout is needed.
+
+| Screen | Safe height | k | Main buttons drawn | Smallest one | Free between both hands while driving |
+|---|---|---|---|---|---|
+| 6.7 in, 20:9 | 65.8 mm | 1 | 17 and 18 mm | 9 mm | 45 mm |
+| 6.1 in, 21:9 | 57.7 | .94 | 15.9, 16.9 | 8.4 | 40 |
+| 5.0 in, 16:9 | 58.3 | .95 | 16.1, 17.1 | 8.5 | 13 |
+| 4.7 in, 16:9 | 54.5 | .89 | 15.1, 16.0 | 8.0 | 13 |
+| 7.6 in fold, 6:5 | 120 | 1 | 17, 18 | 9 | 40 |
+| 10.1 in tablet, 16:10 | 132 | 1 | 17, 18 | 9 | 115 |
+
+- WEAPON and ENTER keep only .9 mm of air on low screens: put ENTER at B 41.5.
+- On a fold and a tablet hands hold higher. Move both groups up by a quarter of what the safe height has beyond 70 mm, at most 20 mm. [G]
+- "Size" in OPTIONS multiplies k: 85, 100, 115, 130 %. If a group then no longer fits, it stops growing at the largest k that keeps 1 mm of air.
+- Left-handed: everything is mirrored, radar and weapon too.
+
+## 6. OPTIONS, page TOUCH
+Size, opacity (30 to 100 %), look speed, aim speed, steering (ARROWS, STICK, TILT), stick (WHERE THE THUMB LANDS, FIXED), always run, left-handed, aim help (OFF, SOFT, STRONG), vibration, *arrange the buttons*, *as it was*. Twelve rows of 10 mm, five to a page, the rest by scrolling (`screen.md`). [I]
+
+**Arrange the buttons.** The game stands still behind it. Six sets: ON FOOT, DRIVING, TWO WHEELS, BOARD, WATER, AIR. One finger drags, two resize, everything snaps to whole millimetres. A button cannot leave the safe area and not get smaller than 8 mm. Two whose drawn circles touch turn red, and DONE waits until none is red. UNDO, AS IT WAS, DONE. Kept with the other settings (`Saves::options`) as millimetres from the button's own corner, so they stay right on another screen. [I]
+
+## 7. The way of a touch
+1. `take()` keeps every sample of an event with its time, the historical ones too.
+2. Just before the camera is built, the place of each finger is read off its samples at one moment, one beat before the picture is due, by a straight line between the two samples around it. Never further ahead than 8 ms beyond the newest one.
+3. The turn is place now less place then. Its gain comes from the speed over the last 40 ms, not from one picture, so the same swipe turns the same angle at 30, 60 and 120 pictures.
+4. The 1 euro filter on the look only: calm under 20 mm/s, no lag above 100.
+5. The middle of the stick is where the thumb landed, also at the rim of the screen. The first picture after landing gives exactly nothing.
+6. The stick gives 0 below 1.2 mm, then grows with the power 1.4 to 1 at 11 mm. Beyond 13 mm the middle follows, and turning back counts from the last turning point, not from the old middle.
+7. A finger belongs to a *button* until it lifts, not to a key. If the set changes under it, it holds nothing until it is lifted, except GAS that becomes GAS.
+8. A finger on any button of the right hand may slide and turn the camera, as FIRE does today. [I, all of it]
+
+## 8. Scripted fingers
+The lab gets a made-up screen (width, height, dots per inch, hole, edges) and two thumbs that find buttons by name and touch them at a chance place inside their area. On six screens, both hands, all three ways of steering:
+
+| Played | Held to |
+|---|---|
+| walk to a point, run, climb a wall, take a car | arrives; no stop of the run while the thumb trembles by .4 mm |
+| turn by one even swipe with 1, 2 and 3 samples a picture | same angle within 1 % |
+| the thumb lands 2 mm from the left edge | stick 0 in the first picture |
+| hold GAS and look round, hold GAS and slide to HANDBRAKE and SHOOT | gas stays, camera turns |
+| hold the board button while a car drives up | the board, never the car |
+| tap OPEN three times quickly in the fall | the parachute stays open (today he falls) |
+| three fingers down, the first lifts | the other two hold on |
+| boat, helicopter up, over the river and down, a trick on the board, a dive | as `suite` plays them with keys |
+| every set on every screen | nothing drawn smaller than 8 mm, 1 mm of air, clear of hole and edges |
+| a finger held for a minute | buttons never paler than set |

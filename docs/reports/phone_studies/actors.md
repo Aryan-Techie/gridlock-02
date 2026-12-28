@@ -69,3 +69,47 @@ Size on the screen [E]:
 | Leaves | ragged edge, light through the crown, two greens | edge to 20 m, light always | single leaves beyond 8 m |
 | Smoke | outline, one bright side, soft at the ground | always | three layers of noise |
 
+## 3. Proposal for the phone
+Distances in metres at `fov` 1 on LOW; choose by size on the screen, with a tenth of slack both ways. All [E], to be looked at in the lab before believing it.
+
+| Kind | Shapes: triangles to distance | Colour and light | Moves |
+|---|---|---|---|
+| People | 1,800 to 5, at most 3 of them, with face and hands; 700 to 15; 300 to 30; 120 to 60; then a flat picture | corner colour times a clothes tile (`materials.md`), light from corners' normals by one short formula, lamp light one value a body from the processor (`night.md`), dark blob below | on the processor to 21 m as today, beyond by the graphics chip from ready-made moments, as `Extras` does |
+| Crowd in the stands | 170 to 12; 60 to 25; then flat pictures: six bodies, eight moments, one direction, for seats all look to the ring | tint for the top | ready-made moments |
+| Cars | 7,000 to 8, 2,000 to 20, 600 to 45, 150 to 120, 60 beyond | corner colour, one read of the small picture of sky and town by the mirrored ray, stronger at a slant; one tile for dirt and mud within 25 m; panes dark with the same read; lamps glow by corner | wheels are pieces of their own to 45 m, then part of the body. Dents (`bend`) only where there are any, and within 40 m |
+| Bikes, riders | 2,500 to 8, 700 to 25, 200 beyond | as cars and people | as today |
+| Animals | 900, 300, 100, by size over distance | corner colour times a coat tile | as today, few of them |
+| Street trees | wood 200; leaves: 120 cards to 12, 45 larger ones to 30, then two or three crossed portraits | denser leaf pictures, so that three layers cover what eight do now; shade from inside the crown stays in the corners | sway to 30 m |
+| Trees of the hills | 40 to 15, 12 to 35, then one portrait | the same | the same |
+| Things on the pavement | parts under 6 cm end at 8 m, under 15 at 20, small things altogether at 60; lamps, trees and kiosks stay | tile times corner | |
+| Smoke, dust, fire | half as many puffs, 1.5 times as large; at most 60 in view of a column | one sheet of eight puffs, 512 points; one read; soft at the ground by height, soft at the eye by nearness, no depth read; its light from hour and place, reckoned on the processor | as today |
+| Rain | 1,400 drops nearer than 12 m, each one triangle; streaks on the last step in heavy rain | one value for all drops, brighter ones near a lamp by a read of the lamp map in the corner shader | from the number alone, as today |
+| Marks, burnt ground, blobs | runs of one tyre joined to strips; blobs one quad a body | one read of a small sheet, pulled forward by polygon offset, before the panes | - |
+| Bullet holes | the known place and normal, a quad on it | the same sheet | - |
+
+Two shaders for bodies: a short one for all, and a second with folds, face and flakes for the nearest one to three bodies only. The change between them happens where a body is under 200 points high.
+
+## 4. Budget, thousands of triangles in the main pass
+Before: measured, `phone/distance-flat-colours.txt`. After: the table above times how many of each kind stand in each ring of distance. [E]
+
+| Kind | street | Times Square | chase | Mud Bowl |
+|---|---|---|---|---|
+| people | 18 to 8 | 17 to 8 | 9 to 4 | 4 to 2 |
+| crowd | - | - | - | about 85 to 3 |
+| cars | 47 to 18 | 188 to 50 | 105 to 35 | 23 to 12 |
+| plants without the far city | 32 to 12 | 2 to 1 | 4 to 2 | 26 to 8 |
+| things | 58 to 18 | 13 to 6 | 53 to 16 | - |
+| **together** | **155 to 56** | **220 to 65** | **171 to 57** | **138 to 25** |
+
+Title, rain, fast drive and river were never counted by kind; the lab can count them without a phone. Rain also falls from 10,000 triangles to 1,400.
+With the houses as in `farcity.md` a street would then have about 200 thousand triangles instead of 440. At today's 17 to 18 cycles a triangle that is 3.5 instead of 7.7 Mcycles; smaller corners lower the price of each one further.
+
+## 5. Traps, and tests without a phone
+- The four bytes of a corner mean something else on `M_FACADE`, `M_LAND`, `M_CLOTH`, `M_FUR`, the head of `M_SKIN`, `M_TREE`, `M_SIGN` (`materials.md`, 2). A short shader that takes them for a colour paints green faces.
+- `c[3]` 0 means: the colour comes from the piece (`tint`), 255: from the corner.
+- The bent body must be the same in the shadow and in the picture (`defRow` for both).
+- Soft edges of cut-outs are only turned on for the array `scene` itself (`opaque`). Without them leaves are solid cards.
+- Panes are drawn after everything solid. On far cars they are solid and dark already; keep that, it spares the blending.
+- Everything except walls and roads is drawn from both sides today. Closed bodies (cars from 20 m, people, things) can leave out their backs; hair cards, leaves, skirts, flags and open doors cannot.
+- `Stands::draw` does not ask `R.unseen`, so the crowd is missing in every table of the speed test.
+- Tests: triangles and calls by kind and ring as limits in the suite; each body at the distance of each change drawn in both shapes and compared, at most 3 % of its points different by more than 24 of 255; a walk past a parked car, a crowd and a tree, picture by picture, for jumps; the pictures `portraits`, `crafts`, `extras` and `looks` with the phone's renderer beside the present one.
