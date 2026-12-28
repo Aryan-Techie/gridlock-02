@@ -8,4 +8,4 @@ out mediump vec4 vL; out mediump vec4 vS; out vec2 vUV; out vec3 vG;
 out mediump vec2 vM;
 void main(){ vec3 p=aP.xyz*uTile.w+uTile.xyz; gl_Position=uVP*vec4(p,1.); gl_Position.z-=aP.w*gl_Position.w*5e-7;
   mediump vec3 n=aN.xyz,c=aC.rgb*aC.rgb; vec3 e=p-uEye; mediump float s=max(dot(e,uSun)*inversesqrt(dot(e,e)),0.);
-  vUV=aUV*(aN.w>0.?32.:1.); vL=vec4(c*(mix(uDown,uUp,n.y*.5+.5)*aM.w+aC.a*uGain),aM.x*255.); vS=vec4(c*aM.z*(2.48+1.52*n.y),s*s); vG=vec3(p.xz*uMap.x+uMap.yz,(p.y-uMap.w)*.35-.5); vM=vec2(aM.y*255.,aC.a); }
+  vUV=aUV*(aN.w>0.?32.:1.); vL=vec4(c*(mix(uDown,uUp,n.y*.5+.5)*aM.w),aM.x*255.); vS=vec4(c*(aM.z*(2.48+1.52*n.y)),s*s); vG=vec3(p.xz*uMap.x+uMap.yz,(p.y-uMap.w)*.35-.5); vM=vec2(aM.y*255.,aC.a); }

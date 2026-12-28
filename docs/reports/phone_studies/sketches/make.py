@@ -1,7 +1,7 @@
 """Writes the sketches of the phone's shaders into phone/: python3 make.py. A sketch is a pair name.vert, name.frag; what several of them share stands here once.
 
 To count with, not to use: bash tools/shaders/mali.sh docs/reports/phone_studies/sketches/phone
-They compile and draw nothing yet. What each value means stands in docs/reports/phone_renderer.md, sections 3 to 5.
+What each value means stands in docs/reports/phone_renderer.md, sections 3 to 5; what they looked like once, on shapes and patterns made up for it, in docs/reports/phone/picture-sketches.jpg.
 
 Three lights for whatever is lit:  sun   by day, or where the moon throws shadows: two shadow maps, the near one where it reaches
                                    dusk  the sun below nine degrees: the far shadow map alone, and the lamps
@@ -47,21 +47,22 @@ HAND = 'out mediump vec4 vL; out mediump vec4 vS; out vec2 vUV; out vec3 vG;\n'
 STILL = 'vec3 p=aP.xyz*uTile.w+uTile.xyz; gl_Position=uVP*vec4(p,1.); gl_Position.z-=aP.w*gl_Position.w*5e-7;\n'
 SIDE = 'mediump vec3 n=aN.xyz,c=aC.rgb*aC.rgb; vec3 e=p-uEye; mediump float s=max(dot(e,uSun)*inversesqrt(dot(e,e)),0.);\n  '
 UV = 'vUV=aUV*(aN.w>0.?32.:1.); '  # patterns repeat up to 32 times either way; signs, leaves and shops lie within one page
-SKY = '(mix(uDown,uUp,n.y*.5+.5)*aM.w+aC.a*uGain)'  # light from above and below, less in corners and courts; own light
+SKY = '(mix(uDown,uUp,n.y*.5+.5)*aM.w+OWN*uGain)'  # light from above and below, less in corners and courts; own light
 L0 = 'vL=vec4(c*' + SKY + ',aM.x*255.); '
 ATMAP = 'vG=vec3(p.xz*uMap.x+uMap.yz,(p.y-uMap.w)*.35-.5); '
 SUNNY = 'vS=vec4(c*uSunC*max(dot(n,uSun),0.),s*s); '
-LIGHT = {  # what more is handed over, and how
+LIGHT = {  # what more is handed over, and how. SHARE: how much of the light of the lamps gets there, OWN: how much something glows by itself; fronts and the hills use these two bytes for something else
     'sun': (HAND, L0 + SUNNY + 'vG=(uS*vec4(p+n*.05,1.)).xyz; '),
-    'dusk': (HAND + 'out vec3 vF; out mediump vec3 vT;\n', L0 + SUNNY + 'vT=c*aM.z*(2.48+1.52*n.y); ' + ATMAP + 'vF=(uS*vec4(p+n*.1,1.)).xyz; '),
-    'lamp': (HAND, L0 + 'vS=vec4(c*aM.z*(2.48+1.52*n.y),s*s); ' + ATMAP)}
+    'dusk': (HAND + 'out vec3 vF; out mediump vec3 vT;\n', L0 + SUNNY + 'vT=c*(SHARE*(2.48+1.52*n.y)); ' + ATMAP + 'vF=(uS*vec4(p+n*.1,1.)).xyz; '),
+    'lamp': (HAND, L0 + 'vS=vec4(c*(SHARE*(2.48+1.52*n.y)),s*s); ' + ATMAP)}
 
 
-def lit(name, says, point, alpha='0.', uni='', corner='', out='', lights='sun dusk lamp', place=STILL, attr=''):
+def lit(name, says, point, alpha='0.', uni='', corner='', out='', lights='sun dusk lamp', place=STILL, attr='', share='aM.z', own='aC.a'):
     """what stands still, in up to three lights"""
     for l in lights.split():
         a, b = LIGHT[l]
         u, first, light = POINT[l]
+        b = b.replace('SHARE', share).replace('OWN*uGain', own + '*uGain' if own else '0.').replace('+0.)', ')')
         pair(name + '_' + l, says + ' Light: ' + l, V + CORNER + attr + UNI + a + out + 'void main(){ ' + place + '  ' + SIDE + UV + b + corner + '}',
              F + IN + u + uni + 'void main(){ ' + first + '\n  ' + point.replace('LIGHT', light) + '\n  ' + END % alpha)
 
@@ -72,30 +73,30 @@ SOFT = 'vec2 b=texture(uSoft,vUV*.149).rg; '
 lit('ground', 'Streets and pavements when dry: the tile, and a soft picture against repetition.', SKIN + SOFT + 'vec3 k=q.rgb*(1.6+.8*b.r)*LIGHT;', uni='uniform sampler2D uSoft;\n')
 lit('wet', 'Streets and pavements in rain: puddles, the sky and the town in them; alpha says how much the ground mirrors, for signs and lamps that are drawn upside down afterwards. In the sun as long as it dries after a shower.',
     SKIN + SOFT + '''vec3 k=q.rgb*(1.6+.8*b.r)*LIGHT;
-  vec3 r=uRay*vec3(gl_FragCoord.xy*.0009765625,1.); float d=clamp(1.+r.y*.87,0.,1.),d2=d*d,m=uWet*(.04+.96*d2*d2)*(.25+.75*clamp((b.g-q.a)*8.+uWet,0.,1.)); k=mix(k*uDark,texture(uTown,vec3(r.x,-r.y,r.z)).rgb*2.,m);''',
+  vec3 r=uRay*vec3(gl_FragCoord.xy*.0009765625,1.); float d=clamp(1.+r.y*.87,0.,1.),d2=d*d,m=uWet*(.04+.96*d2*d2)*(.25+.75*clamp((b.g-q.a)*3.+uWet-.2,0.,1.)); k=mix(k*uDark,texture(uTown,vec3(r.x,-r.y,r.z)).rgb*2.,m);''',
     alpha='m', uni='uniform sampler2D uSoft; uniform samplerCube uTown; uniform mat3 uRay; uniform float uWet,uDark;\n', lights='sun lamp')
 lit('land', 'The hills, lawns, earth: two of the tiles; the one that stands higher wins, so that their border stays ragged.',
     'vec4 q=texture(uSkin,vec3(vUV,vL.a)),j=texture(uSkin,vec3(vUV*1.37,vM.x)); float h=clamp((vM.y-.5)*3.+j.a-q.a+.5,0.,1.); vec3 k=mix(q.rgb,j.rgb,h)*2.*LIGHT;',
-    uni='in vec2 vM;\n', out='out mediump vec2 vM;\n', corner='vM=vec2(aM.y*255.,aC.a); ', lights='sun lamp')
+    uni='in vec2 vM;\n', out='out mediump vec2 vM;\n', corner='vM=vec2(aM.y*255.,aC.a); ', lights='sun lamp', own='')
 # aM of a front: layer, seed of the house, homes 0 or offices 1, shade. vW: seed, share of the rooms that are lit, first picture of its kind of room, how steeply one looks up at it
 DICE = 'highp vec3 h=fract(vec3(floor(%s),vW.x).xyx*.1031); h+=dot(h,h.yzx+33.33); highp float x=fract((h.x+h.y)*h.z); '
 lit('front', 'Houses near by: the tile holds two bays by two floors in true colours, its alpha says where glass is; behind the glass one of twelve rooms, lit or not, by the number of the window.',
     SKIN + 'highp vec2 c=vUV*2.; ' + DICE % 'c' + '''vec2 y=vec2(fract(x*13.),fract(x*71.));
   vec3 g=texture(uRooms,vec3(c,floor(y.x*12.)+vW.z)).rgb*(uRoom+(x<vW.y?(uBulb+uBulbD*y.x)*(.4+y.y):vec3(0.)))+uMir+uMirD*vW.w; vec3 k=mix(q.rgb*2.*LIGHT,g,q.a);''',
     uni='in vec4 vW; uniform sampler2DArray uRooms; uniform vec3 uRoom,uMir,uMirD,uBulb,uBulbD;\n', out='out mediump vec4 vW; uniform mediump vec2 uLit;\n',
-    corner='vW=vec4(aM.y*61.,mix(uLit.x,uLit.y,aM.z),aM.z*12.,e.y*inversesqrt(dot(e,e))); ')
+    corner='vW=vec4(aM.y*61.,mix(uLit.x,uLit.y,aM.z),aM.z*12.,max(e.y*inversesqrt(dot(e,e)),0.)); ', share='1.', own='')
 lit('tower', 'Glass towers: a tile of their bars, rooms lit in threes, and mostly the town in the glass. On a flat wall the mirrored ray changes evenly as long as nobody makes its length one, so the corner may hand it over.',
     SKIN + DICE % 'vUV' + '''
   vec3 m=texture(uTown,vR).rgb; vec3 g=uRoom+(x<vW.y?uBulb*(.4+.6*fract(x*13.)):vec3(0.))+m*m*4.*vW.z; vec3 k=mix(q.rgb*2.*LIGHT,g*vC,q.a);''',
     uni='in vec4 vW; in vec3 vR; in vec3 vC; uniform samplerCube uTown; uniform vec3 uRoom,uBulb;\n', out='out mediump vec4 vW; out mediump vec3 vR; out mediump vec3 vC; uniform mediump vec2 uLit;\n',
-    corner='mediump float f=1.+dot(e,n)*inversesqrt(dot(e,e)); vR=reflect(e*.015625,n); vC=c; vW=vec4(aM.y*61.,uLit.y,.35+.65*f*f,0.); ', lights='sun lamp')
+    corner='mediump float f=1.+dot(e,n)*inversesqrt(dot(e,e)); vR=reflect(e*.015625,n); vC=c; vW=vec4(aM.y*61.,uLit.y,.35+.65*f*f,0.); ', lights='sun lamp', share='1.', own='')
 lit('cut', 'What is cut out: signs, fences, leaves that are not near. Alpha is only cover; blending (one, zero; zero, zero) keeps it out of the alpha of the picture.', SKIN + 'vec3 k=q.rgb*2.*LIGHT;', alpha=COVER)
 lit('sway', 'Leaves near the eye: they stir in the wind.', SKIN + 'vec3 k=q.rgb*2.*LIGHT;', alpha=COVER, attr='uniform float uGust;\n', lights='sun lamp',
     place='''vec3 p=aP.xyz*uTile.w+uTile.xyz,b=sin(uGust*vec3(1.9,2.7,1.6)+p.xyx*vec3(.55,.9,.41)+p.zzz*vec3(.37,.7,-.52)+p.yxy*vec3(.6,0.,.5)); p+=b*vec3(1.,.5,1.)*(aP.w*.065); gl_Position=uVP*vec4(p,1.);
 ''')
 FAR = 'vL=vec4(c*(mix(uDown,uUp,n.y*.5+.5)*aM.w+uGlow*max(1.-(p.y-uMap.w)*.06,0.)),aM.x*255.); vS=vec4(c*uSunC*(max(dot(n,uSun),0.)*aM.w*aM.w),s*s); '
 pair('far', 'Houses beyond 150 m, boxes with the same fronts, one program for every hour. No shadow map: the shade of the corner stands in for it. Lit windows go together in groups of 2, 4, 8 as they get small (uGroup, one for each block), or they would flicker.',
-     V + CORNER + UNI + HAND.replace(' out vec3 vG;', '') + 'out mediump vec4 vW; uniform mediump vec2 uLit; uniform mediump vec3 uGlow;\nvoid main(){ ' + STILL + '  ' + SIDE + UV + FAR + 'vW=vec4(aM.y*61.,mix(uLit.x,uLit.y,aM.z),0.,e.y*inversesqrt(dot(e,e))); }',
+     V + CORNER + UNI + HAND.replace(' out vec3 vG;', '') + 'out mediump vec4 vW; uniform mediump vec2 uLit; uniform mediump vec3 uGlow;\nvoid main(){ ' + STILL + '  ' + SIDE + UV + FAR + 'vW=vec4(aM.y*61.,mix(uLit.x,uLit.y,aM.z),0.,max(e.y*inversesqrt(dot(e,e)),0.)); }',
      F + IN.replace(' in highp vec3 vG;', '') + '''in vec4 vW; uniform highp vec4 uGroup; uniform vec3 uRoom,uMir,uMirD,uBulb;
 float dice(highp vec2 c){ highp vec3 h=fract(vec3(floor(c),vW.x).xyx*.1031); h+=dot(h,h.yzx+33.33); return fract((h.x+h.y)*h.z); }
 void main(){ ''' + SKIN + '''float x=dice(vUV*uGroup.x),y=dice(vUV*uGroup.y),l=mix(x<vW.y?1.-x:0.,y<vW.y?1.-y:0.,uGroup.z);
@@ -133,8 +134,9 @@ def turned(side):  # the same with a way to face that had to be worked out first
 
 def body(name, says, point, uni='', corner='', out='', place=PLACED, attr=PIECE, side=PSIDE, l1=L1):
     a, b = LIGHT['sun']
+    b, l1 = b.replace('OWN', 'aC.a'), l1.replace('OWN', 'aC.a')
     u, first, light = POINT['sun']
-    pair(name + '_sun', says + ' By day and at dusk, with the shadow maps', V + CORNER + attr + UNI + a + out + 'void main(){ ' + place + '  ' + side + UV + b.replace(L0, l1) + corner + '}',
+    pair(name + '_sun', says + ' By day and at dusk, with the shadow maps', V + CORNER + attr + UNI + a + out + 'void main(){ ' + place + '  ' + side + UV + b.replace(L0.replace('OWN', 'aC.a'), l1) + corner + '}',
          F + IN + u + uni + 'void main(){ ' + first + '\n  ' + point.replace('LIGHT', light) + '\n  ' + END % '0.')
     pair(name + '_night', says + ' After dark', V + CORNER + attr + UNI + a.replace(' out vec3 vG;', '') + out + 'void main(){ ' + place + '  ' + side + UV + l1 + 'vS=vec4(0.,0.,0.,s*s); ' + corner + '}',
          F + IN.replace(' in highp vec3 vG;', '') + uni + 'void main(){ ' + point.replace('LIGHT', 'vL.rgb') + '\n  ' + END % '0.')
@@ -182,7 +184,7 @@ void main(){ gl_Position=uVP*vec4(aP,1.); vUV=aUV; mediump float z=exp2(-uFog*gl
      F + 'in highp vec3 vUV; in vec4 vC; in vec3 vF; uniform sampler2DArray uPuffs; layout(location=0) out vec4 o;\nvoid main(){ vec4 t=texture(uPuffs,vUV); float a=t.a*vC.a; vec3 k=vC.rgb*t.rgb+vF; o=vec4(k*a/(1.+max(k.r,max(k.g,k.b))),a); }')
 pair('halo', 'Halos of lamps, sun and moon, rims of light round signs: added after the tone (one, one minus source colour), so that they never burn out.',
      V + '''layout(location=0) in vec4 aP; layout(location=1) in mediump vec4 aC; uniform mat4 uVP; uniform vec4 uSize; out mediump vec2 vUV; out mediump vec3 vC;
-void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vec4 c=uVP*vec4(aP.xyz,1.); float r=aP.w/c.w,m=min(1.,r*uSize.z); r=clamp(r,uSize.w,.3); gl_Position=vec4(c.xy+q*uSize.xy*r*c.w,c.z-.4*uSize.z,c.w); vUV=q*.5+.5; vC=aC.rgb*(aC.a*m*m); }''',
+void main(){ vec2 q=vec2(gl_VertexID&1,gl_VertexID>>1)*2.-1.; vec4 c=uVP*vec4(aP.xyz,1.); float r=aP.w/c.w,m=min(1.,r*uSize.z); r=clamp(r,uSize.w,.3); gl_Position=vec4(c.xy+q*uSize.xy*r*c.w,c.z-.4,c.w); vUV=q*.5+.5; vC=aC.rgb*(aC.a*m*m); }''',
      F + 'in vec2 vUV; in vec3 vC; uniform sampler2D uDisc; layout(location=0) out vec4 o;\nvoid main(){ o=vec4(vC*texture(uDisc,vUV).r,0.); }')
 pair('mirrored', 'Signs and lamps a second time, upside down on wet ground: added times the alpha the ground has written (destination alpha, one), without a test of the depth.',
      V + '''layout(location=0) in vec4 aP; layout(location=2) in vec2 aUV; layout(location=3) in mediump vec4 aC; layout(location=4) in mediump vec4 aM; uniform mat4 uVP; uniform vec4 uTile,uDrift; uniform float uRoad; out vec3 vUV; out vec2 vW; out mediump vec3 vC;

@@ -1,14 +1,14 @@
-bash tools/shaders/mali.sh docs/reports/phone_studies/sketches/phone -c g610,g57,g52, 28 December 2026. How to read it: tools/shaders/mali.py. The sketches of phone_renderer.md: counted by a compiler, nothing was drawn or timed
+bash tools/shaders/mali.sh docs/reports/phone_studies/sketches/phone -c g610,g57,g52, 28 December 2026. How to read it: tools/shaders/mali.py. The sketches of phone_renderer.md: counted by a compiler, nothing was timed
 
 Mali-G610 (Panfrost)
                                                             steps      A      V      T    LS  reg  spill
 point  tower_lamp                                             167   1.33   2.00   0.75     0   32
 point  tower_sun                                              161   1.20   2.00   0.75     0   32
+point  wet_lamp                                               161   1.22   1.25   1.00     0   32
 point  front_dusk                                             160   1.27   2.06   1.00     0   32
-point  wet_lamp                                               158   1.20   1.25   1.00     0   32
 point  water                                                  151   1.16   1.88   1.00     0   32
 point  front_lamp                                             148   1.23   1.50   0.75     0   32
-point  wet_sun                                                146   1.02   1.25   1.00     0   32
+point  wet_sun                                                148   1.03   1.25   1.00     0   32
 point  front_sun                                              138   1.08   1.50   0.75     0   32
 point  far                                                    126   1.19   1.25   0.25     0   32
 point  bent_sun, paint_sun                                    124   0.92   1.88   0.75     0   32
@@ -42,7 +42,7 @@ place  water                                                   91   1.03   0.00 
 place  crowd_night, crowd_sun                                  74   0.62   0.00   0.50     6   32
 place  tree                                                    72   0.73   0.00   0.00     4   32
 place  bent_night, bent_sun                                    70   0.67   0.00   0.25     3   32
-place  halo                                                    54   0.48   0.00   0.00     3   32
+place  halo                                                    53   0.47   0.00   0.00     3   32
 place  paint_night, paint_sun and 2 more                       49   0.53   0.00   0.00     6   32
 place  cut_dusk, cut_lamp and 21 more                          42   0.42   0.00   0.00     3   32
 place  shade_cut                                               39   0.39   0.00   0.00     3   32
@@ -57,24 +57,24 @@ rest   paint_sun                                              164   1.45   0.00 
 rest   sway_sun                                               163   1.44   0.00   0.00    10   32
 rest   bent_night                                             158   1.36   0.00   0.50    11   32
 rest   piece_sun                                              153   1.41   0.00   0.00    16   32
-rest   sway_lamp                                              152   1.23   0.00   0.00    10   32
+rest   sway_lamp                                              151   1.22   0.00   0.00    10   32
 rest   rain                                                   150   1.25   0.00   0.25     2   32
-rest   tower_sun                                              146   1.16   0.00   0.00    12   32
-rest   front_dusk                                             143   1.05   0.00   0.00    12   32
-rest   tower_lamp                                             137   0.97   0.00   0.00    12   32
+rest   tower_sun                                              147   1.16   0.00   0.00    12   32
+rest   front_dusk                                             140   1.02   0.00   0.00    12   32
+rest   tower_lamp                                             132   0.94   0.00   0.00    12   32
 rest   paint_night                                            130   1.06   0.00   0.00    17   32
-rest   cut_dusk, ground_dusk and 1 more                       129   1.00   0.00   0.00    11   32
-rest   front_sun                                              121   0.89   0.00   0.00    11   32
+rest   cut_dusk, ground_dusk and 1 more                       128   0.98   0.00   0.00    11   32
+rest   front_sun                                              122   0.89   0.00   0.00    11   32
 rest   piece_night                                            114   1.02   0.00   0.00    15   32
-rest   land_sun                                               113   0.84   0.00   0.00    10   32
-rest   front_lamp                                             111   0.83   0.00   0.00    11   32
+rest   land_sun                                               112   0.84   0.00   0.00    10   32
 rest   tree                                                   110   0.80   0.00   0.00     8   32
 rest   cut_sun, ground_sun and 2 more                         109   0.86   0.00   0.00    10   32
 rest   loose_sun                                              109   0.89   0.00   0.00    11   32
 rest   far                                                    108   0.78   0.00   0.00    10   32
+rest   front_lamp                                             108   0.81   0.00   0.00    11   32
 rest   shop                                                   102   0.80   0.00   0.00     9   32
-rest   land_lamp                                               96   0.67   0.00   0.00    10   32
-rest   cut_lamp, ground_lamp and 2 more                        95   0.66   0.00   0.00    10   32
+rest   land_lamp                                               96   0.69   0.00   0.00    10   32
+rest   cut_lamp, ground_lamp and 2 more                        94   0.64   0.00   0.00    10   32
 rest   plain                                                   86   0.75   0.00   0.00     7   32
 rest   loose_night                                             70   0.50   0.00   0.00    10   32
 rest   puff                                                    58   0.41   0.00   0.00     8   32
@@ -89,11 +89,11 @@ Mali-G57 (Panfrost)
                                                             steps      A      V      T    LS  reg  spill
 point  tower_lamp                                             167   1.33   2.00   0.75     0   32
 point  tower_sun                                              161   1.20   2.00   0.75     0   32
+point  wet_lamp                                               161   1.22   1.25   1.00     0   32
 point  front_dusk                                             160   1.27   2.06   1.00     0   32
-point  wet_lamp                                               158   1.20   1.25   1.00     0   32
 point  water                                                  151   1.16   1.88   1.00     0   32
 point  front_lamp                                             148   1.23   1.50   0.75     0   32
-point  wet_sun                                                146   1.02   1.25   1.00     0   32
+point  wet_sun                                                148   1.03   1.25   1.00     0   32
 point  front_sun                                              138   1.08   1.50   0.75     0   32
 point  far                                                    126   1.19   1.25   0.25     0   32
 point  bent_sun, paint_sun                                    124   0.92   1.88   0.75     0   32
@@ -127,7 +127,7 @@ place  water                                                   91   1.03   0.00 
 place  crowd_night, crowd_sun                                  74   0.62   0.00   0.50     6   32
 place  tree                                                    72   0.73   0.00   0.00     4   32
 place  bent_night, bent_sun                                    70   0.67   0.00   0.25     3   32
-place  halo                                                    54   0.48   0.00   0.00     3   32
+place  halo                                                    53   0.47   0.00   0.00     3   32
 place  paint_night, paint_sun and 2 more                       49   0.53   0.00   0.00     6   32
 place  cut_dusk, cut_lamp and 21 more                          42   0.42   0.00   0.00     3   32
 place  shade_cut                                               39   0.39   0.00   0.00     3   32
@@ -142,24 +142,24 @@ rest   paint_sun                                              164   1.45   0.00 
 rest   sway_sun                                               163   1.44   0.00   0.00    10   32
 rest   bent_night                                             158   1.36   0.00   0.50    11   32
 rest   piece_sun                                              153   1.41   0.00   0.00    16   32
-rest   sway_lamp                                              152   1.23   0.00   0.00    10   32
+rest   sway_lamp                                              151   1.22   0.00   0.00    10   32
 rest   rain                                                   150   1.25   0.00   0.25     2   32
-rest   tower_sun                                              146   1.16   0.00   0.00    12   32
-rest   front_dusk                                             143   1.05   0.00   0.00    12   32
-rest   tower_lamp                                             137   0.97   0.00   0.00    12   32
+rest   tower_sun                                              147   1.16   0.00   0.00    12   32
+rest   front_dusk                                             140   1.02   0.00   0.00    12   32
+rest   tower_lamp                                             132   0.94   0.00   0.00    12   32
 rest   paint_night                                            130   1.06   0.00   0.00    17   32
-rest   cut_dusk, ground_dusk and 1 more                       129   1.00   0.00   0.00    11   32
-rest   front_sun                                              121   0.89   0.00   0.00    11   32
+rest   cut_dusk, ground_dusk and 1 more                       128   0.98   0.00   0.00    11   32
+rest   front_sun                                              122   0.89   0.00   0.00    11   32
 rest   piece_night                                            114   1.02   0.00   0.00    15   32
-rest   land_sun                                               113   0.84   0.00   0.00    10   32
-rest   front_lamp                                             111   0.83   0.00   0.00    11   32
+rest   land_sun                                               112   0.84   0.00   0.00    10   32
 rest   tree                                                   110   0.80   0.00   0.00     8   32
 rest   cut_sun, ground_sun and 2 more                         109   0.86   0.00   0.00    10   32
 rest   loose_sun                                              109   0.89   0.00   0.00    11   32
 rest   far                                                    108   0.78   0.00   0.00    10   32
+rest   front_lamp                                             108   0.81   0.00   0.00    11   32
 rest   shop                                                   102   0.80   0.00   0.00     9   32
-rest   land_lamp                                               96   0.67   0.00   0.00    10   32
-rest   cut_lamp, ground_lamp and 2 more                        95   0.66   0.00   0.00    10   32
+rest   land_lamp                                               96   0.69   0.00   0.00    10   32
+rest   cut_lamp, ground_lamp and 2 more                        94   0.64   0.00   0.00    10   32
 rest   plain                                                   86   0.75   0.00   0.00     7   32
 rest   loose_night                                             70   0.50   0.00   0.00    10   32
 rest   puff                                                    58   0.41   0.00   0.00     8   32
@@ -175,10 +175,10 @@ Mali-G52 r1 (Panfrost)
 point  tower_lamp                                             146   3.92   1.00   1.50     0   32
 point  tower_sun                                              141   3.75   1.25   1.50     0   32
 point  front_dusk                                             131   3.54   1.06   2.00     0   32
-point  wet_lamp                                               128   3.83   0.50   2.00     0   32
+point  wet_lamp                                               129   3.83   0.50   2.00     0   32
 point  front_lamp                                             126   3.33   0.88   1.50     0   32
+point  wet_sun                                                121   3.71   0.50   2.00     0   32
 point  front_sun                                              120   3.25   0.75   1.50     0   32
-point  wet_sun                                                120   3.71   0.50   2.00     0   32
 point  water                                                  119   3.50   0.88   2.00     0   32
 point  far                                                    116   2.88   0.50   0.50     0   32
 point  bent_sun, paint_sun                                    103   2.96   1.12   1.50     0   32
@@ -212,7 +212,7 @@ place  sway_lamp, sway_sun                                     79   2.50   0.00 
 place  crowd_night, crowd_sun                                  66   2.12   0.00   1.00     5   32
 place  tree                                                    64   2.00   0.00   0.00     3   32
 place  bent_night, bent_sun                                    52   1.83   0.00   0.50     2   32
-place  halo                                                    47   1.50   0.00   0.00     2   32
+place  halo                                                    46   1.46   0.00   0.00     2   32
 place  paint_night, paint_sun and 2 more                       43   1.42   0.00   0.00     5   32
 place  mirrored                                                36   1.25   0.00   0.00     2   32
 place  cut_dusk, cut_lamp and 20 more                          35   1.21   0.00   0.00     2   32
@@ -228,24 +228,24 @@ rest   paint_sun                                              159   4.58   0.00 
 rest   sway_sun                                               150   4.29   0.00   0.00    13   32
 rest   piece_sun                                              148   4.29   0.00   0.00    19   32
 rest   bent_night                                             144   4.12   0.00   1.00    15   32
-rest   front_dusk                                             138   3.62   0.00   0.00    17   32
-rest   tower_sun                                              138   3.71   0.00   0.00    17   32
-rest   sway_lamp                                              133   3.83   0.00   0.00    13   32
-rest   cut_dusk, ground_dusk and 1 more                       125   3.29   0.00   0.00    15   32
+rest   tower_sun                                              137   3.62   0.00   0.00    17   32
+rest   front_dusk                                             135   3.58   0.00   0.00    17   32
+rest   sway_lamp                                              132   3.75   0.00   0.00    13   32
+rest   cut_dusk, ground_dusk and 1 more                       124   3.29   0.00   0.00    15   32
 rest   rain                                                   124   3.50   0.00   0.50     2   32
-rest   tower_lamp                                             124   3.17   0.00   0.00    17   32
 rest   paint_night                                            123   3.29   0.00   0.00    21   32
-rest   front_sun                                              115   3.04   0.00   0.00    15   32
+rest   tower_lamp                                             121   3.25   0.00   0.00    17   32
+rest   front_sun                                              114   3.00   0.00   0.00    15   32
 rest   piece_night                                            112   3.17   0.00   0.00    17   32
-rest   land_sun                                               106   2.88   0.00   0.00    13   32
+rest   land_sun                                               105   2.83   0.00   0.00    13   32
 rest   cut_sun, ground_sun and 2 more                         102   2.62   0.00   0.00    13   32
 rest   loose_sun                                              102   2.67   0.00   0.00    14   32
 rest   far                                                    100   2.58   0.00   0.00    13   32
 rest   tree                                                   100   2.58   0.00   0.00    11   32
-rest   front_lamp                                              99   2.67   0.00   0.00    15   32
+rest   front_lamp                                              96   2.54   0.00   0.00    15   32
 rest   shop                                                    94   2.62   0.00   0.00    11   32
-rest   land_lamp                                               90   2.33   0.00   0.00    13   32
-rest   cut_lamp, ground_lamp and 2 more                        86   2.21   0.00   0.00    13   32
+rest   land_lamp                                               88   2.21   0.00   0.00    13   32
+rest   cut_lamp, ground_lamp and 2 more                        85   2.12   0.00   0.00    13   32
 rest   plain                                                   82   2.12   0.00   0.00     8   32
 rest   loose_night                                             66   1.67   0.00   0.00    12   32
 rest   pane                                                    57   1.50   0.00   0.00    10   32
