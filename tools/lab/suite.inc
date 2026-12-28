@@ -1597,9 +1597,9 @@ static void partLooks() {
 }
 // ---- the corner of the phone's renderer: what slim() makes says what cook() and brew() have made ------------------------
 static void nasty() {
-  auto hold_ = [](const std::string &what, const Mesh &m, int ranges, bool lod = true, float fine = Slim::FINE) {
+  auto hold_ = [](const std::string &what, const Mesh &m, int ranges, bool lod = true) {
     const Cooked c = cook(m, 0, lod);
-    const Slim s = slim(c, fine);
+    const Slim s = slim(c);
     Held h;
     if (hold(c, s, STILL, h, what) != s.ch.size()) h.wrong(h.order, "pieces that belong to nobody");
     court.must(h.good(), what + ": " + h.say());
@@ -1692,7 +1692,7 @@ static void partPhone() {
     for (int far_ = 0; far_ < 2; far_++) {
       const std::string n = std::string(w.name) + (far_ ? " from afar" : "");
       court.must(h[far_].good(), n + ": " + h[far_].say());
-      court.most(n + ": a place is off by", (float)h[far_].metres * 1000, 1000 * (far_ ? World::steps(t[0]->kind) : Slim::FINE) / 2, " mm");
+      court.most(n + ": a place is off by", (float)h[far_].metres * 1000, 1000 * (far_ ? World::steps(t[0]->kind).x : Slim::FINE) / 2, " mm");
       all.add(h[far_]);
     }
   }

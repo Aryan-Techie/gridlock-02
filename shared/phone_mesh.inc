@@ -22,8 +22,8 @@ struct Slim {
   struct Piece : Chunk {  // of: the range its corners lie in, for each level. Its indices count from the base of that range
     uint16_t of[LODS];
   };
-  static constexpr int REACH = 65280, MANY = 65536;                               // of a range: steps along a side, that is 255 m where a step is 1/256 m; corners
-  static constexpr float FINE = 1 / 256.f;                                          // metres to a step near by. What each kind of tile takes from afar: World::steps
+  static constexpr int REACH = 65280, MANY = 65536;    // of a range: steps along a side, that is 255 m where a step is 1/256 m; corners
+  static constexpr float FINE = 1 / 256.f;             // metres to a step near by. What each kind of tile takes from afar: World::steps
   std::vector<Spot> p;
   std::vector<vec3> loose;  // in place of p for bodies that are made anew in every picture: metres, for they stand all over the city
   std::vector<Coat> v;
@@ -318,10 +318,10 @@ struct Slimmer {
     return std::move(o);
   }
 };
-// What stands still. fine: metres to a step; tiles that touch each other need the same, or their borders would no longer meet
-static Slim slim(const Cooked &c, float fine = Slim::FINE) {
+// What stands still. fine: metres to a step along each axis; tiles that touch each other need the same, or their borders would no longer meet
+static Slim slim(const Cooked &c, vec3 fine = {Slim::FINE, Slim::FINE, Slim::FINE}) {
   Slimmer s;
-  s.add(c, {fine, fine, fine});
+  s.add(c, fine);
   return s.done();
 }
 // A thing of which there are many copies: 65,534 steps from end to end along each axis, whatever its size, counted from its middle.
