@@ -3,7 +3,7 @@
 name: windows
 on:
   push:
-    paths: ['gridlock.cpp', 'windows/**', 'shared/**', 'voices/voices.pak', 'sounds/sounds.pak', 'tools/check.sh', 'tools/setup.sh', '.github/workflows/windows.yml']
+    paths: ['gridlock.cpp', 'windows/**', 'shared/**', 'voices/voices.pak', 'sounds/sounds.pak', 'tools/check.sh', 'tools/setup.sh', '.github/workflows/windows.yml', '.github/again']
   workflow_dispatch:
 permissions:
   contents: read

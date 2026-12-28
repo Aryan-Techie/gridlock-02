@@ -3,7 +3,7 @@
 name: android
 on:
   push:
-    paths: ['gridlock.cpp', 'android/**', 'shared/**', 'windows/gl*', 'voices/voices.pak', 'sounds/sounds.pak', 'tools/phone/emulator.sh', '.github/workflows/android.yml']
+    paths: ['gridlock.cpp', 'android/**', 'shared/**', 'windows/gl*', 'voices/voices.pak', 'sounds/sounds.pak', 'tools/phone/emulator.sh', '.github/workflows/android.yml', '.github/again']
   workflow_dispatch:
 permissions:
   contents: read

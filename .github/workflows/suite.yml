@@ -3,7 +3,7 @@
 name: suite
 on:
   push:
-    paths: ['gridlock.cpp', 'tools/lab/**', 'shared/**', 'android/platform.*', 'android/es.cpp', 'windows/gl*', 'voices/voices.pak', 'sounds/sounds.pak', '.github/workflows/suite.yml']
+    paths: ['gridlock.cpp', 'tools/lab/**', 'shared/**', 'android/platform.*', 'android/es.cpp', 'windows/gl*', 'voices/voices.pak', 'sounds/sounds.pak', '.github/workflows/suite.yml', '.github/again']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,7 +23,9 @@ jobs:
           mkdir -p work/lab-pics; export LAB_O=2 LAB_SLOW=2 LAB_SEE=1 LAB_SIZE=960x540
           if ! LAB_B=1 bash tools/lab/lab.sh > build.log 2>&1; then echo "::error title=build::$(grep -m6 -A3 error build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; fi
           r=0; bash tools/lab/lab.sh suite 2>&1 | grep -vE "^(picture|  [0-9.]+ s$)" | tee suite.txt; [ "${PIPESTATUS[0]}" = 0 ] || r=1
-          echo "::$([ $r = 0 ] && echo notice || echo error) title=suite::$(sed 's/%/%25/g' suite.txt | awk '{printf "%s%%0A",$0}')"
+          # GitHub cuts a note after 4096 letters. So first what is broken, then the verdict and a line for every part, and what else was said after that
+          { grep BROKEN suite.txt || :; grep -E "^(NOT GOOD|the suite)" suite.txt || :; grep " limits, " suite.txt | grep -v BROKEN || :; grep -vE "BROKEN|^NOT GOOD|^the suite| limits, " suite.txt || :; } > note.txt
+          echo "::$([ $r = 0 ] && echo notice || echo error) title=suite::$(sed 's/%/%25/g' note.txt | awk '{printf "%s%%0A",$0}')"
           exit $r
       - uses: actions/upload-artifact@v4
         if: always()
