@@ -1,6 +1,7 @@
 // Pictures of what a test plays, drawn by the processor (Mesa) into a hidden buffer. Off until screen() is called; then the whole game runs with a real
 // OpenGL, or OpenGL ES with LAB_ES=1. Good for looks, useless for times.
 #include <dlfcn.h>
+#include "tile.inc"
 namespace lab {
 static struct Screen {
   int w = 0, h = 0, n = 0;
@@ -33,7 +34,8 @@ static void screen(int w, int h) {
   const I ver[] = {0x3098, es ? 3 : 4, 0x30FB, 1, es ? 0x3038 : 0x30FD, 1, 0x3038};
   P c = make(d, cfg, nullptr, ver);
   if (!c || !cur(d, nullptr, nullptr, c)) gwFail("no OpenGL context");
-  gwLoadGL(get, es);
+  tile::get_ = get;
+  gwLoadGL(es && !getenv("LAB_MESA") ? tile::phone : get, es);
   scr.read = (decltype(scr.read))get("glReadPixels");
   scr.error = (decltype(scr.error))get("glGetError");
   scr.finish = (decltype(scr.finish))get("glFinish");
@@ -57,15 +59,13 @@ static struct {
   float mean = 0, black = 0, white = 0;  // brightness 0..255; shares of points that are nearly black or nearly white
 } shotStats;
 static std::vector<uint8_t> drawn;  // the last picture, three bytes to a point, from its lower left corner
-static void grab(const std::string &name) {
+static void readPicture() {
   std::vector<uint8_t> a((size_t)scr.w * scr.h * 4), &b = drawn;
   b.resize((size_t)scr.w * scr.h * 3);
   glBindFramebuffer(GL_FRAMEBUFFER, scr.fb);
   scr.read(0, 0, scr.w, scr.h, GL_RGBA, GL_UNSIGNED_BYTE, a.data());
   for (size_t i = 0; i < b.size() / 3; i++)
     for (int k = 0; k < 3; k++) b[i * 3 + k] = a[i * 4 + k];
-  const char *d = getenv("LAB_PICS") ? getenv("LAB_PICS") : "work/lab-pics";
-  png((std::string(d) + "/" + name + ".png").c_str(), b, scr.w, scr.h);
   shotStats = {};
   for (size_t i = 0; i < b.size(); i += 3) {
     const float l = b[i] * .3f + b[i + 1] * .59f + b[i + 2] * .11f;
@@ -74,6 +74,11 @@ static void grab(const std::string &name) {
   const float n = b.size() / 3.f;
   shotStats.mean /= n, shotStats.black /= n, shotStats.white /= n;
   shotStats.error = scr.error();
+}
+static void grab(const std::string &name) {
+  readPicture();
+  const char *d = getenv("LAB_PICS") ? getenv("LAB_PICS") : "work/lab-pics";
+  png((std::string(d) + "/" + name + ".png").c_str(), drawn, scr.w, scr.h);
   if (shotStats.error) printf("OpenGL error %x before picture %s\n", shotStats.error, name.c_str());
   printf("picture %s\n", name.c_str());
   fflush(stdout);
