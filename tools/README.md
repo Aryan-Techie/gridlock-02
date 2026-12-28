@@ -17,7 +17,7 @@ A test plays the real game: `run(seconds)` ticks it, `play(seconds)` also makes 
 ## Folders
 | Folder | What |
 |---|---|
-| `shaders/` | `glsl_check.py`: takes the shader texts out of gridlock.cpp and compiles them offline (needs `glslc`). `es_check.sh`: the same for the texts OpenGL ES gets on a phone |
+| `shaders/` | `glsl_check.py`: takes the shader texts out of gridlock.cpp and compiles them offline (needs `glslc`). `es_check.sh`: the same for the texts OpenGL ES gets on a phone. `malioc.py`: what each of them costs on the Mali chips of phones, by Arm's own compiler, which `malioc_get.sh` fetches; GitHub does both on every push and notes the tables, `bash tools/dev/runs.sh <sha> all cost` shows them |
 | `cloud/` | `setup.sh`, `see.sh`: real pictures of the game on Linux without a graphics card, drawn by the processor (Wine and Mesa). For looking, not for timing |
 | `lab/` | `lab.sh`: plays the real game by script on Linux in seconds: how a car drives, what a crash does to it. With pictures of any scene a script can bring about (menus, crashes, chases), several times faster than `cloud/`. The numbers of `feel` and `combat` come from here |
 | `lab/see.inc` | looking: `lab see [places]` pictures of any place (`LAB_SCENES`), `lab cars [hour] [rain]` every car close by, `lab car <kind> [hour] [rain] [mud] [dress]` one vehicle from nine sides, from inside and from afar; without a word it lists the kinds |

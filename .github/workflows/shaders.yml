@@ -1,0 +1,50 @@
+# Asks Arm's offline compiler what every shader costs on the chips of phones: cycles by unit, registers, what spills to memory (tools/shaders/malioc.py says how to read it). The tables are the
+# notes of the run, the full reports and the texts of the shaders hang on it as the artifact "shaders". It is red when a shader does not compile for one of the chips. When Arm's site does not
+# give its compiler away it is not red: the run says so in a warning, for nothing is wrong with the game then.
+name: shaders
+on:
+  push:
+    paths: ['gridlock.cpp', 'shared/bench*.inc', 'android/es.cpp', 'tools/lab/texts.inc', 'tools/shaders/malioc*', '.github/workflows/shaders.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: shaders-${{ github.ref }}
+  cancel-in-progress: true  # only the newest one is worth waiting for
+jobs:
+  cost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LAB_ES: 1  # as the owner's phone gets them
+      LAB_TIER: 0
+      GRIDLOCK_EXT: docs/reports/phone/gl-extensions-of-the-phone.txt
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: work/malioc
+          key: ${{ hashFiles('tools/shaders/malioc_get.sh') }}
+      - name: malioc
+        id: malioc
+        run: |
+          if bash tools/shaders/malioc_get.sh > got.txt; then k=notice; echo "there=1" >> "$GITHUB_OUTPUT"; else k=warning; fi
+          echo "::$k title=malioc::$(sed 's/%/%25/g' got.txt | cut -c1-3500)"
+      - name: tools
+        if: steps.malioc.outputs.there
+        run: sudo apt-get update -q && sudo apt-get install -y -q clang llvm lld libegl1 libgl1-mesa-dri fonts-liberation fonts-dejavu
+      - name: texts
+        if: steps.malioc.outputs.there
+        run: |
+          if ! LAB_B=1 bash tools/lab/lab.sh > build.log 2>&1; then echo "::error title=build::$(grep -m6 -A3 error build.log | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; fi
+          bash tools/lab/lab.sh shaders work/texts game > texts.txt 2>&1 || { echo "::error title=texts::$(head -c 3500 texts.txt | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+      - name: the game
+        if: steps.malioc.outputs.there
+        run: python3 tools/shaders/malioc.py -k game -o work/reports --notes "the game at LOW," work/texts
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.malioc.outputs.there
+        with:
+          name: shaders
+          path: |
+            work/texts
+            work/reports
