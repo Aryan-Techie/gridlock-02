@@ -108,7 +108,7 @@ Whatever is lit comes in up to three kinds: **sun** (two shadow maps), **dusk** 
 Built (`shared/phone_mesh.inc`), but not connected; its numbers and what came out differently stand at the end of section 13.
 | Stream | Bytes | What |
 |---|---|---|
-| 1, place | 3 x 16 bit | place in its range, steps of 1/256 m, origin on the same grid, so that neighbouring tiles leave no crack. What is larger than 255 m or has more than 65,536 corners falls into several ranges. From afar 1/64 m, in height 1/128, so that a tile is one range; ridges 1/8, water 1/4 along the ground. A thing that repeats takes 1/65,534 of its length along each axis, counted from its middle |
+| 1, place | 3 x 16 bit | place in its range, steps of 1/256 m, origin on the same grid, so that neighbouring tiles leave no crack. What is larger than 255 m or has more than 65,536 corners falls into several ranges. From afar 1/64 m along the ground (ridges 1/8, water 1/4) and in height as near by, so that nearly every tile is one range. A thing that repeats takes 1/65,534 of its length along each axis, counted from its middle |
 | | 16 bit | how far paint is pulled forward, or how much a leaf stirs |
 | 2, all else | 4 | way it faces, 10 bits each; 2 bits: its uv lies within one page, or repeats up to 32, or up to 256 times either way |
 | | 2 x 16 bit | uv, in repeats of its tile |
@@ -365,14 +365,14 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | park, near (16) | 1,646 | 50 + 41 | 38 + 20 | 64 % |
 | New Jersey, near (80) | 5,800 | 177 + 123 | 133 + 61 | 65 % |
 | hills, near (170) | 801 | 24.4 + 23.2 | 18.5 + 11.6 | 63 % |
-| the city from afar (538) | 1,430 | 43.6 + 31.4 | 32.9 + 15.7 | 65 % |
+| the city from afar (538) | 1,430 | 43.6 + 31.4 | 33.3 + 15.7 | 65 % |
 | city beyond, water, ridges, massifs (119) | 1,083 | 33.0 + 14.5 | 24.8 + 7.2 | 67 % |
 | hills from afar (170, only when he comes near) | 671 | 20.5 + 9.2 | 15.4 + 4.6 | 67 % |
 | things in copies (1,308) | 993 | 30.3 + 24.8 | 22.5 + 12.4 | 63 % |
 | crowd, both sets | 17 | .5 + .2 | .4 + .1 | 67 % |
 | all that moves, a picture: Times Square, dry and in rain | 62, 80 | 1.9 + .9, 2.5 + 1.1 | 1.7 + .4, 2.1 + .6 | 76 % |
-- Every place is within half a step, every direction, uv, colour and byte within one; of 325 thousand places on the borders of tiles none has moved away from its neighbour. .5 % of the corners near by are there twice, .2 % from afar.
-- Five tiles have parts higher or longer than a range; 38 of their pieces are cut. A near tile drawn whole takes 15 % more calls than today (3,902 for all of them, not 3,382).
+- Every place is within half a step, every direction, uv, colour and byte within one; of 325 thousand places on the borders of tiles none has moved away from its neighbour, nor any where a tile near by lies beside one from afar. .5 % of the corners near by are there twice, .9 % from afar.
+- Five tiles near by have parts higher or longer than a range; 38 of their pieces are cut, and 22 of towers from afar. A near tile drawn whole takes 15 % more calls than today (3,902 for all of them, not 3,382).
 - `slim` takes 38 to 50 % of the time of `cook`, 5 to 8 ms for a block (measured on the lab's machine with `busy()`, -O1). Bodies: 1 to 3 ms a picture on one thread.
 
 | Came out differently | Here | Why |
@@ -380,11 +380,11 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | measures of uv | three, not two. No bit more; the corner takes `aUV*(aN.w<0.?1.:aN.w>0.?256.:32.)` | with the tile sizes of `materials.md` 584 triangles near by and 856 from afar repeat 65 to 486 times: steel, wood, shutters, and from afar roads, stone and lawns |
 | material, layer, parameter | all three corners of a triangle say what the last one says; where that differs a corner is made twice | today these bytes are `flat`. Handed over smoothly, a triangle between two layers would show all that lie between them. 19 thousand triangles near by, where grass meets rock |
 | things in copies | their own middle is the origin, so `uAt` is not nought | the lamps of the fair and pieces of the river are built in the place where they stand, up to 1.5 km from their zero, and would have been 23 mm off |
-| steps from afar | see section 4 | with 1/256 m the city would fall into 2,715 ranges and take 3,760 calls; hills and the city beyond touch the city and so have its steps |
+| steps from afar | 1/64 m along the ground for hills and the city beyond too, 1/256 in height | they touch the city, and different steps open cracks. With 1/256 along the ground all of it would be 2,700 ranges and 3,700 calls; with 1/128 in height 4,925 of 14,667 places that a tile has in both looks would come apart by up to 4 mm where one look lies beside the other |
 | bodies made anew | nothing says how far paint comes forward: 28 bytes have no room for it | only signs would need it (762 triangles in all 21 places of `lab cost` together), and they are a draw of their own: one uniform |
 
 **What parts 2b and 2c have to know**
-- **Far city:** all of it at its coarsest is 43 calls today, for `share` joins everything. With ranges it is 1,012 in the order of the list and 398 if the tiles are taken by squares of 700 m (`Slimmer::add`, one mesh after the other, keeps the range open for the next). Line 11 ends that.
+- **Far city:** all of it at its coarsest is 43 calls today, for `share` joins everything. With ranges it is 1,062 in the order of the list and 447 if the tiles are taken by squares of 700 m (`Slimmer::add`, one mesh after the other, keeps the range open for the next). Line 11 ends that.
 - `uStep` and `uAt` belong to the range and change with its base. 65,535 is a corner like all others: never switch on primitive restart.
 - The bytes hold what is known today and plain values for the rest; `Slimmer::coat` names the line that brings each. The colour of `M_LAND` is no colour but how much leaves, rock and mud lie there (line 4). `M_GLOW` burns by itself with 1.5 that stands in no byte. How rough something is has no place, but for the back of signs and for who is left out first of the trees from afar.
 - Some 350 triangles a picture, where a sleeve ends at a hand, and 150 of each crowd name two materials and stay so, for there no corner can be made twice. `plain` does not see it; line 12 has to keep them apart.

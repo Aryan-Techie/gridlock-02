@@ -1682,6 +1682,7 @@ static void partPhone() {
                                                                         {"the East River", {1848, 0, 76}, 1}, {"the park", {528, 0, -1039}, 1},      {"the north end", {264, 0, -988}, 1}, {"the south end", {616, 0, 1064}, 1}, {"the bridge", {-598, 0, -760}, 1},
                                                                         {"New Jersey", {-1435, 0, 525}, 1},   {"the hills", {-2596, 0, -34}, 40},    {"the lake", {-2262, 0, 262}, 40}};
   Held all;
+  long common = 0;
   for (auto &w : WHERE) {
     const auto t = tilesAround(w.at, w.r);
     court.least(fmt("%s: tiles", w.name), (float)t.size(), 2);
@@ -1695,6 +1696,9 @@ static void partPhone() {
       court.most(n + ": a place is off by", (float)h[far_].metres * 1000, 1000 * (far_ ? World::steps(t[0]->kind).x : Slim::FINE) / 2, " mm");
       all.add(h[far_]);
     }
+    const Meet m = meet(at[0], at[1]);
+    common += m.both;
+    court.must(!m.high && !m.across, fmt("%s: where one look lies beside the other nothing opens, %ld places, %ld of them in another height, %ld across the border", w.name, m.both, m.high, m.across));
   }
   {
     Held h;
@@ -1703,6 +1707,7 @@ static void partPhone() {
       if (World::distant(t->kind) && n++ % 9 == 0) h.add(tileHeld(*t, AFAR));
     court.must(h.good(), "water, ridges, massifs, the city beyond: " + h.say());
   }
+  court.least("places that tiles have near by and from afar", (float)common, 5000);
   court.least("things in copies that have been looked at", (float)heldCopies.pieces, 1000);
   court.must(heldCopies.good(), "things in copies: " + heldCopies.say());
   court.most("things in copies: a place is off by", (float)heldCopies.metres * 1000, 1.3f, " mm");  // the largest is a piece of river of 169 m
@@ -1712,7 +1717,7 @@ static void partPhone() {
   for (const char *p : {"midtown", "times", "cpark", "fair", "drive", "lake"}) bodiesAt(p);
   court.least("triangles of all that moves that have been looked at", (float)heldBodies.tris, 50000);
   court.must(heldBodies.good(), "whatever moves: " + heldBodies.say());
-  court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .65f);
+  court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .8f);  // .4 to .5; no more than twice that, or something foolish has got in
   court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
   court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
 }

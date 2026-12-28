@@ -276,6 +276,25 @@ static Mesh strip(int corners, float step, bool pattern = false) {  // a band of
   for (int k = 0; k + 2 < corners; k++) k & 1 ? b.tri(k, k + 2, k + 1) : b.tri(k, k + 1, k + 2);
   return m;
 }
+// Where a tile near by lies beside one that is still drawn from afar: how many places both looks have, and how many of them come apart. Along the border they may, for that opens nothing
+struct Meet {
+  long both = 0, high = 0, across = 0, along = 0;
+  float most = 0;
+};
+static Meet meet(const Spots &near_, const Spots &afar) {
+  std::set<float> x, z;
+  for (auto &t : W.tile) x.insert({t->x0, t->x1}), z.insert({t->z0, t->z1});
+  Meet o;
+  for (auto &q : afar.at)
+    if (const auto n = near_.at.find(q.first); n != near_.at.end()) {
+      vec3 was;
+      memcpy(&was, &q.first, sizeof was);
+      const vec3 d = q.second - n->second;
+      o.both++, o.high += d.y != 0, o.across += (d.x != 0 && x.count(was.x)) || (d.z != 0 && z.count(was.z));
+      if (d.x != 0 || d.z != 0) o.along++, o.most = std::max(o.most, std::max(fabsf(d.x), fabsf(d.z)));
+    }
+  return o;
+}
 static std::vector<const Tile *> tilesAround(vec3 p, float r) {
   std::vector<const Tile *> o;
   for (auto &t : W.tile)
@@ -334,6 +353,8 @@ static void phoneTable() {
     if (h.more && getenv("LAB_SAY")) printf("cut: %ld pieces of tile %d, %s, middle %.0f %.0f\n", h.more, t.id, KINDS[t.kind], (t.x0 + t.x1) / 2, (t.z0 + t.z1) / 2);
   });
   printf("places at the borders of tiles that were compared: %zu near, %zu from afar\n", border[0].at.size(), border[1].at.size());
+  const Meet m = meet(border[0], border[1]);
+  printf("places that tiles have near by and from afar: %ld; in another height %ld, across the border %ld, along it %ld by up to %.2f mm\n", m.both, m.high, m.across, m.along, m.most * 1000);
   static const char *const LOOK[] = {"near", "panes", "from afar"};
   Held near_, afar;
   for (int l = 0; l < 3; l++)
