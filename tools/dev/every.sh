@@ -2,7 +2,7 @@
 # every.sh <lab program> <folder> [modes] [times] [names]: the pictures of "lab every" from one program, small, on all cores at once. modes: high medium low es (Low as a phone draws it);
 # times: hour, r, rain. For a change that nobody must see: this with a copy of the lab made before the change and with the one after it, then "python3 tools/dev/same.py a b". All sixteen
 # sets are 516 pictures and take 25 minutes on four cores; "high es" "15r0 22r1" is enough between two small steps. __DATE__ stands on the title page, so build both on the same day
-# or with the same SOURCE_DATE_EPOCH.
+# or with the same SOURCE_DATE_EPOCH. One program twice gives the same pictures: whatever differs is the change. Programs from before this line was written still differ from themselves in the chase, its tape and the title.
 cd "$(dirname "$0")/../.." || exit 1
 L=$(realpath "$1"); O=$2; M=${3:-"high medium low es"}; T=${4:-"15r0 19.2r0 22r0 15r1"}; export WHAT="${*:5}"
 export GRIDLOCK_ROOT="$PWD" LAB_SIZE=${LAB_SIZE:-480x216} LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=1
