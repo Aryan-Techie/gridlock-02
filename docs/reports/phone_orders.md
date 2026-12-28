@@ -11,9 +11,9 @@ What the one worker has been told to do, word for word, and how far it came. The
 | Part | State |
 |---|---|
 | Step 1, tools and design | done, on `phone` |
-| Parcel 1 (`phone_parcel_1.md`) | waits for a green android run, then the link and the date are filled in and it goes to the owner |
+| Parcel 1 (`phone_parcel_1.md`) | with the owner since 28 December, app of a0e16a9; the answer is awaited |
 | Step 2, line 1: `Renderer::render` cut into four functions | on `side/picture`, **not proved yet**: 4f15e2b holds the test that draws everything the renderer can be asked for (`lab every`, `tools/dev/every.sh`, 516 pictures in four qualities at four times), 3204f1e the cut. It compiles. Still to do: the pictures before (from b65903b with that test) against those after with `same.py`, the suite, the times. Not to be joined before that |
-| Step 2, line 2: the bare path | ordered, not begun |
+| Step 2, line 2: the bare path | cut into four parts of about an hour each, below: 2a the corner, 2b the first picture, 2c everything else that is drawn, 2d the phone's side and the proof. None begun |
 
 ## Remarks of the lead on the design
 - Clear the main target as a whole, without scissor, also on lower rungs: a clear inside a scissor would make the chip fetch the rest back.
@@ -21,7 +21,16 @@ What the one worker has been told to do, word for word, and how far it came. The
 - The first numbers from the phone (parcel 1) decide whether lines 11 and 12 (far houses, new shapes) come before line 5 (fronts).
 - Faults of the Android part that are known and not repaired: `phone_studies/port_faults.md`. The first one (a phone that changes from 120 to 60 pictures a second stays at 30) belongs to line 14; the others are small parts for a quiet hour.
 
-## The order for lines 1 and 2, word for word
+## Line 2 in four parts
+Each is an order of its own, with the rules "HOW TO WORK" of the long order below. The lead checks and joins one before the next begins. What the design says under "How line 2 is to be built" (section 13) holds for all four.
+
+**2a, the corner.** `shared/phone_mesh.inc`: the slim corner of 24 bytes in two streams, `slim(const Cooked &)`, ranges of at most 65,536 corners and 255 m with small indices, a base and an origin for each piece, shapes in many copies in steps of 1/32767 of their size, and 28 bytes for the bodies made anew in every picture. Not connected to the drawing yet: nothing in the running game calls it. A part `phone` of the suite unpacks what `slim` made and holds it against what `cook` made, for every near tile of several districts, the shore, the park, the hills, the far form, all things in copies, and bodies: places to half a step of their axis, way it faces, uv, colour and material within one step of their format, the same triangles in the same order at every level, no crack: two corners at one place in two tiles stay at one place. Its time is taken with `busy()` beside `cook`. Done when: that part is content, the suite is content, the PC picture is the same point for point, a table says bytes before and after by kind of mesh.
+**2b, the first picture.** The switch (`GRIDLOCK_PHONE=1` in the lab and on the PC), `GpuMesh` sends slim corners on that path, main target with four samples in the tile, the program `plain` for what stands still, things in copies and bodies, last pass with text. Done when: `lab every` draws the street with it, and the order of passes is held.
+**2c, all else that is drawn.** What is cut out (signs, fences, leaves), trees from afar, crowd, dents, wind, a plain sky, things that melt in and out; camera, title, menus, map, replay, pause, other size, turning, screen lost and back. Done when: every picture of `lab every` stands beside the old one, and a list says what is missing and which line of section 12 brings it.
+**2d, the phone's side and the proof.** Entry in OPTIONS on Android (NEW PICTURE, OLD PICTURE, from the next start), speed test with both, `phone.sh` with both, `mali.sh -m`, `es_check.sh`, all limits of the long order below, memory by kind, triangles and calls of the eight places beside today's LOW, the ten places by day, dusk, night and in rain.
+
+## The first order for lines 1 and 2, word for word
+Line 1 (A) was built with it. B is dealt out into the four parts above; what it asks for still holds.
 
 You are the one worker on GRIDLOCK '02, an open-world game in one C++17 file (gridlock.cpp, 93,000 lines) with android/, windows/, shared/ and tools/ beside it. I am the lead: I check what you make, join it and push it. Nobody else works beside you.
 

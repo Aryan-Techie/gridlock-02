@@ -37,7 +37,7 @@ Put several questions into one parcel, and go on with work that does not hang on
 One worker at a time. The next step starts when the last one is checked, joined and pushed, and GitHub's three runs (suite, windows, android) are green.
 
 ### 1. Finish the measuring tools and write the design
-**Done on 28 December, except that parcel 1 waits for an app** (GitHub's machines are switched off). Design: `reports/phone_renderer.md`. Parcel: `reports/phone_parcel_1.md`.
+**Done on 28 December**, parcel 1 is with the owner. Design: `reports/phone_renderer.md`. Parcel: `reports/phone_parcel_1.md`.
 - Repair and finish `shared/bench_looks.inc` (marked unfinished: it compiles as C++, but none of its shaders has been through a driver). `reports/phone_measurements.md` says how to begin. After it `floor` must again give what it gave at commit 66a2d41.
 - Every look can be started from OPTIONS and shows its results on the page.
 - Check: speed test on Windows builds, the lab's part `suite bench`, `tools/phone/phone.sh`, pictures of the normal game before and after are the same.
