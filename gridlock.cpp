@@ -91086,7 +91086,7 @@ struct Front {
         {"THE GAME AS IT IS", "Eight places in the picture the game has now. A little over a minute.", "short"},
         {"THE SIMPLE LOOK", "The same eight places, drawn as plainly as can be. About a minute.", "look=simple"},
         {"THE RICH LOOK", "The same eight places, with more light and detail. About a minute.", "look=rich"},
-        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, drawn in forty ways. About three minutes.", "looks,only=street+times+derby"},
+        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, drawn in forty ways. Three to four minutes.", "looks,only=street+times+derby"},
         {"SEE FOR YOURSELF", "A street by day and Times Square at night in all three pictures. Nothing is measured.", "show,only=street+times"}};
     return T;
   }

@@ -1,6 +1,6 @@
 # The speed of the phone version, measured on a real phone
 
-State: 27 December 2026. Game of commit e64ccec, speed test up to 66a2d41. Tables: `phone/`. What follows from it: `../PHONE.md`.
+State: 27 December 2026. Game of commit e64ccec, speed test up to 66a2d41. Tables: `phone/`. What follows from it: `../PHONE.md`. Since then nothing has been measured on a phone; the last three sections were brought up to date on 28 December.
 
 ## In two sentences
 At 80 % of the lines the phone makes 8 to 13 pictures a second, and in all eight places the graphics chip is the limit. With flat colours the same city makes about 60, then the processor is the limit; with one trial short shader it made 46, 59, 54 and 31.
@@ -19,6 +19,7 @@ At 80 % of the lines the phone makes 8 to 13 pictures a second, and in all eight
 | river | 11.7 to 12.8 | 78 to 86 | 63 | not tried |
 
 - The spread between runs is up to 20 %. Cause: the memory of the phone runs faster and slower by turns of about half a second; the same picture takes 75 to 100 ms at the same clock and the same bytes. The test therefore counts the quickest third of the turns.
+- **Not to be compared with later runs** are the places river, driving fast and chase. "River" stood on 11th Avenue and looked at shops; since version 4 of the test it stands at the bank of the Hudson. Fast and chase met other traffic in every start, because he drove ahead of the threads that build the ground: the chase showed up to a sixth more or fewer triangles, which is part of its spread above. Since version 4 every start shows the same to the triangle.
 - In `flat-colours-55-percent.txt` the column "limit" says GRAPHICS in most places. That is wrong and was repaired later: the clock of the chip had fallen, the processor was the limit (14 of 16 ms).
 - The clock of the chip falls when it has little to do (214 to 570 MHz with flat colours). Its milliseconds then say nothing, only its cycles do. At full clock 60 a second leaves 17.4 million cycles (Mcycles) a picture.
 - Flat colours at 80 %: street 9.7, Times Square 7.3 to 7.6, chase 7.8 to 8.1, Mud Bowl 19.4 to 20.4 Mcycles; 48 to 62 pictures a second.
@@ -75,23 +76,26 @@ Where they differ from `../PHONE.md`, that file wins.
 
 **OpenGL ES or Vulkan, as far as can be said:** stay on ES for now. The limit is the work per point, which Vulkan does not lessen. Drawing and sending calls take about 5 ms of the 13 to 15 ms of the processor here; how much Vulkan would save of that is a guess. ES already offers samples in the tile, throwing targets away, reading the tile and stored programs on this phone. Vulkan 1.1 would shut out about 11 % of handhelds.
 
-## Code: finished, and half finished
-Finished and committed: APK packing in Git Bash, platform calls, marks, speed test (OPTIONS and adb), distances, memory, `tools/phone/bench.sh`, `bench.py`, `counters.py`, the lab's part `suite bench` (75 limits; one was broken at .9195 against .92, widened to .85 with its reason, not played again since).
-**Unfinished, last commit:** `shared/bench_looks.inc` and its wiring (`look=`, `looks`, `R.coarse`, constant load for the chip). It passes `tools/check.sh check`. Not one of its shaders has been compiled by a driver, and no number of it exists; the trial in the lab was broken off. `floor` now goes through this untried code too: for the measured floor use commit 66a2d41. `floor=2` (the short shader above) exists only up to 66a2d41.
+## Code: what there is
+APK packing in Git Bash, platform calls, marks, speed test (OPTIONS and adb), distances, memory, `tools/phone/bench.sh`, `bench.py`, `counters.py`. Since 28 December, without a phone:
+- **The looks** (`shared/bench_looks.inc`) have been through a driver: all of them compile, draw and do what they say, by day and at night, and leave nothing behind (`suite looks`). None had run before. What was wrong in them, so that nobody looks for numbers of the old ones: the sky did not compile; most sums were in 32 bits, not 16; `post` and `wide` measured the game's heavy sky as well; the lamps were read from the wrong place and the light from above was invented; signs and leaves were solid cards; the load that keeps the chip awake never drew on OpenGL ES.
+- **`floor`** draws again what it drew at 66a2d41: title, street, Times Square, rain and driving fast point for point, the Mud Bowl but for some 80 points, with the same calls, triangles, passes and bytes. Chase and river have moved. In the other places its numbers above still hold.
+- **A new piece, `still`:** what is neither dented nor blown about by the wind gets a short program for its corners, in the shadow maps too. Counted by the open compiler (G610): 43 steps for the place of a corner instead of 691, 176 instead of 915 for the rest, 32 registers instead of 64. 70 to 90 of 100 triangles have it, and the picture is the same point for point. It tells what the corners cost.
+- **No cable needed:** OPTIONS, Speed test: the game as it is; the simple look; the rich look; what each piece costs; the three pictures to look at. A button copies the numbers of all tests in short (about 15 KB for all of them) for a message, `bench.py` reads that text, and after a crash the results still tell how far it came.
+- **Only stand-ins have run** what Mesa cannot do: four samples that never leave the tile (66a2d41 did run that on the phone) and two or four points with one colour (never run by a real driver). Both have a check of the order of their calls in the lab, no more.
+
 On the phone: a quick build of 66a2d41 made for measuring, not the official APK. My temporary files there are removed, the game is closed. "Stay awake" is still on and yours to set back.
 
 ## How to run it
 - `bash tools/phone/bench.sh` (short form), `... long only=street+times counters trace rounds=5`, `... far ...`, `... floor`, `runs=3`, `with=file`, `build`, `install`. All words: top of `shared/bench.inc`. By hand: OPTIONS, speed test.
 - Lab: `LAB_B=1 bash tools/lab/lab.sh`, then `bash tools/lab/lab.sh suite bench`.
-- New and untried: `bash tools/phone/bench.sh looks trace counters rounds=8 only=street+times+derby`.
+- What each piece costs: `bash tools/phone/bench.sh looks trace counters rounds=8 only=street+times+derby`; one look in all places: `... look=simple`, `look=rich`, or its pieces by name. Tried in the lab only.
+- What somebody has pasted into a message: `python3 tools/phone/bench.py pasted.txt`.
 
 ## Left to do, in this order
-1. Let the lab compile the looks as ES (`LIBGL_ALWAYS_SOFTWARE=1 LAB_ES=1 LAB_TIER=0 ... bench looks,n=4,rounds=1,only=street`), repair, then run them on the phone at 55, 80 and 100 %. They answer what each piece costs: texture, shadow, baked light, lamps, 16 against 32 bits, packed textures, samples, colours in the same pass.
-2. Look at the best looks on the phone by day and night, and measure them moving in all eight places.
-3. Long form in title, rain and Mud Bowl; short form three times with cooling, for a proper spread.
-4. Processor by function (simpleperf), own heap by origin, the steps of loading.
-5. Windows: build, one run, numbers. Never tried since the speed test exists. Also `tools/phone/phone.sh`, the whole lab suite, starting the test by touch, pictures before against after, and whether "Cost of a picture" works.
-6. Adreno and weak Mali by their documentation, GFLOPS scale, budget.
-7. Lines about the speed test for `android/README.md` and `tools/README.md`.
-
-Without a phone only points 1 (the lab's half), 4 (own heap), 5 without Windows, 6 and 7 can be done; the rest goes to the owner as a parcel, see `../PHONE.md`.
+1. On the phone, by the owner (parcel 1): the five entries of the page, in the order they stand there. They answer what each piece costs: texture, shadow, light from above, lamps, 16 against 32 bits, packed textures, samples, corners, one colour for several points.
+2. Looks at 55 and 100 % of the lines, long form in title and rain, short form three times with cooling, for a proper spread. With a cable, or as entries of their own if the design needs them.
+3. Processor by function (simpleperf), own heap by origin, the steps of loading (read in `phone_studies/loading_memory.md`, not measured).
+4. Numbers of a real Windows PC. The Windows game was played under Wine only: page, pictures, copying and a test work, times say nothing there.
+5. Adreno and weak Mali: whether every look compiles and draws there. By their papers: `phone_studies/chips.md`.
+6. Whether "Cost of a picture" in OPTIONS shows something useful on a phone, whose driver has no clock for the chip.
