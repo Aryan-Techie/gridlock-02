@@ -31,3 +31,5 @@ These carry other conclusions, so they were looked up a second time and are righ
 
 ## Sketches
 `sketches/`: three pairs of shaders for what stands still, to count with, not to use: `a` a tile and light from the corners' normals; `b` with sun, one shadow read, haze and tone; `c` with the map of lamp light as well. `bash tools/shaders/mali.sh docs/reports/phone_studies/sketches` counts them: 36, 59 and 92 steps a point, 39 for the place of a corner, 15 to 127 for the rest of it, 32 registers each.
+
+`sketches/phone/`: the 42 programs of the design `../phone_renderer.md`, one pair for each, written by `sketches/make.py` from the parts they share. They compile for three Mali chips and with a second compiler, none needs more than 32 registers, none spills; `../phone/sketch-costs.txt` has the counts. None has drawn a picture yet.
