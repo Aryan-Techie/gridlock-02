@@ -371,7 +371,7 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | things in copies (1,308) | 993 | 30.3 + 24.8 | 22.5 + 12.4 | 63 % |
 | crowd, both sets | 17 | .5 + .2 | .4 + .1 | 67 % |
 | all that moves, a picture: Times Square, dry and in rain | 62, 80 | 1.9 + .9, 2.5 + 1.1 | 1.7 + .4, 2.1 + .6 | 76 % |
-- Every place is within half a step, every direction, uv, colour and byte within one; of 325 thousand places on the borders of tiles none has moved away from its neighbour, nor any where a tile near by lies beside one from afar. .5 % of the corners near by are there twice, .9 % from afar.
+- Every place is within half a step, every direction, uv, colour and byte within one; of 325 thousand places on the borders of tiles none has moved away from its neighbour of the same look. Where a tile near by lies beside one from afar nothing opens either, in height or across the border; along it 4,401 of 14,667 places differ by up to 8 mm. .5 % of the corners near by are there twice, .9 % from afar.
 - Five tiles near by have parts higher or longer than a range; 38 of their pieces are cut, and 22 of towers from afar. A near tile drawn whole takes 15 % more calls than today (3,902 for all of them, not 3,382).
 - `slim` takes 38 to 50 % of the time of `cook`, 5 to 8 ms for a block (measured on the lab's machine with `busy()`, -O1). Bodies: 1 to 3 ms a picture on one thread.
 
