@@ -2681,15 +2681,18 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
   crew.share((int)src.size(), [&](int p) {
     const Mesh &m = *src[p];
     Part &w = part[p];
-    if (thin) {
-      slimBody(m, thin->loose.data() + w.v0, thin->v.data() + w.v0);
-    } else {
-      GVtx *g = o.v.data() + w.v0;
-      for (const Vtx &a : m.v) *g++ = packed(a);
-    }
-    for (int k = 0; k < KEYS; k++) w.n[k] = 0, w.lo[k] = {1e9f, 1e9f, 1e9f}, w.hi[k] = {-1e9f, -1e9f, -1e9f};
     const size_t nt = m.i.size() / 3;
     w.key.resize(nt);
+    if (thin) {  // there are no shadow maps and so no rings, and bodies become one piece for each kind anyway: the box round a whole body does for all its kinds
+      vec3 lo, hi;
+      slimBody(m, thin->loose.data() + w.v0, thin->v.data() + w.v0, lo, hi);
+      for (int k = 0; k < KEYS; k++) w.n[k] = 0, w.at[k] = Slim::NOWHERE, w.lo[k] = lo, w.hi[k] = hi;
+      for (size_t t = 0; t < nt; t++) w.n[w.key[t] = (uint8_t)((RINGS - 1) * SORTS + FAM[m.v[m.i[t * 3]].m[0]])] += 3;
+      return;
+    }
+    GVtx *g = o.v.data() + w.v0;
+    for (const Vtx &a : m.v) *g++ = packed(a);
+    for (int k = 0; k < KEYS; k++) w.n[k] = 0, w.lo[k] = {1e9f, 1e9f, 1e9f}, w.hi[k] = {-1e9f, -1e9f, -1e9f};
     for (size_t t = 0; t < nt; t++) {
       const Vtx *a[3] = {&m.v[m.i[t * 3]], &m.v[m.i[t * 3 + 1]], &m.v[m.i[t * 3 + 2]]};
       const int k = ringOf(a[0]->p) * SORTS + FAM[a[0]->m[0]];
@@ -2738,7 +2741,7 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
   crew.share((int)src.size(), [&](int p) {
     const Mesh &m = *src[p];
     Part &w = part[p];
-    if (thin) return thin->sort(m, w.key, SORTS, w.at, thin->r.empty() ? w.v0 : w.v0 - thin->r[thin->in[p]].base);
+    if (thin) return thin->sort(m, w.key, w.at, thin->r.empty() ? w.v0 : w.v0 - thin->r[thin->in[p]].base);
     for (size_t t = 0; t < w.key.size(); t++) {
       uint32_t &k = w.at[w.key[t]];
       for (int j = 0; j < 3; j++) o.i[k + j] = m.i[t * 3 + j] + w.v0;

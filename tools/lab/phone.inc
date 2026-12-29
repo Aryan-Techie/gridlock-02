@@ -208,8 +208,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
         }
         const Chunk &p = s.ch[j];
         e = std::max(e, j + 1);
-        auto inside = [&](vec3 a, vec3 b) { return fabsf(p.c.x - q.c.x) <= a.x - b.x + 1e-3f && fabsf(p.c.y - q.c.y) <= a.y - b.y + 1e-3f && fabsf(p.c.z - q.c.z) <= a.z - b.z + 1e-3f; };
-        const bool box = form == BODIES ? inside(q.h, p.h) : !memcmp(&p.c, &q.c, sizeof q.c) && !memcmp(&p.h, &q.h, sizeof q.h);  // of bodies each range has a box of its own
+        const bool box = form == BODIES || (!memcmp(&p.c, &q.c, sizeof q.c) && !memcmp(&p.h, &q.h, sizeof q.h));  // of bodies each range has a box of its own: see below
         if (p.of[l] >= std::max<size_t>(1, s.r.size()) || p.fam != q.fam || p.ring != q.ring || !box) {
           h.wrong(h.order, name + ": a piece without its range, its family or its box");
           break;
@@ -236,8 +235,18 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
               break;
             }
             corner(w, r.base + n, r, m[0], m[3]), g[j] = &c.v[w], v[j] = &s.v[r.base + n];
+            if (form != BODIES) continue;
+            if (const vec3 d = s.loose[r.base + n] - p.c; fabsf(d.x) > p.h.x + 1e-3f || fabsf(d.y) > p.h.y + 1e-3f || fabsf(d.z) > p.h.z + 1e-3f) h.wrong(h.order, name + ": a corner outside the box of its piece");
           }
           if (!ok) break;
+          if (form != BODIES && form != CROWD) {  // each once more by itself: coat() keeps the paint of the corner before, and must not do so where another corner would get another one
+            static thread_local Slimmer alone;
+            const Slimmer::Lie l = Slimmer::lie(*g[0], *g[1], *g[2]);
+            for (int j = 0; j < 3; j++) {
+              alone.copies = form == COPIES, alone.same = false;
+              if (const Slim::Coat q = alone.coat(*g[j], l); memcmp(&q, v[j], sizeof q)) h.wrong(h.bytes, fmt("%s: a corner of material %d has the paint of its neighbour", name.c_str(), last[0]));
+            }
+          }
           const bool one = !memcmp(&g[0]->m[3], &g[2]->m[3], 1) && !memcmp(&g[1]->m[3], &g[2]->m[3], 1) && g[0]->m[0] == g[2]->m[0] && g[1]->m[0] == g[2]->m[0];
           if (one || (form != BODIES && form != CROWD)) holdTriangle(g, v, h, turned, name, form == COPIES || form == CROWD);
           h.tris++, h.mixed += !one && !l;

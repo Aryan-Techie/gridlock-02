@@ -1,6 +1,6 @@
 # The phone's own renderer: the design
 
-28 December 2026, for step 2 of `../PHONE.md`. It decides. Where a study in `phone_studies/` says something else, this file wins; the reasons are in section 13. Nothing in it has been built into the game or timed.
+28 December 2026, for step 2 of `../PHONE.md`. It decides. Where a study in `phone_studies/` says something else, this file wins; the reasons are in section 13. Built are lines 1 and 2 of section 12; "The first picture" in section 13 says what that is. Nobody has timed any of it on a phone.
 **[M]** measured on the owner's phone. **[C]** counted: by the open compiler for Mali chips (`bash tools/shaders/mali.sh`, G610, next of kin to his G615), in the lab, or in the code. **[S]** seen in pictures of the lab. **[E]** estimated or computed from the others.
 Mcycles are millions of cycles of his chip (Mali-G615 MC2, 1047 MHz [M]). A beat of 60 a second has 17.4. LOW may take 11, WEAK 4 to 4.5.
 
@@ -288,8 +288,8 @@ The heap needs three small savings from `loading_memory.md` for that: voices rea
 Each line is one commit or a few, builds, and leaves its test behind. Lines 1 and 2 are part 1 of step 2 in `../PHONE.md`, 3 to 6 part 2, 7 and 8 part 3, 9 and 10 part 4, 11 part 5, 12 and 13 part 6, 14 part 7, 15 part 8. After every one: `same.py` says that the PC picture is the same point for point at HIGH, MEDIUM and LOW, `mali.sh -m` that no program is over its limit, and the ten places (street, Times Square, midtown, `lofts`, `parkave`, `sidenight`, `cpark`, `quayeve`, `beach`, Mud Bowl) are looked at by day, dusk, night and in rain beside today's LOW.
 | # | What | Test that stays | Pictures that decide |
 |---|---|---|---|
-| 1 | `render` cut into four functions, nothing else | point for point, PC and OpenGL ES, all tours | - |
-| 2 | the bare path: switch, `slim`, everything with the program `plain`, main pass in the tile, last step, text | order and number of passes; every target cleared at its start and thrown away or kept as in section 2; corners within 1/256 m of the old ones; no GL error; memory | street, Mud Bowl |
+| 1, built | `render` cut into four functions, nothing else | point for point, PC and OpenGL ES, all tours | - |
+| 2, built | the bare path: switch, `slim`, everything with the program `plain`, main pass in the tile, last step, text | order and number of passes; every target cleared at its start and thrown away or kept as in section 2; corners within 1/256 m of the old ones; no GL error; memory | street, Mud Bowl |
 | 3 | baking: `BAKE` in `FS_SCENE`, `lab bake`, the packer and its unpacker | mean of a tile is a half to 1 %; left edge meets right, top meets bottom; error of packing | sheet of tiles beside today's surfaces from 2, 10 and 40 m |
 | 4 | solid, ground, land; both shadow maps; haze, exposure, tone | shadow of a post in the same place in both maps; brightness of a wall in sun and shade against today's | street, `parkave`, `cpark` |
 | 5 | front, tower, shop | in 50 houses as many bays and floors as today; share of lit windows is `uHomes` to 3 %; no point beside a window darker or lighter than frame and wall | `lofts`, `parkave`, `sidenight` |
@@ -422,7 +422,12 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 
 - **Most of what is saved is what is not there yet.** Today's 20 other passes, shadow maps first, take 28 to 41 % of the triangles of a street; in the main pass alone there are 12 to 34 % fewer than today, for details are chosen for 80 % of the lines, and panes, far trees and the crowd are missing, and 15 to 26 % fewer calls. The street has 401 thousand triangles and 542 calls where section 1 wants 130 and 170: lines 11 and 12 have to bring that, and nothing before them will.
 - Of the textures 291 MB are the 13 pages of signs (line 15), 21 MB the target with its depth at all the lines, 14 MB leaves. Of the buffers 109 MB are the far city, 13 to 60 MB the near one.
-- Bytes of a picture: the bodies, and 60 for each piece; 8 KB more while the evening changes the colours of the last pass.
+- Bytes of a picture: the bodies, and 60 for each piece; 4 KB more while the evening changes the colours of the last pass.
+
+**The processor's part** (`lab cost` at LOW, 21 places, the middle one of 90 pictures; on the lab's machine and without a driver, so what half the calls save there is not in it) [measured there, counted with callgrind]
+- The game's own drawing code takes .8 to 2.7 ms, 92 % of today's time on the mean, 85 to 98 % from place to place. Before the corners of bodies were given their paint once for each run of the same it was 108 %.
+- Of 30.2 million instructions for a picture of Park Avenue (today 32.9) the bodies take half: 9.3 to build people and what they do, 6.6 to turn 30 thousand corners and 35 thousand triangles into the phone's form (`brew`, today 8.5). 6.6 go to what hides what (`Renderer::hang`), 2.0 to what is seen, 2.2 to the game itself. So line 12 is what helps the processor most, as it does with triangles.
+- Longer than today: the first picture, which makes 76 things in copies, by 5 ms, for the phone's corners come on top of `cook()`; and the one in which the hour jumps, by 2 ms, for then the whole table of the last pass is made at once. The start of the game takes as long as today.
 
 | Came out differently | Here | Why |
 |---|---|---|
@@ -439,6 +444,8 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 
 **What part 2c has to know**
 - **Two passes are a promise the suite holds** (`suite phone`): whatever turns to another target between them is a third. What has to be drawn into a texture goes before the main pass, as one small job.
+- `Slimmer::coat()` keeps the paint of the corner before, and `slimBody()` works it out once for a whole run. What asks for more than the eight bytes of colour, light and material and for its `Lie` (fronts and the ground of the hills do) has to say so where `dress()` returns; `suite phone` makes every corner once more by itself and finds it.
+- Bodies are one box each, and have no rings of shadow maps: line 4 decides whether `brew()` has to sort them by map again.
 - `Kin` (`kinOf`, `drawn`, `sortOf`) is the list of what is drawn and by which program; what is not `drawn()` is thrown away when the mesh is cooked, so it costs nothing. The crowd, trees from afar and panes begin there.
 - **Trees from afar:** `Flora::init` skips `sit()`, which draws the old corners (`GVtx`) into the portraits; it has to read `Slim`, or be given the meshes before `press()`. `R.port` is not made.
 - **The crowd:** `slimCrowd` is ready and tested, `Extras::due()` and `make()` do nothing on this path, `folkTex` is not made. A piece has 60 bytes (`InstP`), three of them free; two moments and how much of the second need six.
