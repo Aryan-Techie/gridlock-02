@@ -1434,7 +1434,7 @@ static Wrong choiceWrong(const std::function<void(const std::string &)> &spoil =
   c->choose(false), must(c->words().empty(), "back again there is nothing to say"), c->choose(true);
   c = start();
   must(gPhone && c->want && on() && c->words().empty(), "the next start has the new picture, and is on trial");
-  c->through(), must(!on() && !gNote, "once its pictures stand there the trial is over");
+  c->through(), must(!on() && !gNote, "once he has got somewhere with it the trial is over");
   c = start(), must(gPhone, "and so has the one after it");
   gNote("shader \"one\"\nand a second line");  // here it dies
   if (spoil) spoil(trial_);
@@ -1445,9 +1445,9 @@ static Wrong choiceWrong(const std::function<void(const std::string &)> &spoil =
   must(!gPhone && !c->back && !c->fell.empty(), "from then on it is the usual one");
   c->choose(true), c = start();
   must(gPhone && c->fell.empty(), "he may try the new one again");
-  c->aside(true), c = start();  // the system has ended it behind another app
+  c->aside(), c = start();  // the system has ended it behind another app
   must(gPhone && !c->back, "a start that ended behind another app says nothing about the picture");
-  c->aside(true), c->aside(false), must(on(), "in front again it is on trial as before");
+  c->aside(), c->note("the next step"), must(on(), "in front again it is on trial as before");
   c = start(1);
   must(gPhone && !c->want && !on(), "the word \"new\" at the cable holds for this start alone, whatever was before");
   c->choose(true), c = start(0);

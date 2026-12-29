@@ -443,18 +443,18 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | shape of the picture | that of the window, not of the rung | a rung is rounded to whole points and showed other triangles at its edges |
 | last pass | from the middle of the first point to the middle of the last | nothing beyond the part that was drawn is read; at 100 % each point hits its own |
 
-**The phone's side** (part 2d, 29 December). Nothing of it has been on a phone; the app itself has played it on Linux (`tools/phone/phone.sh`, four starts one after the other).
+**The phone's side** (part 2d, 29 December). Nothing of it has been on a phone; the app itself has played it on Linux (`tools/phone/phone.sh`, five starts one after the other), and GitHub's emulator starts it with both pictures.
 | What | How it is |
 |---|---|
 | the choice | OPTIONS, *Picture*: OLD PICTURE, which is the usual one, or NEW PICTURE. It is written down at once (`picture.txt` beside the saved game), holds from the next start, and the page says so. `Choice` in `gridlock.cpp` knows it before anything is made. At the cable the words `new` and `old` hold for one start |
-| a start that does not get through | while the new one starts a second file says how far it is: the step of loading, the name of the shader, the first pictures. It goes away when three pictures of the title have stood on the screen. A start that finds it takes the old picture, says so on the title page and in OPTIONS, and the results of the speed test carry what stood there (`fell="..."`), so no cable is needed to learn why |
-| what counts as that | the program dies in front of him while it loads; a shader is refused; no target can be made, not even a small one with one sample; the first picture, drawn behind the loading picture and read back once, is one flat colour (`Pocket::wrong`). If the system ends the game while it lies behind another app, that does not count. Where nothing can be written down the new one is not tried at all |
+| a start that does not get through | while the new one starts a second file says how far it is: the step of loading, the name of the shader, the first picture, the title. It goes away when he has come to a page of the menu or into the game, or after half a minute on the title: from then on he can choose again. A start that finds it takes the old picture, says so on the title page and in OPTIONS, and the results of the speed test carry what stood there (`fell="..."`), so no cable is needed to learn why |
+| what counts as that | the program dies in front of him while it loads or before he has done anything on the title page; a shader is refused; no target can be made, not even a small one with one sample; the first picture, drawn behind the loading picture and read back once, is one flat colour (`Pocket::wrong`). If the system ends the game while it lies behind another app, that does not count. Where nothing can be written down the new one is not tried at all |
 | speed test | pages, lines (`picture=new`) and the copied text say which was measured. THE GAME AS IT IS also weighs the chip at full speed behind a load, as the looks do, for this picture leaves it time to spare. WHAT EACH PIECE COSTS puts thirteen others beside it: 100 and 58 % of the lines; nothing in the main pass; without the city near by, from afar, bodies, things in copies, what is cut out, the sky; corners without their points (a picture of eight by eight points); every solid triangle twice, the second time behind itself; one sample; without writing. `idle` says in how many pictures the chip had to wait for the processor in spite of the load: then the milliseconds are too many |
 | not offered with it | the simple and the rich look, their pieces and SEE FOR YOURSELF, for they are made of the PC's renderer; asked for by word they are `lost`, and the rest is measured. Nor *Graphics*, which chooses a quality of that renderer |
 | one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
 | governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
 | OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
-| start | on the lab's machine 4 to 7 s with the new picture, 13 to 21 with the old one: 11 programs, not 34, and no pictures to judge the quality by. What it is on a phone nobody knows |
+| start | on the lab's machine 5.6 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, five and seven starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator 9.7 and 87 s. What it is on a phone nobody knows |
 
 | Decided differently from the order | Why |
 |---|---|
@@ -462,6 +462,18 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | a picture of eight by eight points for the corners alone, not triangles that are turned away | a driver may drop a call of which no side shows, and then nothing is measured |
 | no idle chip instead of a guess | the bare picture may be quicker than the processor makes it. Without the load its milliseconds would be those of the processor |
 | *Cost of a picture* in OPTIONS works on phones and on Windows | it never did, only on the Mac: whoever looks round with the new picture sees pictures a second, the slowest, the processor and the rung, and a picture of the screen has them in it |
+
+Whose the triangles are, and how often a point is painted for each one that is seen [C, `lab counts`, 2400x1080 at 80 %; what the chip leaves out by itself is not in it]:
+| Place | near by | from afar | bodies | in copies | cut out, counted a second time | paintings a point |
+|---|---|---|---|---|---|---|
+| title view | 28,000 | **558,000** | 18,000 | 7,000 | 58,000 | 1.3 |
+| Hell's Kitchen, day | **172,000** | 80,000 | 39,000 | 111,000 | 56,000 | 1.7 |
+| Times Square, night | 43,000 | 67,000 | 36,000 | **231,000** | 9,000 | 1.8 |
+| a street in rain | 37,000 | **157,000** | 26,000 | 122,000 | 35,000 | 1.7 |
+| driving fast | 32,000 | 101,000 | 24,000 | **110,000** | 21,000 | 1.7 |
+| chased | 40,000 | 100,000 | 32,000 | **165,000** | 32,000 | 1.8 |
+| the Mud Bowl | 95,000 | **779,000** | 20,000 | 35,000 | 103,000 | 2.7 |
+| the river front | 12,000 | **217,000** | 19,000 | 9,000 | 10,000 | 1.4 |
 
 **What part 2c has to know**
 - **Whatever is drawn belongs to one of the pieces** (`Pocket::Less`): `suite pieces` holds that near + from afar + bodies + copies + sky are all triangles and all calls of the main pass. The crowd and the trees from afar need a place there, and what is cut out has its programs in `Pocket::single()` as well.
