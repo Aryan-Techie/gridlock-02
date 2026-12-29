@@ -34,7 +34,7 @@ for one in ${*:-old new refused after quits lost}; do
   case $one in
     refused) [ "$r" = 1 ] && grep -q 'log: The shader "phone cut far" does not compile' "$D/$one.txt" && [ -f "$S/picture.trying" ] && echo "        ok    it ended by itself, with a word" || wrong="$wrong $one" ;;
     lost) [ "$r" = 1 ] && grep -q 'log: The graphics chip was taken away' "$D/$one.txt" && [ "$(cat "$S/picture.txt")" = new ] && [ ! -f "$S/picture.trying" ] && echo "        ok    it ended with a word, and the next start will have the new picture as well" || wrong="$wrong $one" ;;
-    *) grep -q "  all good$" "$D/$one.txt" || wrong="$wrong $one" ;;
+    *) grep -q "  all good$" "$D/$one.txt" && ! grep -q " WRONG" "$D/$one.txt" || wrong="$wrong $one" ;;
   esac
   # What he has copied is read as it will be read when it has come in a message. Beside it lies a table that is none of the speed test's
   if [ -f "$D/$one.message" ]; then
