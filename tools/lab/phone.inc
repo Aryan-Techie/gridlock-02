@@ -80,7 +80,7 @@ static int byteOfLight(const GVtx &g, int mat, int par) {  // and where another 
   return mat == M_LAND ? 0 : mat == M_SHOPWIN ? 47 : mat == M_SCREEN ? 40 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
 }
 // The three corners of one triangle: uv, and the bytes that hang on the whole triangle. m: its material; vId is flat, so it comes from the last corner
-static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], Held &h, std::map<std::pair<int, int>, int> &turned, const std::string &name) {
+static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], Held &h, std::map<std::pair<int, int>, int> &turned, const std::string &name, bool copies) {
   const uint8_t *m = g[2]->m;
   vec2 was[3], is[3], lo{1e9f, 1e9f}, hi{-1e9f, -1e9f};
   double step[3];
@@ -127,7 +127,7 @@ static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], H
     auto miss = [](double is, double was) { return std::max(0., fabs(is) - fabs(was) * 2.4e-7); };  // counted in windows the numbers are large, and the sums themselves miss by a part in four million
     for (int k = 0; k < 3; k++) {
       off(k, miss((was[k].x - nu) / P - is[k].x, was[k].x / P), miss(was[k].y / H - nv - is[k].y, was[k].y / H));
-      if (const std::string e = frontWrong(*g[k], *s[k], m[0], m[3], g[2]->c[3]); !e.empty()) h.wrong(h.bytes, name + ": " + e);
+      if (const std::string e = copies ? s[k]->c[3] || s[k]->c[1] > 90 ? "glass that shines" : "" : frontWrong(*g[k], *s[k], m[0], m[3], g[2]->c[3]); !e.empty()) h.wrong(h.bytes, name + ": " + e);  // things in copies have no windows with rooms
     }
   } else if (byItself(m)) {
     for (int k = 0; k < 3; k++) off(k, was[k].x - is[k].x, was[k].y - is[k].y);
@@ -239,7 +239,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
           }
           if (!ok) break;
           const bool one = !memcmp(&g[0]->m[3], &g[2]->m[3], 1) && !memcmp(&g[1]->m[3], &g[2]->m[3], 1) && g[0]->m[0] == g[2]->m[0] && g[1]->m[0] == g[2]->m[0];
-          if (one || (form != BODIES && form != CROWD)) holdTriangle(g, v, h, turned, name);
+          if (one || (form != BODIES && form != CROWD)) holdTriangle(g, v, h, turned, name, form == COPIES || form == CROWD);
           h.tris++, h.mixed += !one && !l;
         }
         at += p.n[l];
@@ -594,19 +594,22 @@ static void phoneCounts() {
   trial::aloud = false, windowed(true);
   bench.o = trial::Order(), bench.open(w, h, [] { return true; });
   bench.share = R.scale = .8f;
-  printf("%-8s %8s %8s %6s %7s %9s\n", "", "1000 tri", "of them placed", "calls", "passes", "KB sent");
+  printf("%-8s %8s %8s %6s %6s %7s %9s\n", "", "1000 tri", "in main", "calls", "in main", "passes", "KB sent");
   for (const trial::Spot &s : trial::SPOTS) {
     bench.go(s), bench.settle(s);
     for (int k = 0; k < 4; k++) game.draw(bench.view, 0, 0, w, h, .8f);  // the wide shadow maps have had their turn
     const int N = 6;  // they take turns in these too
-    long calls = 0, tris = 0, placed = 0, sent = 0, passes_ = 0;
+    long calls = 0, tris = 0, sent = 0, passes_ = 0, main_[2] = {};
     for (int k = 0; k < N; k++) {
       long c, t;
       bench.view = game.advance(1 / 60.f);
       bench.count(c, t), calls += c, tris += t, sent += trial::tap.early;
-      for (auto &p : trial::tap.pass) placed += p.placed, sent += p.sent, passes_ += p.calls > 0;
+      for (auto &p : trial::tap.pass) {
+        sent += p.sent, passes_ += p.calls > 0;
+        if (p.fb == (R.phone ? pocket.fb : R.msFb)) main_[0] += p.tris, main_[1] += p.calls;
+      }
     }
-    printf("%-8s %8.1f %8.1f %6.0f %7.1f %9.0f\n", s.name, tris / 1e3 / N, placed / 1e3 / N, (double)calls / N, (double)passes_ / N, sent / 1e3 / N);
+    printf("%-8s %8.1f %8.1f %6.0f %6.0f %7.1f %9.0f\n", s.name, tris / 1e3 / N, main_[0] / 1e3 / N, (double)calls / N, (double)main_[1] / N, (double)passes_ / N, sent / 1e3 / N);
     trial::aloud = true, trial::memory(s.name, &s == trial::SPOTS + 1), trial::aloud = false;
     fflush(stdout);
   }

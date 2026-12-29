@@ -112,7 +112,7 @@ void main(){ highp vec2 i=floor(vUV); vec2 q=vUV-i,f=fwidth(vUV),b=clamp((vW.xz-
 static const char *VS_CUT = R"GLSL(
 uniform float uPull; uniform vec2 uTimes; uniform mediump float uWrap; out mediump vec4 vL; out vec3 vUV; out mediump vec2 vF;      // uPull: how far a sign comes forward, nought for all else. uTimes: how often the picture repeats, which layer it is. uWrap: how much light gets through a leaf. vF: how much of the colours of the picture shows, whether it has no holes
 void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=uPull*gl_Position.w; mediump vec3 n=way(); vUV=vec3(across()*uTimes.x,aM.x*uTimes.y);
-  mediump float k=uPull>0.?aM.y*255.:0.,bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.; vF=vec2(1.-bare,fract(k*.5)*2.);      // the back of a sign is plain sheet metal
+  mediump float k=uPull>0.?floor(aM.y*255.+.5):0.,bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.; vF=vec2(1.-bare,fract(k*.5)*2.);      // the back of a sign is plain sheet metal
   vL=vec4(mix(dye(),vec3(.08),bare)*(light(n,p)+uSunC.rgb*uWrap+aC.a*uSunC.w*vF.x),toSun(p)); }
 )GLSL";
 static const char *FS_CUT = R"GLSL(
