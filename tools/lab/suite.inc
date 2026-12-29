@@ -2100,7 +2100,7 @@ static const struct Part {
   bool looks;  // draws pictures: only with LAB_SEE=1
   bool alone;  // holds the whole game against the clock on the wall: nothing may run beside it
   bool phone;  // draws small pictures as a phone does; always, where there is Mesa
-  const char *with = nullptr;  // what else has to be said before the game starts, each to be 1
+  const char *with = nullptr;  // what else has to be said before the game starts, each to be 1; or, behind a !, what must not have been said
 } PARTS[] = {
     {"eyes", partEyes, true},  // the longest first, so that they do not come last when the others are done
     {"ground", partGround, true},
@@ -2122,8 +2122,8 @@ static const struct Part {
     {"kerb", partKerb},
     {"lots", partLots},
     {"holes", partHoles},
-    {"looks", partLooks, false, false, true},
-    {"bench", partBench},
+    {"looks", partLooks, false, false, true, "!GRIDLOCK_PHONE"},  // these two are about the renderer of the PC
+    {"bench", partBench, false, false, false, "!GRIDLOCK_PHONE"},
     {"feet", partFeet},
     {"save", partSave},
     {"models", partModels},
@@ -2145,7 +2145,7 @@ static void suiteScreen(const char *part) {  // before the game starts: what thi
     if (p.phone)
       for (auto &q : {std::make_pair("LAB_SEE", "1"), std::make_pair("LAB_ES", "1"), std::make_pair("LAB_TIER", "0"), std::make_pair("LAB_SIZE", "480x216"), std::make_pair("LIBGL_ALWAYS_SOFTWARE", "1")}) setenv(q.first, q.second, 1);
     std::istringstream words(p.with ? p.with : "");
-    for (std::string w; words >> w;) setenv(w.c_str(), "1", 1);
+    for (std::string w; words >> w;) w[0] == '!' ? unsetenv(w.c_str() + 1) : setenv(w.c_str(), "1", 1);
   }
 }
 static int suite(int n, char **want) {
