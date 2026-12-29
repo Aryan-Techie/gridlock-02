@@ -2765,7 +2765,7 @@ struct InstP {
   uint16_t tint[4];
   uint8_t has[4];
 };  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats; how much of the haze's colour towards the sun lies before it, and of somebody in a crowd 1 + two moments
-    // and how much of the second. What lamps (line 7) need comes behind that
+    // and how much of the second, of a dented vehicle its row in Pocket::dents. What lamps (line 7) need comes behind that
 struct GpuMesh {
   GLuint vao = 0, vb = 0, ib = 0;
   const GpuMesh *caster = nullptr;  // a simpler mesh of the same outline that casts the shadow in its place; an empty one: it casts none
@@ -3329,6 +3329,7 @@ struct Renderer {
   std::vector<vec4> defs;
   int defN = 0;
   int defRow(vec3 half, float cy, const vec3 *d) {
+    if (phone) return defRowPhone(half, cy, d);
     if (defN >= DMAX) return -1;
     vec4 *o = &defs[defN * (LN + 1)];
     for (int i = 0; i < LN; i++) o[i] = {d[i].x, d[i].y, d[i].z, 0};
@@ -3405,7 +3406,8 @@ struct Renderer {
     shadowMaps();
     scale = 1, lite = false, gpuMs = 0, calm = 0;
   }
-  void initPhone(const std::function<void(float)> &show);  // this and drawPhone: shared/phone.inc
+  void initPhone(const std::function<void(float)> &show);  // this, drawPhone and defRowPhone: shared/phone.inc
+  int defRowPhone(vec3 half, float cy, const vec3 *d);
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
     if (phone) return initPhone(show);
     std::vector<uint8_t> folds;
@@ -4500,7 +4502,8 @@ struct Renderer {
   struct Batch {
     const GpuMesh *m;
     int at, n, lod;
-    bool soft;  // some of them are dented, or of a crowd that moves
+    bool soft;     // some of them are dented, or of a crowd that moves. Of those that are sorted by it (EACH) either all of them or none
+    int thin = 0;  // of these: how many of a point's four samples all of them leave out
   };
   enum Which { ALL, STIFF, SOFT };
   // What is neither dented nor blown about by the wind could do with a shorter program for its corners. The game has none; whoever measures puts them here (shared/bench_looks.inc): for every kind
@@ -4564,11 +4567,12 @@ struct Renderer {
     veil.finish();
   }
   // Instances inside a view, grouped by mesh and detail. small and fine as in see(); whole things below these sizes go as well.
-  enum { SOLID = -2 };  // for only: whatever keeps at least three quarters of its samples
+  enum { SOLID = -2, EACH = -3 };  // for only: whatever keeps at least three quarters of its samples; or all of them, sorted by how many samples they leave out and by whether they are dented
   std::vector<Batch> pick(const Cull &cu, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int only = -1, int shade = -1) {  // shade: for which shadow map
     std::vector<Batch> o;
-    static std::vector<InstV> by[LODS];
-    bool soft[LODS] = {};
+    static std::vector<InstV> by[LODS * 8];
+    bool soft[LODS * 8] = {};
+    const int kinds = only == EACH ? LODS * 8 : LODS;
     for (size_t i = 0; i < insts.size();) {
       const GpuMesh *m = insts[i].m;
       for (; i < insts.size() && insts[i].m == m; i++) {
@@ -4586,12 +4590,12 @@ struct Renderer {
         v.tint[2] = q.tint.z;
         v.tint[3] = q.tint.w;
         v.def = (float)(q.def + 1), v.pose[0] = q.pose.x, v.pose[1] = q.pose.y, v.pose[2] = q.pose.z;
-        const int l = m->even ? 0 : level(sz);
+        const int l = (m->even ? 0 : level(sz)) + (only == EACH ? LODS * (std::min(3, q.thin) * 2 + (q.def >= 0)) : 0);
         by[l].push_back(v), soft[l] |= q.def >= 0 || q.pose.x > .5f;
       }
-      for (int l = 0; l < LODS; l++)
+      for (int l = 0; l < kinds; l++)
         if (!by[l].empty()) {
-          if (const GpuMesh *q = shade >= 0 && m->caster ? m->caster : m; q->n) o.push_back({q, (int)iv.size(), (int)by[l].size(), l, soft[l]});
+          if (const GpuMesh *q = shade >= 0 && m->caster ? m->caster : m; q->n) o.push_back({q, (int)iv.size(), (int)by[l].size(), l % LODS, soft[l], l / (LODS * 2)});
           iv.insert(iv.end(), by[l].begin(), by[l].end());
           by[l].clear(), soft[l] = false;
         }
@@ -40402,6 +40406,7 @@ struct CarArt {
     w = t[k];
   }
   void init() {
+    Slimmer::soft = true;
     struct Out {
       Mesh far;
       CarModel m[2];
@@ -40576,6 +40581,7 @@ struct CarArt {
       CarBuild::flag(b, mTrans({0, 0, .0015f}), .305f, .152f, CarSigns::plate[i], .01f);
       plate[i].upload(m);
     }
+    Slimmer::soft = false;
   }
   static Mesh printed(Mesh a, bool across, vec4 uv) {  // a pane as a carrier for printed cracks
     vec3 lo = a.v[0].p, hi = lo;
@@ -73120,6 +73126,7 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
     body.upload(o);
     blades.upload(r);
     spikes.upload(k);
+    Slimmer::soft = true;
     for (int van = 0; van < 2; van++) {  // lettering for the armoured trucks, in body axes and fine enough to buckle with the door it is on
       Mesh t;
       MB m(&t);
@@ -73137,6 +73144,7 @@ void Police::draw(MB &b, const Snap &s, const View &v) {
           }
       side[van].upload(t);
     }
+    Slimmer::soft = false;
   }
   const vec3 f = norm(v.at - v.eye);
   const float night = gEnv.night();

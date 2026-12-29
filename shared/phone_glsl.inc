@@ -20,7 +20,7 @@ static const char *CORNER_GLSL = R"GLSL(
 layout(location=0) in vec4 aP;
 layout(location=1) in mediump vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in mediump vec4 aC; layout(location=4) in mediump vec4 aM;
 #ifdef COPIES
-layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in mediump vec4 aTint; layout(location=9) in mediump vec4 aHas;      // rows of the matrix; the colour of the piece, w: how burnt it is; x: toSun() of its middle; yzw: of somebody in a crowd two moments of what he does and how much of the second
+layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in mediump vec4 aTint; layout(location=9) in mediump vec4 aHas;      // rows of the matrix; the colour of the piece, w: how burnt it is; x: toSun() of its middle; yzw: of somebody in a crowd two moments of what he does and how much of the second; y: of a dented body its row in uDent
 #endif
 #ifndef METRES
 uniform vec3 uAt,uStep;
@@ -28,14 +28,39 @@ uniform vec3 uAt,uStep;
 #ifndef ALONE
 invariant gl_Position;      // one place comes out the same in every program, or a crack would open where two of them meet. ALONE: nothing meets it
 #endif
+#ifdef BENT
+// Seven by three by four knots hold how far the skin of a dented body has moved there, and beside them how it has turned (Pocket::knots); the chip blends between knots by itself. w of the first: how much the sheet is
+// squeezed; it does not shrink but folds, and aP.w says how high at this corner; of the second: how badly it looks there. uBody, for every kind of body: one by its length, height and width; how high its middle lies
+uniform highp sampler3D uDent; uniform vec4 uBody[24];
+vec3 knot(vec3 p,vec4 b){ return clamp((p-vec3(0.,b.w,0.))*b.xyz+.5,0.,1.)*vec3(6./14.,2./240.,.75)+vec3(.5/14.,(aHas.y*765.+.5)/240.,.125); }
+vec4 body(){ return uBody[int(aHas.z*255.+.5)]; }
+mediump vec4 turn(){ return textureLod(uDent,knot(aP.xyz*uStep+uAt,body())+vec3(.5,0.,0.),0.); }
+#endif
+#ifdef COPIES
+vec3 there(vec3 p){ return vec3(dot(aI0,vec4(p,1.)),dot(aI1,vec4(p,1.)),dot(aI2,vec4(p,1.))); }
+#endif
 vec3 place(){
 #ifdef METRES
   return aP.xyz;
 #else
   vec3 p=aP.xyz*uStep+uAt;
-#ifdef COPIES
-  p=vec3(dot(aI0,vec4(p,1.)),dot(aI1,vec4(p,1.)),dot(aI2,vec4(p,1.)));
+#ifdef BENT
+  vec4 b=body(),d=textureLod(uDent,knot(p,b),0.); vec2 s=vec2(.35+max(p.y-b.w,-.12),p.z); p+=d.xyz; p.yz+=s*(inversesqrt(dot(s,s))*d.w*aP.w*(.125/32766.));
+#ifdef CARD
+  p+=aN.xyz*min(.16*d.w+.02*length(d.xyz),.035);      // lettering stands further off, for its corners are not those of the sheet below it
 #endif
+#endif
+#ifdef COPIES
+  p=there(p);
+#endif
+  return p;
+#endif
+}
+// What place() has said, for the light. Of a dented body the place without its dent will do there, and one read less: the chip works out all that is not the place in a second run of its own
+vec3 about(vec3 p){
+#ifdef BENT
+  return there(aP.xyz*uStep+uAt);
+#else
   return p;
 #endif
 }
@@ -44,13 +69,18 @@ float ahead(){
 #ifdef METRES
   return abs(aM.x-19./255.)<.001?5e-7:0.;
 #else
-  return aP.w*(5e-7/32767.);
+  return aP.w>32766.5?5e-7:0.;
 #endif
 }
 vec2 across(){ return aUV*(aN.w<-.1?1.:aN.w>.6?256.:32.); }      // repeats, or where on its page
-mediump vec3 way(){
 #ifdef COPIES
-  return normalize(vec3(dot(aI0.xyz,aN.xyz),dot(aI1.xyz,aN.xyz),dot(aI2.xyz,aN.xyz)));
+mediump vec3 facing(mediump vec3 n){ return normalize(vec3(dot(aI0.xyz,n),dot(aI1.xyz,n),dot(aI2.xyz,n))); }
+#endif
+mediump vec3 way(){
+#ifdef BENT
+  return facing(aN.xyz+cross(turn().xyz,aN.xyz));
+#elif defined(COPIES)
+  return facing(aN.xyz);
 #else
   return aN.xyz;
 #endif
@@ -96,6 +126,17 @@ in vec4 vL;
 void main(){ o=vec4(seen(vL.rgb,vL.a),0.); }
 )GLSL";
 
+// ---- bent: a vehicle that has been through something ----
+// Its lacquer is scuffed and cracked where it was hit, light on dark colours and dark on light ones, and the folds have a light and a dark side: uScuff has both (Pocket::scuffs). uv of lacquer says where on the body it is.
+static const char *VS_BENT = R"GLSL(
+out mediump vec4 vL,vM;      // vM: how light such a mark is on something black; how badly it looks here; where on the tile
+void main(){ gl_Position=uVP*vec4(place(),1.); mediump vec4 t=turn(); mediump vec3 k=light(facing(aN.xyz+cross(t.xyz,aN.xyz)),about(vec3(0.)),vec2(1.,0.)); vL=vec4(dye()*(k+aC.a*uSunC.w),aHas.x); vM=vec4(k.g*.122,abs(aM.x-17./255.)<.001?t.w:0.,aUV*2.); }
+)GLSL";
+static const char *FS_BENT = R"GLSL(
+in vec4 vL,vM; uniform sampler2D uScuff;
+void main(){ vec2 s=texture(uScuff,vM.zw).rg*vM.y; o=vec4(seen(mix(vL.rgb*(1.-s.g),vec3(max(vM.x-vL.g*.25,vM.x*.385)),s.r),vL.a),0.); }
+)GLSL";
+
 // ---- crowd: whoever sits in the stands and on the rides ----
 // Where a corner is follows from its number: uFolk holds its place and the way it faces, folded into a square, for every moment of what somebody does (Extras). Two of them blended, as act() in VS_SCENE has it.
 static const char *VS_CROWD = R"GLSL(
@@ -132,9 +173,12 @@ void main(){ highp vec2 i=floor(vUV); vec2 q=vUV-i,f=fwidth(vUV),b=clamp((vW.xz-
 // The four samples of a point take their share of an edge. ONE: there is only one, so a point is there or not.
 static const char *VS_CUT = R"GLSL(
 uniform float uPull; uniform vec2 uTimes; uniform mediump vec2 uSunny; out mediump vec4 vL; out vec3 vUV; out mediump vec2 vF;      // uPull: how far a sign comes forward, nought for all else. uTimes: how often the picture repeats, which layer it is. uSunny: see light(). vF: how much of the colours of the picture shows, whether it has no holes
-void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=uPull*gl_Position.w; mediump vec3 n=way(); vUV=vec3(across()*uTimes.x,aM.x*uTimes.y);
-  mediump float s=toSun(p),k=uPull>0.?floor(aM.y*255.+.5):0.,bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.; vF=vec2(1.-bare,fract(k*.5)*2.);      // the back of a sign is plain sheet metal. toSun first: at the end it takes more registers than there are
-  vL=vec4(mix(dye(),vec3(.08),bare)*(light(n,p,uSunny)+aC.a*uSunC.w*vF.x),s); }
+void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=uPull*gl_Position.w; p=about(p); mediump vec3 n=way(); vUV=vec3(across()*uTimes.x,aM.x*uTimes.y);
+  mediump float s=toSun(p),k=uPull>0.?floor(aM.y*255.+.5):0.,bare=0.;
+#ifndef BENT
+  bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.;      // the back of a sign is plain sheet metal. toSun first: at the end it takes more registers than there are
+#endif
+  vF=vec2(1.-bare,fract(k*.5)*2.); vL=vec4(mix(dye(),vec3(.08),bare)*(light(n,p,uSunny)+aC.a*uSunC.w*vF.x),s); }
 )GLSL";
 static const char *FS_CUT = R"GLSL(
 in vec4 vL; in highp vec3 vUV; in vec2 vF; uniform sampler2DArray uPage; uniform float uCrown,uEdge;      // uCrown: the picture holds no colours but how light a leaf is and how near the front it lies. uEdge: how soft its edges are at least

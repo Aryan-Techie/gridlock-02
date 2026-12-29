@@ -15,9 +15,25 @@ struct Beside {
   }
   static std::string file(std::string name) { return std::replace(name.begin(), name.end(), ' ', '_'), name + ".outline"; }
   void draw(const std::string &name, const Points &with, const Points &sky) {
-    Points o(with.size() / 3);
-    for (size_t i = 0; i < o.size(); i++)
-      for (int k = 0; k < 3; k++) o[i] |= abs(with[i * 3 + k] - sky[i * 3 + k]) >= 30;
+    const int w = scr.w, h = scr.h;
+    Points o((size_t)w * h, 1);  // all that the sky does not reach from the edge of the picture: a hub cap may be as bright as the sky, it is inside all the same
+    std::vector<int> at;
+    auto reach = [&](int i) {
+      if (!o[i]) return;
+      for (int k = 0; k < 3; k++)
+        if (abs(with[i * 3 + k] - sky[i * 3 + k]) >= 30) return;
+      o[i] = 0, at.push_back(i);
+    };
+    for (int x = 0; x < w; x++) reach(x), reach((h - 1) * w + x);
+    for (int y = 0; y < h; y++) reach(y * w), reach(y * w + w - 1);
+    while (!at.empty()) {
+      const int i = at.back(), x = i % w;
+      at.pop_back();
+      if (x) reach(i - 1);
+      if (x < w - 1) reach(i + 1);
+      if (i >= w) reach(i - w);
+      if (i < w * (h - 1)) reach(i + w);
+    }
     if (!dir.empty())
       if (FILE *f = fopen((dir + "/" + file(name)).c_str(), "wb")) fwrite(o.data(), 1, o.size(), f), fclose(f);
     outline[name] = o;
@@ -193,11 +209,53 @@ static void rows() {
     mineIs.draw(name, p, sky), mineIs.tell(name, {s.cover, s.light, s.c[0], s.c[1], s.c[2]});
   }
 }
+// Cars that have been through something, from three sides, five metres away: as the garage draws them, but for their panes, which the phone does not draw yet
+static void wrecks() {
+  quiet(), alone = true, clean();
+  const vec3 at{-2060, 90, 414};
+  W.stream({at.x, 0, at.z}, {0, 0, 0}, true);
+  gEnv.hour = 15;
+  static const struct { const char *name; int kind; vec3 from; float deep; int blows; } CAR[] = {{"a sedan that nothing has happened to", VK_SEDAN, {0, 0, 0}, 0, 0}, {"a sedan that has met a wall", VK_SEDAN, {1, 0, 0}, .55f, 0}, {"a compact that was hit from the side", VK_COMPACT, {0, 0, 1}, .35f, 0},
+                                                                                                 {"a van that was hit from behind", VK_VAN, {-1, 0, 0}, .45f, 0}, {"a sports car that has met a wall", VK_SPORT, {1, 0, 0}, .45f, 0}, {"a car after a derby", VK_BANGER, {0, 0, 0}, 0, 14}};
+  static Snap snap;
+  for (auto &q : CAR) {
+    static Vehicle c;
+    c = Vehicle(), c.kind = q.kind, c.gen = 77, c.p = at, c.q = quat();
+    const VehSpec &s = c.s();
+    float full = 0;
+    for (int n = 0; n < LN && q.deep > 0; n++) {  // every node of that side is pushed in, the lower ones less
+      const vec3 rest = latticeRest(s, n / (LY * LZ), n / LZ % LY, n % LZ), e = (rest - vec3{0, s.cy, 0}) * vec3{1 / s.half.x, 1 / s.half.y, 1 / s.half.z};
+      if (dot(e, q.from) < .99f) continue;
+      for (int k = 0; k < 4; k++) dent(c, n, rest, -q.from, q.deep * .25f * (.85f - .15f * e.y), full);
+    }
+    Rng r(9);
+    if (q.blows) batter(c, r, q.blows);
+    for (VehS &o : snap.veh_) o = VehS();
+    VehS &o = snap.veh_[0];
+    o.kind = (int16_t)q.kind, o.p = at, o.q = quat(), o.col = {.42f, .05f, .04f}, o.gen = 77;
+    if (q.deep > 0 || q.blows) o.dent = (int16_t)gDents.put(c.d);
+    for (float &w : o.susp) w = SUSP_REST;
+    static const struct { const char *name; vec3 to; } FROM[] = {{"before", {.80f, .22f, .55f}}, {"beside", {.12f, .18f, -.98f}}, {"behind", {-.75f, .40f, .52f}}};
+    for (auto &f : FROM) {
+      const vec3 mid = at + vec3{0, s.cy, 0};
+      const View v = from(mid + norm(f.to) * (5 + s.half.x), mid, .85f);
+      const Points sky = onlyThis(v, {}), p = onlyThis(v, [&] {
+                                          cars.draw(snap, v);
+                                          if (!gPhone) R.insts.erase(std::remove_if(R.insts.begin(), R.insts.end(), [](const Renderer::Inst &w) { return std::all_of(w.m->ch.begin(), w.m->ch.end(), [](const Chunk &g) { return g.fam == FM_PANE; }); }), R.insts.end());
+                                        });
+      const std::string name = fmt("%s, from %s", q.name, f.name);
+      if (!mineIs.dir.empty()) grab(name);
+      const Seen_ w = against(p, sky);
+      mineIs.draw(name, p, sky), mineIs.tell(name, {w.cover, w.light, w.c[0], w.c[1], w.c[2]});
+    }
+  }
+}
 static void everything(const char *what = nullptr) {
   auto wanted = [&](const char *n) { return !what || strstr(n, what); };
   if (wanted("crowns")) crowns();
   if (wanted("woodland")) woodland();
   if (wanted("crowd")) rows();
+  if (wanted("wrecks")) wrecks();
 }
 // Today's renderer in a second program. It begins at once and is read when it is needed
 struct Today {

@@ -10,7 +10,7 @@
 struct Slim {
   struct Spot {  // stream 1, 8 bytes: all that the shadow maps read, and the chip when it sorts triangles into its tiles
     int16_t x, y, z;  // steps from the origin of its range
-    int16_t w;        // 0 .. 32767: how far paint comes forward from the wall it lies on, or how much a leaf stirs (line 6 of section 12 will tell the stem from the tip)
+    int16_t w;        // 32767: it is paint and comes forward from the wall it lies on. Of what can be dented: how far the sheet metal folds there, see Slimmer::folded
   };
   struct Coat {  // stream 2, 16 bytes: all else
     uint32_t n;     // the way it faces, ten bits an axis as in GVtx; the upper two bits: how uv is measured, see uv()
@@ -40,7 +40,7 @@ struct Slim {
   // ---- and back. The corner shader has to do the same sums; they stand beside each. aP: GL_SHORT as it is (or three GL_FLOAT), aN: GL_INT_2_10_10_10_REV, aUV: GL_SHORT, aC and aM: GL_UNSIGNED_BYTE,
   // these four normalised. uAt and uStep belong to the range, so they change with its base.
   static vec3 place(const Range &r, const Spot &s) { return r.at + r.step * vec3{(float)s.x, (float)s.y, (float)s.z}; }  // vec3 p=aP.xyz*uStep+uAt;      exact, for both are whole numbers of steps
-  static float pull(const Spot &s) { return s.w * (1 / 32767.f); }                                                      // aP.w*3.05185e-5
+  static float pull(const Spot &s) { return s.w == 32767; }                                                             // aP.w>32766.5
   static vec3 way(const Coat &c) {                                                                                      // aN.xyz
     auto q = [&](int s) { return std::max(-1.f, ((int32_t)(c.n << (22 - s)) >> 22) * (1 / 511.f)); };
     return {q(0), q(10), q(20)};
@@ -133,6 +133,19 @@ struct Slimmer {
     }
     return o;
   }
+  // What can be dented (CarArt::init says when it sends that) has two more things to tell. uv of its lacquer: where on the body it is, for the marks that a blow leaves, along it and at a slant up its flanks and across its
+  // roof, 8 and 5.6 metres to one, so that a whole bus stays below that. And how far a corner rises or sinks when the sheet is squeezed there to nothing, for sheet metal does not shrink, it folds: from -32766 to 32766 for
+  // RISE either way. The pattern is that of folds() and crease() in VS_SCENE for a blow from the front; there it is worked out in every picture anew, a hundred and sixty steps for each corner. p: on the undented body
+  static inline bool soft = false;
+  static constexpr float RISE = .125f;
+  static vec2 beaten(vec3 p) { return {p.x * (1 / 8.f), (p.z * .9f + p.y * 1.15f) * (1 / 5.6f)}; }
+  static float folds(float x, float s, float w) {  // s: as in beaten(). w: they do not run straight
+    auto fold = [](float x) { return x = fabsf(x - floorf(x) - .5f) * 2, x * x * 1.7f + x * .3f - 1; };
+    const float u = .5f + .5f * sinf(x * 2.3f - s * 3.7f + w * 3), v = 1 - .75f * u;
+    return (.085f * fold(x * 1.7f + s * .95f + w) * (.35f + .65f * u) + .075f * fold(x * 2.1f - s * 1.4f - w * .8f + .3f) * v + .022f * fold(x * 4.3f + s * 2.7f + w * 2 + .1f) * (1 - fabsf(u * 2 - 1) * .6f)) * .55f;
+  }
+  static float folds(float x, float s) { return folds(x, s, sinf(s * 1.7f + x * 2.9f) * .30f + sinf(x * 4.7f - s * 3.1f + 1) * .17f); }
+  static int16_t folded(vec3 p) { return (int16_t)lrintf(clampf(folds(p.x, p.z * .9f + p.y * 1.15f) / RISE, -1, 1) * 32766); }
   static vec2 uvOf(const GVtx &g, Kind k, const Lie &l) {
     vec2 u = across(g, k);
     switch (k) {
@@ -140,6 +153,9 @@ struct Slimmer {
         return u;
       case SIGN:
         return {u.x - l.u, u.y};
+      case TILED:
+        if (soft && l.mat == M_CARPAINT) return beaten(g.p);
+        return {u.x * (1 / METRES) - 16 * l.u, u.y * (1 / METRES) - 16 * l.v};
       case FRONT: {
         const vec2 P = bay(l.mat, l.picture);
         return {l.mat == M_WINDOW ? u.x / P.x - 16 * l.u : (u.x - HOUSE * l.u) / P.x, u.y / P.y - 16 * l.v};
@@ -357,7 +373,8 @@ struct Slimmer {
     for (const Own &e : open) {
       Lie l;
       memcpy(&l, &e.lie, sizeof l);
-      o.p.push_back({(int16_t)(e.q[0] - at[0]), (int16_t)(e.q[1] - at[1]), (int16_t)(e.q[2] - at[2]), forward(l.mat)});
+      const int16_t w = copies && soft && l.mat != M_PAINT ? folded(vec3{(float)e.q[0], (float)e.q[1], (float)e.q[2]} * step + zero) : forward(l.mat);
+      o.p.push_back({(int16_t)(e.q[0] - at[0]), (int16_t)(e.q[1] - at[1]), (int16_t)(e.q[2] - at[2]), w});
     }
     for (size_t k = mine; k < open.size(); k++) newest[open[k].was] = NONE;
     open.clear(), mine = 0, fresh();
