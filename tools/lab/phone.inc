@@ -599,8 +599,38 @@ static std::string sentWrong(const Cooked &c, size_t slice) {
   m.free();
   return o;
 }
+// How many points each program of the main pass gives a colour to, for each point of the picture: more than one together, for some are drawn over again. What lies behind something that was drawn before is not counted.
+// Only the OpenGL of the desktop can tell that.
+static std::map<std::string, double> pointsOf(const std::function<void()> &draw) {
+  static std::map<std::string, double> sum;
+  static std::string name;
+  static GLuint query = 0;
+  static bool runs = false, main_ = false;
+  static PFNGLUSEPROGRAMPROC use_ = nullptr;
+  static PFNGLBINDFRAMEBUFFERPROC bind_ = nullptr;
+  static const auto turn = [](bool on) {
+    if (runs) {
+      GLuint64 n = 0;
+      glEndQuery(0x8914), glGetQueryObjectui64v(query, GL_QUERY_RESULT, &n);  // GL_SAMPLES_PASSED
+      sum[name] += (double)n / ((double)R.W * R.H);
+    }
+    if ((runs = on && main_ && !name.empty())) glBeginQuery(0x8914, query);
+  };
+  if (!query) glGenQueries(1, &query);
+  sum.clear(), name.clear(), main_ = false, use_ = gw_glUseProgram, bind_ = gw_glBindFramebuffer;
+  gw_glUseProgram = [](GLuint p) {
+    turn(false), use_(p), name.clear();
+    for (auto &q : pocket.names)
+      if (q.second == p) name = q.first.substr(6);  // "phone ..."
+    turn(true);
+  };
+  gw_glBindFramebuffer = [](GLenum t, GLuint f) { turn(false), bind_(t, f), main_ = f == pocket.fb, turn(true); };
+  draw(), turn(false);
+  gw_glUseProgram = use_, gw_glBindFramebuffer = bind_;
+  return sum;
+}
 // lab counts: what a picture asks of a phone at the eight places of the speed test, drawn at 80 % of the lines. By today's way with LAB_ES=1 LAB_TIER=0, with GRIDLOCK_PHONE=1 by that of the phone's renderer.
-// LAB_SIZE=2400x1080 is the owner's phone; how fine the parts are that are drawn hangs on it
+// LAB_SIZE=2400x1080 is the owner's phone; how fine the parts are that are drawn hangs on it. Of the phone's picture also whose the triangles are, by the pieces of the speed test, and without LAB_ES=1 whose the points
 static void phoneCounts() {
   static int w, h;
   w = scr.w, h = scr.h;
@@ -624,6 +654,22 @@ static void phoneCounts() {
     }
     printf("%-8s %8.1f %8.1f %6.0f %6.0f %7.1f %9.0f\n", s.name, tris / 1e3 / N, main_[0] / 1e3 / N, (double)calls / N, (double)main_[1] / N, (double)passes_ / N, sent / 1e3 / N);
     trial::aloud = true, trial::memory(s.name, &s == trial::SPOTS + 1), trial::aloud = false;
+    while (scr.error()) {}  // the OpenGL of the desktop does not know all that is asked there
+    if (R.phone) {
+      long all[2], c, t;
+      std::string l = "         of the last one, 1000 triangles / calls:";
+      bench.count(all[0], all[1]);
+      for (trial::Cut &q : trial::pieces())
+        if (q.share == 0 && q.name != "one" && q.name != "corners") q.on(), bench.count(c, t), q.off(), l += fmt(" %s %+.1f/%+ld", q.name.c_str(), (t - all[1]) / 1e3, c - all[0]);
+      pocket.whole();
+      printf("%s\n", l.c_str());
+      if (!getenv("LAB_ES")) {
+        l = "         points for each one of the picture:";
+        double sum = 0;
+        for (auto &q : pointsOf([] { game.draw(bench.view, 0, 0, w, h, .8f); })) l += fmt(" %s %.3f", q.first.c_str(), q.second), sum += q.second;
+        printf("%s, together %.2f\n", l.c_str(), sum);
+      }
+    }
     fflush(stdout);
   }
   if (const GLenum e = scr.error()) printf("OpenGL error %x\n", e);

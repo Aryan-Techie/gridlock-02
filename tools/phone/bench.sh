@@ -2,6 +2,7 @@
 # The speed test of the game (shared/bench.inc) on a phone at the end of a cable: starts it without a touch of the screen, waits, fetches what it says and compares that
 # with an earlier run of the same kind. About a minute and a half with the start of the game. Needs adb and Python; works on Linux and in Git Bash.
 #   bash tools/phone/bench.sh                            the short form, with the game that is on the phone
+#   bash tools/phone/bench.sh new                        with the picture of the phone's own renderer, "old" with that of the PC's; without either the one that is chosen on the phone
 #   bash tools/phone/bench.sh build                      builds the app first and installs it; "install" only installs what is built
 #   bash tools/phone/bench.sh long only=street+rain      all other words go to the test, which explains them at the top of shared/bench.inc
 #   ... runs=3        three times, with the spread between them

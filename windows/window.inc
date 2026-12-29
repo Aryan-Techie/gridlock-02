@@ -174,6 +174,7 @@ struct Window {
     place();
     gamepad.frame(game.in, dt, game.mode);
     if (gPad) touched = t0;
+    gWatch.start();
     const View v = game.advance(dt);
     const double t1 = now();
     game.mix();
@@ -184,6 +185,8 @@ struct Window {
       fprintf(stderr, "HITCH %.1f ms: game %.1f, sound %.1f, drawing %.1f\n", (t3 - t0) * 1000, (t1 - t0) * 1000, (t2 - t1) * 1000, (t3 - t2) * 1000);
     const float cpu = (float)(now() - t0) * 1000;
     pace.cost(std::max(cpu, R.gpuMs));
+    gWatch.stop();
+    game.bill(0, pw, ph);
     if (meter) reading();
     show();
     stats(cpu, t0);

@@ -6,13 +6,13 @@
 # time limit, and whatever happens the first start is told about in the notes of this step. What there is to say of the second one comes with a step of its own: tools/phone/emulator.sh notes new
 O=build/emulator; mkdir -p "$O"
 # GitHub keeps ten notes of every kind for a step, and 4096 letters of each. So a picture is made small enough for four of them (put together again: base64 -d), and the summary has two. What the speed test says and its page go
-# out as "warnings", only because the notices are full. And that is why each of the two pictures has a step for its notes.
+# out as "warnings", only because the notices are full. And that is why each of the two pictures has a step for its notes. A title ends at its first comma.
 picture() { [ -s "$1" ] || return; local q; for q in 60 45 34 25 16 8; do convert "$1" -resize 512x -quality $q "$O/small.jpg" 2>/dev/null; [ "$(stat -c %s "$O/small.jpg")" -le 12000 ] && break; done; base64 -w0 "$O/small.jpg" | fold -w 4000 | awk -v k="${2:-notice}" -v t="$(basename "$1" .png)" '{print "::" k " title=picture " t " " NR "::" $0}'; }
 notes() {  # $1: old or new. Ends well if that start lived, and with the new picture if he could choose it as well
-  local s="$O/speed_$1.txt" k=error; [ -s "$s" ] && sed 's/%/%25/g' "$s" | head -c 3900 | awk -v n=$1 '{b=b $0 "%0A"} END{print "::warning title=speed test in the emulator, " n " picture::" b}'
+  local s="$O/speed_$1.txt" k=error; [ -s "$s" ] && sed 's/%/%25/g' "$s" | head -c 3900 | awk -v n=$1 '{b=b $0 "%0A"} END{print "::warning title=speed test in the emulator with the " n " picture::" b}'
   picture "$O/speed_$1.png" warning; picture "$O/title_$1.png"; picture "$O/street_$1.png"; [ $1 = old ] || picture "$O/options.png" warning
   [ -f "$O/lives_$1" ] && k=notice
-  sed 's/%/%25/g' "$O/summary_$1.txt" | awk -v k=$k -v p=$1 'function out(){if(b!=""&&++n<3)print "::" k " title=emulator, " p " picture " n "::" b; b=""} {l=$0 "%0A"; if(length(b)+length(l)>3900)out(); b=b l} END{out()}'
+  sed 's/%/%25/g' "$O/summary_$1.txt" | awk -v k=$k -v p=$1 'function out(){if(b!=""&&++n<3)print "::" k " title=emulator with the " p " picture " n "::" b; b=""} {l=$0 "%0A"; if(length(b)+length(l)>3900)out(); b=b l} END{out()}'
   [ $k = notice ]
 }
 if [ "$1" = notes ]; then notes "$2"; exit $?; fi

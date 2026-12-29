@@ -383,7 +383,7 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | steps from afar | 1/64 m along the ground for hills and the city beyond too, 1/256 in height | they touch the city, and different steps open cracks. With 1/256 along the ground all of it would be 2,700 ranges and 3,700 calls; with 1/128 in height 4,925 of 14,667 places that a tile has in both looks would come apart by up to 4 mm where one look lies beside the other |
 | bodies made anew | nothing says how far paint comes forward: 28 bytes have no room for it | only signs would need it (762 triangles in all 21 places of `lab cost` together), and they are a draw of their own: one uniform |
 
-**The first picture** (part 2b, 29 December). `GRIDLOCK_PHONE=1` draws the whole game by the way of section 1, on the PC and in the lab: `shared/phone.inc` (targets, light of the moment, drawing), `phone_glsl.inc` (five programs in ten forms), `phone_mesh.inc`. The Android app does not read that word before part 2d. Beside today's LOW [S]: `phone/first-picture.jpg`. Nobody has timed it on a phone.
+**The first picture** (part 2b, 29 December). `GRIDLOCK_PHONE=1` draws the whole game by the way of section 1, on the PC and in the lab, and in the app NEW PICTURE in OPTIONS does: `shared/phone.inc` (targets, light of the moment, drawing), `phone_glsl.inc` (five programs in ten forms), `phone_mesh.inc`. Beside today's LOW [S]: `phone/first-picture.jpg`. Nobody has timed it on a phone.
 
 | Missing in it | Brought by |
 |---|---|
@@ -443,7 +443,30 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | shape of the picture | that of the window, not of the rung | a rung is rounded to whole points and showed other triangles at its edges |
 | last pass | from the middle of the first point to the middle of the last | nothing beyond the part that was drawn is read; at 100 % each point hits its own |
 
+**The phone's side** (part 2d, 29 December). Nothing of it has been on a phone; the app itself has played it on Linux (`tools/phone/phone.sh`, four starts one after the other).
+| What | How it is |
+|---|---|
+| the choice | OPTIONS, *Picture*: OLD PICTURE, which is the usual one, or NEW PICTURE. It is written down at once (`picture.txt` beside the saved game), holds from the next start, and the page says so. `Choice` in `gridlock.cpp` knows it before anything is made. At the cable the words `new` and `old` hold for one start |
+| a start that does not get through | while the new one starts a second file says how far it is: the step of loading, the name of the shader, the first pictures. It goes away when three pictures of the title have stood on the screen. A start that finds it takes the old picture, says so on the title page and in OPTIONS, and the results of the speed test carry what stood there (`fell="..."`), so no cable is needed to learn why |
+| what counts as that | the program dies in front of him while it loads; a shader is refused; no target can be made, not even a small one with one sample; the first picture, drawn behind the loading picture and read back once, is one flat colour (`Pocket::wrong`). If the system ends the game while it lies behind another app, that does not count. Where nothing can be written down the new one is not tried at all |
+| speed test | pages, lines (`picture=new`) and the copied text say which was measured. THE GAME AS IT IS also weighs the chip at full speed behind a load, as the looks do, for this picture leaves it time to spare. WHAT EACH PIECE COSTS puts thirteen others beside it: 100 and 58 % of the lines; nothing in the main pass; without the city near by, from afar, bodies, things in copies, what is cut out, the sky; corners without their points (a picture of eight by eight points); every solid triangle twice, the second time behind itself; one sample; without writing. `idle` says in how many pictures the chip had to wait for the processor in spite of the load: then the milliseconds are too many |
+| not offered with it | the simple and the rich look, their pieces and SEE FOR YOURSELF, for they are made of the PC's renderer; asked for by word they are `lost`, and the rest is measured. Nor *Graphics*, which chooses a quality of that renderer |
+| one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
+| governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
+| OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
+| start | on the lab's machine 4 to 7 s with the new picture, 13 to 21 with the old one: 11 programs, not 34, and no pictures to judge the quality by. What it is on a phone nobody knows |
+
+| Decided differently from the order | Why |
+|---|---|
+| "without bodies and cars" are two pieces | bodies are made anew in every picture and things in copies are not: line 12 wants to know them apart |
+| a picture of eight by eight points for the corners alone, not triangles that are turned away | a driver may drop a call of which no side shows, and then nothing is measured |
+| no idle chip instead of a guess | the bare picture may be quicker than the processor makes it. Without the load its milliseconds would be those of the processor |
+| *Cost of a picture* in OPTIONS works on phones and on Windows | it never did, only on the Mac: whoever looks round with the new picture sees pictures a second, the slowest, the processor and the rung, and a picture of the screen has them in it |
+
 **What part 2c has to know**
+- **Whatever is drawn belongs to one of the pieces** (`Pocket::Less`): `suite pieces` holds that near + from afar + bodies + copies + sky are all triangles and all calls of the main pass. The crowd and the trees from afar need a place there, and what is cut out has its programs in `Pocket::single()` as well.
+- `phone.sh` holds the paused picture before the screen was taken away against the one after, point for point. What moves by the clock of the program and not by that of the game breaks it.
+- The first picture is read back once at the start. Whoever lets it begin black has to lift that in `Game::proof()`.
 - **Two passes are a promise the suite holds** (`suite phone`): whatever turns to another target between them is a third. What has to be drawn into a texture goes before the main pass, as one small job.
 - `Slimmer::coat()` keeps the paint of the corner before, and `slimBody()` works it out once for a whole run. What asks for more than the eight bytes of colour, light and material and for its `Lie` (fronts and the ground of the hills do) has to say so where `dress()` returns; `suite phone` makes every corner once more by itself and finds it.
 - Bodies are one box each, and have no rings of shadow maps: line 4 decides whether `brew()` has to sort them by map again.

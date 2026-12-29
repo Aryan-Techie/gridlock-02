@@ -58,9 +58,12 @@ struct Window {
     const float dt = pace.step(t0);  // in whole beats of the screen: the bare time between two pictures trembles, and everything that moves would tremble with it
     gamepad.frame(game.in, dt, game.mode);
     if (gPad) touch.on = false;
+    gWatch.start();
     const View v = game.advance(dt);
     game.mix();
     game.draw(v, dt, 0, pw, ph, R.scale);
+    gWatch.stop();
+    game.bill(0, pw, ph);
     if (const int e = gov.every; game.mode == Game::PLAY || game.mode == Game::REPLAY) {
       gov.step(ms, (float)(now() - t0) * 1000, 1000.f / (float)std::max(30., gwHz()));
       R.scale = gov.scale, R.lite = gov.lite;
