@@ -265,7 +265,7 @@ static struct Pocket {
     for (auto &q : CUT)
       for (int k = 0; k < HOWS; k++) {
         Shader &p = cut[k];
-        p.use(), p.i("uPage", q.unit), p.f("uPull", q.pull), p.v2("uTimes", q.times, q.layers), p.f("uWrap", q.wrap), p.f("uLeaf", q.leaf), p.f("uEdge", q.edge);
+        p.use(), p.i("uPage", q.unit), p.f("uPull", q.pull), p.v2("uTimes", q.times, q.layers), p.f("uWrap", q.wrap), p.f("uCrown", q.leaf), p.f("uEdge", q.edge);
         if (k == COPIES) copies(some, q.sort, q.sort, p);
         else if (k == STEPS) play(q.sort, CLOSE, p);
         else play(q.sort, BODIES, p), play(q.sort, AFAR, p);

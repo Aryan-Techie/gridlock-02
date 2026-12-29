@@ -131,12 +131,12 @@ void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=uPull*gl
   vL=vec4(c*(round_(n)+uSunC.rgb*max((dot(n,uSun.xyz)+uWrap)/(1.+uWrap),uWrap*.6)+glow(p,n.y)+own),toSun(p)); }
 )GLSL";
 static const char *FS_CUT = R"GLSL(
-in vec4 vL; in highp vec3 vUV; in vec2 vF; uniform sampler2DArray uPage; uniform float uLeaf,uEdge;      // uLeaf: the picture holds no colours but how light a leaf is and how near the front it lies. uEdge: how soft its edges are at least
+in vec4 vL; in highp vec3 vUV; in vec2 vF; uniform sampler2DArray uPage; uniform float uCrown,uEdge;      // uCrown: the picture holds no colours but how light a leaf is and how near the front it lies. uEdge: how soft its edges are at least
 void main(){ vec4 t=texture(uPage,vUV); float a=max(clamp((t.a-.5)/max(fwidth(t.a),uEdge)+.5,0.,1.),vF.y);
 #ifdef ONE
   if(a<.5) discard;
 #endif
-  vec3 c=mix(t.rgb,vec3((t.r*1.35+.10)*(.60+.62*t.b)),uLeaf); o=vec4(seen(vL.rgb*mix(vec3(1.),c,vF.x),vL.a),a); }
+  vec3 c=mix(t.rgb,vec3((t.r*1.35+.10)*(.60+.62*t.b)),uCrown); o=vec4(seen(vL.rgb*mix(vec3(1.),c,vF.x),vL.a),a); }
 )GLSL";
 
 // ---- sky: a dome round the eye, behind everything ----
