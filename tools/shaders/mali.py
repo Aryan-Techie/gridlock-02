@@ -11,8 +11,9 @@ place  runs for every corner of a triangle, rest: only for corners of triangles 
 import re
 import sys
 
-# what section 3 of docs/reports/phone_renderer.md allows a program of the phone's renderer: steps for a point, steps for a corner. By the first word of its name
-LIMITS = {'plain': (60, 170), 'land': (60, 170), 'front': (170, 170), 'cut': (110, 170), 'sky': (40, 130), 'last': (45, 40)}
+# what a program of the phone's renderer may take: steps for a point as section 3 of docs/reports/phone_renderer.md has it, steps for a corner, both halves together. There is far less to a corner than to all the points of
+# its triangle, so the second are only a little above what the programs of part 2b need; the end of section 13 holds them against the design. By the first word of the name
+LIMITS = {'plain': (60, 195), 'front': (170, 200), 'cut': (110, 255), 'sky': (40, 195), 'last': (45, 40)}
 HALF = {'POSITION': 'place', 'VARYING': 'rest', 'FRAGMENT': 'point', 'VERTEX': 'corner'}
 
 

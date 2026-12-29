@@ -1,4 +1,4 @@
-"""Offline check of every shader program that gridlock.cpp builds.
+"""Offline check of every shader program that gridlock.cpp builds, and those of the phone's renderer in shared/ beside it.
 
 usage: python -I glsl_check.py <gridlock.cpp> [name filter]
 
@@ -106,6 +106,23 @@ def programs(text, src):
     return progs
 
 
+def phone(at):
+    """The programs of shared/phone_glsl.inc, put together as Pocket::made() in shared/phone.inc does it: every one for each of the three ways in which a corner can say where it is, and for one sample a point."""
+    try:
+        text, how = (open(os.path.join(at, f), encoding="utf-8").read().replace("\r\n", "\n") for f in ("phone_glsl.inc", "phone.inc"))
+    except OSError:
+        return {}, []
+    src = strings(text)
+    pairs = sorted(set(re.findall(r"made\([^;]*?\b(VS_\w+), (FS_\w+)", how)))
+    if not pairs:
+        print("note: the programs of the phone's renderer are made in another way now; the checker does not find them")
+    progs = []
+    for vs, fs in pairs:
+        for form in ("", "METRES", "COPIES", "ONE"):
+            progs.append(("phone " + vs[3:].lower() + " " + form.lower(), src["CORNER_GLSL"] + src[vs], src["POINT_GLSL"] + src[fs], ("#define " + form + "\n" if form else "") + src["DAY_GLSL"], False, False))
+    return src, progs
+
+
 def preprocess(code):
     """Just enough of the preprocessor for the varying check."""
     out, stack, defs = [], [], set()
@@ -149,6 +166,7 @@ def varyings(code, kind):
             depth -= 1
             if depth == 0:
                 flat_code += ";"
+    flat_code = re.sub(r"\b(?:highp|mediump|lowp)\s+", "", flat_code)  # both stages may see the same number in another width
     for m in re.finditer(r"(?:^|;)\s*((?:flat\s+)?)" + kind + r"\s+(\w+)\s+([\w\s,]+);", flat_code):
         for n in m.group(3).split(","):
             r[n.strip()] = (m.group(1).strip(), m.group(2))
@@ -192,8 +210,10 @@ def main():
     want = sys.argv[2] if len(sys.argv) > 2 else ""
     src = strings(text)
     progs = programs(text, src)
+    more, own = phone(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "shared"))
+    progs += own
     bad = 0
-    for name, note in swallowed(src):
+    for name, note in swallowed(dict(src, **more)):
         print(f"{name}: a comment swallows code: // {note[:200]}")
         bad += 1
     keep = os.environ.get("GLSL_KEEP")

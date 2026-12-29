@@ -6,7 +6,7 @@ cd "$(git rev-parse --show-toplevel)" || exit 1
 case "$BR" in main|HEAD) echo "not on $BR"; exit 1;; esac
 mkdir -p work; rm -rf work/idx; git checkout-index -a --prefix=work/idx/; ln -s "$PWD/.toolchain" work/idx/.toolchain
 (cd work/idx && bash tools/check.sh) > work/check.log 2>&1 & p=$!
-if git diff --cached --name-only | grep -q '^gridlock.cpp$'; then
+if git diff --cached --name-only | grep -qE '^(gridlock.cpp|shared/phone.*)$'; then
   python3 tools/shaders/glsl_check.py work/idx/gridlock.cpp | grep -v '^ok' | tail -3
   n=$(grep -c $'[^\r]$' work/idx/gridlock.cpp); [ "$n" = 0 ] || { echo "$n lines without CR"; exit 1; }
 fi
