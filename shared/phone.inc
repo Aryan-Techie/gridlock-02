@@ -290,7 +290,7 @@ static struct Pocket {
       const InstV &a = R.iv[k];
       InstP &b = piece[k];
       memcpy(b.m, a.m, sizeof b.m);
-      vec3 t = a.tint[3] > 0 ? vec3{powf(a.tint[0], 2.2f), powf(a.tint[1], 2.2f), powf(a.tint[2], 2.2f)} : vec3{1, 1, 1};
+      vec3 t = a.tint[3] > 0 ? Slimmer::toned(vec3{powf(a.tint[0], 2.2f), powf(a.tint[1], 2.2f), powf(a.tint[2], 2.2f)}, {1, .75f}) : vec3{1, 1, 1};  // lacquer and leaves both lose some of their hue in FS_SCENE
       t *= dark(t);  // the corner has been darkened by itself already: together that is right wherever it is white, as lacquer is
       b.tint[0] = half(t.x), b.tint[1] = half(t.y), b.tint[2] = half(t.z), b.tint[3] = half(-a.tint[3]);
       const float x = a.m[3] - eye.x, z = a.m[11] - eye.z, to = (x * day.side.w + z * day.back.w) / sqrtf(x * x + z * z + 1e-4f) * .5f + .5f;  // toSun() of the programs
