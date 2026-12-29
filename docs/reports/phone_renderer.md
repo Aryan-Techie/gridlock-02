@@ -407,7 +407,7 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 | cut: still, from afar and bodies, things in copies | 70 (110) | 47 + 160, 40 + 157, 59 + 190 | 32 |
 | sky; last | 40 (40); 39 (45) | 47 + 141; 15 + 15 | 32 |
 
-None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over the 130 of section 3: the one says where windows are, the other turns the back of a sign into bare metal and lets light through leaves; lines 5 and 6 write both anew.
+None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over the 130 of section 3, those of what is cut out in copies 60: the one says where windows are, the other turns the back of a sign into bare metal and lets light through leaves; lines 5 and 6 write both anew.
 
 **What the eight places of the speed test ask for**, 80 % of 2400 x 1080, mean of six pictures (`lab counts`) [C]
 | Place: today, **now** | Triangles, thousands | of them in the main pass | Calls | in the main pass | Passes | KB sent for a picture | Buffers, MB | Textures and targets, MB |
