@@ -85,14 +85,14 @@ struct Slimmer {
   bool wide = false;             // the city from afar: one range without an end, see loosened()
 
   // ---- what a corner is made of ----
-  enum Kind : uint8_t { TILED, GROUND, SIGN, LEAF, OWN };  // uv: metres along the face; none, the place in the world counts, as in FS_SCENE; the page and where on it; a card; numbers with a meaning of their own
+  enum Kind : uint8_t { TILED, GROUND, SIGN, LEAF, FRONT, OWN };  // uv: metres along the face; none, the place in the world counts, as in FS_SCENE; the page and where on it; a card; windows and floors; numbers with a meaning of their own
   static Kind kindOf(uint8_t mat, uint8_t par) {
     static const std::array<Kind, 256> K = [] {
       std::array<Kind, 256> k = {};
       for (Mat m : {M_ASPHALT, M_PAINT, M_SIDEWALK, M_PAVER, M_GRASS, M_EARTH, M_WATER}) k[m] = GROUND;
       k[M_ROCK] = GROUND;   // line 4 of section 12 lays it from the side it faces
       k[M_RIVER] = GROUND;  // line 10: how deep it is, and how far the next wall
-      k[M_SIGN] = SIGN, k[M_LEAF] = LEAF;
+      k[M_SIGN] = SIGN, k[M_LEAF] = LEAF, k[M_FACADE] = k[M_CURTAIN] = k[M_WINDOW] = FRONT;
       for (Mat m : {M_SCREEN, M_SKIN, M_FUR}) k[m] = OWN;
       k[M_LAND] = OWN;  // how far the road and the track are
       k[M_TREE] = OWN;  // how large it is, with the signs of its corner
@@ -102,6 +102,10 @@ struct Slimmer {
   }
   static bool hedge(uint8_t par) { return par > 191; }  // the one picture of leaves that repeats
   static vec2 across(const GVtx &g, Kind k) { return k == GROUND ? vec2{g.p.x, g.p.z} : g.uv; }
+  static constexpr float HOUSE = 128;                       // metres of uv after which the next house of a row begins, see FS_SCENE
+  static vec2 bay(uint8_t mat, uint8_t wide) {  // metres from one window to the next, along and up, as FS_SCENE has them
+    return mat == M_FACADE ? vec2{wide == 255 ? 3.2f : 1 + wide * .016f, 3.4f} : mat == M_CURTAIN ? vec2{1.6f, 3.9f} : vec2{3.1f, 3.3f};
+  }
   static Lie lie(const GVtx &a, const GVtx &b, const GVtx &c) {
     Lie o{0, 0, c.m[0], c.m[3], 0, 0};
     const Kind k = kindOf(o.mat, o.par);
@@ -118,6 +122,10 @@ struct Slimmer {
       o.picture = (uint8_t)(par > 112 ? 3 : par > 76 ? 5 : par > 54 ? 4 : par > 35 ? 9 : par > 25 ? 8 : par > 12 ? 7 : metres > 1.15f ? 0 : metres > .66f ? 1 : 6);
       o.turned = (uint8_t)((((uint32_t)(uint16_t)o.u * 73856093u ^ (uint32_t)(uint16_t)o.v * 19349663u) * 2654435761u) >> 31);
       if (o.picture == 9) o.turned |= (uint8_t)((1 + std::max(0, std::min(3, (par - 38) / 4))) << 1);
+    } else if (k == FRONT) {  // whole houses, and sixteen floors each
+      o.picture = c.c[3];
+      const vec2 P = bay(o.mat, o.picture);
+      o.u = (int16_t)floorf(mid.x / (o.mat == M_WINDOW ? 16 * P.x : HOUSE)), o.v = (int16_t)lrintf(mid.y / (16 * P.y));
     } else {
       const float k16 = 16 * (k == LEAF ? 1 : METRES);
       o.u = (int16_t)lrintf(mid.x / k16), o.v = (int16_t)lrintf(mid.y / k16), o.picture = k == LEAF ? 2 : 0;
@@ -131,6 +139,10 @@ struct Slimmer {
         return u;
       case SIGN:
         return {u.x - l.u, u.y};
+      case FRONT: {
+        const vec2 P = bay(l.mat, l.picture);
+        return {l.mat == M_WINDOW ? u.x / P.x - 16 * l.u : (u.x - HOUSE * l.u) / P.x, u.y / P.y - 16 * l.v};
+      }
       case LEAF:
         if (!hedge(l.par)) {
           u = {u.x - l.u, u.y - l.v};
@@ -155,40 +167,65 @@ struct Slimmer {
     }();
     return mat == M_SHOPWIN ? SHOP : mat == M_SCREEN ? BOARD[(par + 8) >> 4 & 15].data() : nullptr;
   }
-  // The colour as VS_SCENE hands it to the points, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
-  enum Tone : uint8_t {
-    DARK,  // linear, and the bright ones darkened
-    LINEAR,  // of what takes the colour of its piece: only the corner shader knows how bright it is with that
-    AMOUNTS  // the land: no colour but how much of what lies there. Line 4 makes two tiles and a colour of it
-  };
+  // What lies on the ground of the hills. Its corner holds no colour but how many leaves lie there, how much of it is bare rock, how much is mud, and how bright it is; uv: metres to the edge of the asphalt and of the
+  // track. par, from half on: it is the wood as one sees it from above, and then the first two say which colours its trees have and how many of them are firs. Each has the mean colour of what FS_SCENE paints there; line
+  // 4 makes two tiles of it.
+  static vec3 land(const GVtx &g, uint8_t par) {
+    const float a = g.c[0] / 255.f, b = g.c[1] / 255.f, bright = g.m[1] / 255.f;
+    if (par > 127) {
+      static const vec3 K[] = {{.375f, .070f, .019f}, {.458f, .120f, .021f}, {.463f, .200f, .025f}, {.452f, .226f, .028f}, {.263f, .086f, .023f}, {.257f, .180f, .033f}, {.375f, .070f, .019f}, {.458f, .120f, .021f}};
+      const int i = (int)(a * 3.99f + .4f);
+      return lerp((K[i] + K[i + 1] + K[i + 2]) / 3, {.080f, .144f, .050f}, b) * (.40f + .20f * bright);
+    }
+    vec3 c = lerp(vec3{.134f, .115f, .048f}, vec3{.095f, .056f, .021f}, smooth(.30f, .62f, a)) * (.70f + .55f * bright);
+    c = lerp(c, vec3{.130f, .124f, .111f} * (.8f + .4f * bright), smooth(.36f, .60f, b));
+    c = lerp(c, {.165f, .145f, .118f}, smooth(1.75f, .95f, g.uv.x));
+    c = lerp(c, {.128f, .098f, .066f}, smooth(.30f, -.25f, g.uv.y));
+    return lerp(c, {.052f, .037f, .024f}, g.c[2] / 255.f * smooth(.30f, -.6f, g.uv.y));
+  }
+  static void root(vec3 k, uint8_t *to) { to[0] = MB::b8(sqrtf(k.x)), to[1] = MB::b8(sqrtf(k.y)), to[2] = MB::b8(sqrtf(k.z)); }
+  // The colour as VS_SCENE hands it to the points, linear and the bright ones darkened, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
   uint32_t dyed = 0;
-  uint8_t dye[3] = {}, tone = 255;
-  void colour(const GVtx &g, Tone how, uint8_t *to) {
+  uint8_t dye[3] = {}, none = 1;
+  void colour(const GVtx &g, uint8_t *to) {
     static const std::array<float, 256> LIN = [] {
       std::array<float, 256> t;
       for (int i = 0; i < 256; i++) t[i] = powf(i / 255.f, 2.2f);
       return t;
     }();
     const uint32_t c = g.c[0] | g.c[1] << 8 | g.c[2] << 16;
-    if (c != dyed || how != tone) {
-      dyed = c, tone = how;
-      vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
-      if (how == AMOUNTS) k = vec3{(float)g.c[0], (float)g.c[1], (float)g.c[2]} / 255;
-      if (const float l = (k.x + k.y + k.z) * .33f; how == DARK) k *= .94f - .30f * l * sqrtf(l);
-      dye[0] = MB::b8(sqrtf(k.x)), dye[1] = MB::b8(sqrtf(k.y)), dye[2] = MB::b8(sqrtf(k.z));
+    if (c != dyed || none) {
+      dyed = c, none = 0;
+      const vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
+      const float l = (k.x + k.y + k.z) * .33f;
+      root(k * (.94f - .30f * l * sqrtf(l)), dye);
     }
     memcpy(to, dye, 3);
   }
-  // How much it shines by itself. Of some that byte says something else today: which half of a portrait shows, how many centimetres somebody measures round, what hair he has. And of two it does here, for a front
-  // and the land never shine.
+  // A wall with windows: how large they are, in shares of a bay and of a floor; whether people live there or work, or whether all of it is glass; a number for the house. What FS_SCENE works out for every point from its
+  // table of styles is the same all over a wall. Line 5 puts a tile in the place of that.
+  static void front(const GVtx &g, const Lie &l, Slim::Coat &o) {
+    static const vec3 STYLE[] = {{.62f, .90f, 2.75f}, {.74f, .85f, 2.85f}, {1.34f, .95f, 2.45f}, {.72f, .72f, 2.92f}, {1.34f, .62f, 3.04f}, {1.46f, .98f, 3.18f}, {1.30f, .72f, 3.02f}, {.70f, .90f, 2.80f}},  // half the width, sill, head
+                      GLASS[] = {{.10f, .22f, .22f}, {.20f, .13f, .07f}, {.22f, .24f, .25f}, {.035f, .038f, .045f}, {.07f, .20f, .13f}, {.09f, .17f, .30f}};
+    const vec2 P = bay(l.mat, l.picture);
+    float wide = .35f, high = .36f;  // the glass alone, whose frame is modelled: it ends before these do
+    o.m[2] = 0;
+    if (l.mat == M_FACADE) {
+      const int s = std::min(7, (l.par + 1) >> 5);
+      const vec3 w = (s == 0 || s == 7) && P.x < 2.65f ? vec3{.56f, .85f, 2.70f} : STYLE[s];
+      wide = w.x * (s == 0 || s == 7 ? 1 : std::min(P.x / 3.2f, 1.2f)) / P.x, high = (w.z - w.y) * .5f / P.y, o.m[2] = s > 2 && s < 6 ? 128 : 0;
+    } else if (l.mat == M_CURTAIN)
+      wide = .47f, high = .37f, o.m[2] = 255, root(GLASS[std::min(5, (l.par * 8 + 127) / 255)] * .55f, o.c);
+    if (l.mat != M_WINDOW && abs((int32_t)(g.n << 12) >> 22) > 357) wide = -.5f, root({.183f, .170f, .153f}, o.c);  // looks up or down: the flat top of a box whose walls are one of these
+    o.m[0] = MB::b8((wide + .5f) / 1.5f), o.m[1] = MB::b8(high), o.c[3] = (uint8_t)(l.par * 37 + l.u * 101 + l.picture * 7);
+  }
+  // How much it shines by itself. Of some that byte says something else today: which half of a portrait shows, how many centimetres somebody measures round, what hair he has.
   static uint8_t own(const GVtx &g, uint8_t mat, uint8_t par) {
-    if (mat == M_FACADE) return g.c[3];                                                            // how wide a bay of its windows is, as FS_SCENE has it
-    if (mat == M_LAND) return g.m[1];                                                              // how bright the ground is
-    if (mat == M_TREE || (mat == M_CLOTH && par & 31) || (mat == M_SKIN && par & 128)) return 0;
+    if (mat == M_TREE || mat == M_LAND || (mat == M_CLOTH && par & 31) || (mat == M_SKIN && par & 128)) return 0;
     return mat == M_GLOW ? (uint8_t)std::min(255, g.m[2] + 18) : g.m[2];                           // lamps and neon burn even where their byte is nought: with 1.5 in FS_SCENE
   }
   // The four bytes at the end. What they are for stands in section 4 of the design; what is not known yet has a plain value, and the line of section 12 that brings it is named.
-  //   picture  the layer of its array: the page of a sign, one of the pictures of leaves, the portrait of a tree. All others: their material, until line 3 has baked the tiles.
+  //   picture  the layer of its array: the page of a sign, one of the pictures of leaves, the portrait of a tree. Of walls with windows see front(). All others: their material, until line 3 has baked the tiles.
   //   kind     what else a program has to know: of a sign bit 0: it has no holes, bit 1: bare metal behind; of a tree from afar who is left out first. All others: the parameter of today, until lines 4, 5 and
   //            9 put the second ground, the seed of the house, or how much it mirrors here.
   //   share    of a thing in copies: 255 if it takes the colour of the piece. What stands still: how much light of the lamps gets there; all of it until line 7. Of a front line 5 makes home or office of it.
@@ -202,11 +239,16 @@ struct Slimmer {
     o.uv[0] = (int16_t)lrintf(clampf(u.x * to, -32767, 32767)), o.uv[1] = (int16_t)lrintf(clampf(u.y * to, -32767, 32767));
     const bool tree = l.mat == M_TREE, piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // piece: it takes that colour, as VS_SCENE decides it
     if (const uint8_t *s = standIn(l.mat, l.par)) memcpy(o.c, s, 4);
-    else colour(g, l.mat == M_LAND ? AMOUNTS : piece ? LINEAR : DARK, o.c), o.c[3] = own(g, l.mat, l.par);
+    else {
+      if (l.mat == M_LAND) root(land(g, l.par), o.c);
+      else colour(g, o.c);
+      o.c[3] = own(g, l.mat, l.par);
+    }
     o.m[0] = k == SIGN ? (uint8_t)l.u : k == LEAF ? l.picture : tree ? l.par : l.mat;
     o.m[1] = k == SIGN ? (uint8_t)((l.par > 127) + (g.m[1] < 174) * 2) : tree ? g.m[1] : l.par;
     o.m[2] = !copies || piece ? 255 : 0;
     o.m[3] = 255;
+    if (k == FRONT) front(g, l, o);
     return o;
   }
   static int16_t forward(uint8_t mat) { return mat == M_PAINT || mat == M_SIGN || mat == M_LEAF ? 32767 : 0; }
