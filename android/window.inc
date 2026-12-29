@@ -9,7 +9,7 @@ struct Window {
   Pacer pace;
   bool quit = false, ready = false, fresh = true;
   int pw = 1, ph = 1, pictures = 0;
-  double last = 0;
+  double last = 0, since = 0;  // since: when it had loaded
 
   void away() {
     held.none(game.in);
@@ -28,7 +28,7 @@ struct Window {
   void event(const GwEvent &e) {
     if (e.type == GwEvent::PLACE) fresh = true;
     if (e.type == GwEvent::CLOSE) quit = true;
-    if (e.type == GwEvent::AWAY || e.type == GwEvent::CLOSE) choice.aside(true);
+    if (e.type == GwEvent::AWAY || e.type == GwEvent::CLOSE) ready ? choice.through() : choice.aside();
     if (bench.on) {  // it has a game of its own, which nobody pauses or saves
       bench.broken |= e.type == GwEvent::PLACE || e.type == GwEvent::AWAY;
       if (e.type == GwEvent::KEY && e.down) bench.type(e.code);
@@ -69,6 +69,7 @@ struct Window {
       R.scale = gov.scale, R.lite = gov.lite;
       if (e != gov.every) gwSwapEvery(gov.every);
     }
+    if (choice.trying && (game.mode != Game::TITLE || front.page != Front::HOME || now() - since > 30)) choice.through();  // he has got somewhere, or had the time to
     if (static bool want = choice.want; want != choice.want) want = choice.want, fprintf(stderr, "chosen for the next start: the %s picture\n", want ? "new" : "old");  // tools/phone/emulator.sh waits for that
     static const bool log = true;
     if (static double t = 0, n = 0, cpu = 0; log) {
@@ -135,11 +136,8 @@ void Window::run() {
   R.scale = gov.scale;
   gov.every = gov.least = gwHz() > 100 ? 2 : 1;
   gwSwapEvery(gov.every);
-  ready = true;
-  if (choice.trying) {  // only when its pictures have stood on the screen has the new one got through
-    for (int k = 0; k < 3 && !quit; k++) gwPump(), choice.note("the first pictures of the title"), picture();
-    gw_glFinish(), choice.through();
-  }
+  ready = true, since = now();
+  choice.note("the title");  // the new picture has got through once he has come to a page of the menu or into the game, for then he can choose again: see picture()
   snd.start();
   while (!quit && !front.quit) {
     gwPump();
@@ -148,6 +146,7 @@ void Window::run() {
     if (!gwSeen()) continue;
     if (!gwActive() && game.mode == Game::PLAY) away();
     if (bench.due()) {
+      choice.through();
       bench.run(pw, ph, [this] {
         gwPump();
         place();

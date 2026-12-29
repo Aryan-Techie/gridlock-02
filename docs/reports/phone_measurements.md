@@ -110,4 +110,4 @@ On the phone: a quick build of 66a2d41 made for measuring, not the official APK.
 3. Processor by function (simpleperf), own heap by origin, the steps of loading (read in `phone_studies/loading_memory.md`, not measured).
 4. Numbers of a real Windows PC. The Windows game was played under Wine only: page, pictures, copying and a test work, times say nothing there.
 5. Adreno and weak Mali: whether every look compiles and draws there. By their papers: `phone_studies/chips.md`.
-6. Whether "Cost of a picture" in OPTIONS shows something useful on a phone, whose driver has no clock for the chip.
+6. Whether "Cost of a picture" in OPTIONS shows something useful on a phone, whose driver has no clock for the chip. (It showed nothing there at all before 29 December; parcel 2a asks for a picture of it.)

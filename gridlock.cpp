@@ -91085,7 +91085,7 @@ struct Saves {
 };
 static Saves saves;
 // A phone has two renderers, that of the PC and one of its own (gPhone), and until that one has passed its gate (docs/PHONE.md) he chooses in OPTIONS which of them draws. It holds from the next start on. His word stands in a
-// small file beside the saved game, because it has to be known before anything is made. And a start with the new one is on trial: until its first pictures stand on the screen a second file says how far it has come. A start that
+// small file beside the saved game, because it has to be known before anything is made. And a start with the new one is on trial: until he has come to a page of the menu or into the game a second file says how far it is. A start that
 // finds one takes the old picture, says so, and keeps what stood there for whoever reads the results of the speed test. So a driver that falls over the new picture costs him one start, and he can never lock himself out.
 static struct Choice {
   bool offered = false;  // both of them are there: on a phone
@@ -91131,13 +91131,11 @@ static struct Choice {
     const bool ok = fputs((at + "\n").c_str(), f) >= 0;
     return !fclose(f) && ok;
   }
-  void aside(bool yes) {  // the game lies behind another app: if the system ends it there, that is not the picture's fault
-    if (!trying) return;
-    if (yes) remove(file("picture.trying").c_str());
-    else note(at);
+  void aside() {  // the game lies behind another app: if the system ends it there, that is not the picture's fault. The next note takes the trial up again
+    if (trying) remove(file("picture.trying").c_str());
   }
-  void through() {  // its first pictures stand on the screen
-    if (trying) aside(true), trying = false, gNote = nullptr;
+  void through() {  // he has got somewhere with it, so he can choose again
+    if (trying) aside(), trying = false, gNote = nullptr;
   }
   void choose(bool new_) {
     const Choice was = *this;

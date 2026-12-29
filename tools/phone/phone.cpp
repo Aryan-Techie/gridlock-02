@@ -194,7 +194,11 @@ static void choose() {
 static void speed() {
   using B = trial::Bench;
   const bool own = R.phone;
-  if (own) ok(press("OPTIONS") && page(Front::OPTIONS) && front.line(Front::O_LOOK) == front.opts() && choice.words().empty(), "OPTIONS opens, without the quality of the other picture");
+  if (own) {
+    ok(press("OPTIONS") && page(Front::OPTIONS) && front.line(Front::O_LOOK) == front.opts() && choice.words().empty(), "OPTIONS opens, without the quality of the other picture");
+    frames(2);
+    ok(kept("picture.trying").empty() && !choice.trying, "and with that the new picture has got through its start");
+  }
   ok(spot(200 + front.line(Front::O_TEST)) && page(Front::TEST), "Speed test opens the page of the tests");
   ok(Front::trials().size() == (own ? 2 : 5), "there are %d of them", (int)Front::trials().size());
   frames(3);
@@ -283,7 +287,7 @@ static bool begins() {
   ok(worst < 250, "a touch while it loads is answered within %.0f ms", worst);
   frames(4);
   ok(bw > bh, "the picture is wide after the phone was turned: %dx%d", bw, bh);
-  ok(kept("picture.trying").empty(), "nothing is left of the trial of this start");
+  ok(kept("picture.trying") == (R.phone ? "the title\n" : ""), "%s", R.phone ? "the new picture is on trial until he has got somewhere" : "nothing is on trial");
   ok(picture("title") > 8, "the title is not black");
   ok(until([] { return gSpeaker.peak > .01f; }, 20), "music plays, peak %.2f", gSpeaker.peak.load());
   return true;
