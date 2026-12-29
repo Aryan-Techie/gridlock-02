@@ -17,7 +17,7 @@ State: 24 December 2026. **The whole game is an app**: one APK, no Java, no engi
 
 ## How it is tried without a phone
 - `bash tools/phone/phone.sh` runs `android/app.cpp` on Linux against a small stand-in of Android and treats it like the real one does: upright start, turning, OPTIONS, the speed test, pause, screen taken away, another size, headphones pulled out, gamepad, map, replay, every vehicle, closing. It does so with both pictures, then with a start that dies, the one after it, one that he ends at the title, and a graphics chip that is taken away: six starts, 181 checks. `phone.sh govern` plays the governor on eight made-up phones.
-- `tools/phone/emulator.sh` on GitHub: installs the APK, starts it, plays, sends it away and calls it back, and puts pictures and the app's last words into the notes of the run (`bash tools/dev/runs.sh`).
+- `tools/phone/emulator.sh` on GitHub: installs the APK in a real Android and starts it, first with the old picture, in which it chooses the new one by thumb, then with that. A speed test of one place, title, street, QUIT; at the end it is started again at once. Pictures and the app's last words are in the notes of the run (`bash tools/dev/runs.sh`).
 - `LAB_ES=1` draws any test of the lab through OpenGL ES, `LAB_TIER=0` at Low; `lab touch`, `lab pad`, `lab crafthands` play with fingers and gamepad; `tools/shaders/es_check.sh` compiles every shader.
 
 ## Only a phone can say

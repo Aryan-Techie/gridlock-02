@@ -454,7 +454,7 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
 | governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
 | OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
-| start | on the lab's machine 3.8 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, ten and twelve starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 9.9 s and 85 to 131 [four starts each]. What it is on a phone nobody knows |
+| start | on the lab's machine 3.5 to 7.4 s with the new picture, 11.3 to 30 with the old one [measured there, some twenty starts each]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 9.9 s and 85 to 131 [four starts each]. What it is on a phone nobody knows |
 
 | Decided differently from the order | Why |
 |---|---|
