@@ -4,7 +4,7 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 
 ---
 
-**What this is for.** The new way of drawing has its first picture. It is bare, and that is on purpose: there are no shadows, no street lamps and headlights, no rain and wet streets, no smoke, no glass and reflections, no bricks and patterns on the walls, no crowd in the stands, no trees far away. All that comes next, one thing after the other. Before we build it on this picture, your phone has to say how quick the bare picture is. Everything else is the whole game, and nothing you have saved is changed. It takes about ten minutes.
+**What this is for.** The new way of drawing has its first picture. It is bare, and that is on purpose: there are no shadows, no street lamps and headlights, no rain and wet streets, no smoke, no glass and reflections, no bricks and patterns on the walls, no crowd in the stands, no trees far away. All that comes next, one thing after the other. Before we build it on this picture, your phone has to say how quick the bare picture is. Everything else is the whole game, and nothing you have saved is changed. It takes about a quarter of an hour, and it takes the place of parcel 1 if you have not done that yet.
 
 **1. Install the app** over the old one and start it: [LINK]. Sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page it must say **BUILT [DATE]**. If it says something else, or if Android refuses to install it, stop and tell me; do not remove the old app, that would delete what you have saved.
 
@@ -14,7 +14,7 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 
 **4. Look round,** a minute in the street by day and a minute in Times Square at night. Times Square is marked on the map, the time of day is in OPTIONS. Walk, drive, turn the view quickly. When you stand in Times Square at night, take **one screenshot**; the small line at the top must be in it.
 
-**5. Measure once more with the old picture.** OPTIONS, *Picture*: **OLD PICTURE**, QUIT, open the game again, OPTIONS, Speed test, **THE GAME AS IT IS**. Then tap **COPY THE RESULTS** and paste the text into a message to me, together with the screenshot. The text holds all three tests.
+**5. Measure once more with the old picture.** OPTIONS, *Picture*: **OLD PICTURE**, QUIT, open the game again, OPTIONS, Speed test, **THE GAME AS IT IS**. If you have not done parcel 1 yet, also **WHAT EACH PIECE COSTS** (about four minutes) and **THE RICH LOOK**: then parcel 1 is done as well and you can forget it. At the end tap **COPY THE RESULTS** and paste the text into a message to me, together with the screenshot. The text holds all tests.
 
 **Two questions.**
 - Did the new picture move evenly in step 4, or did it stutter? If it did: always, or only when you drove or turned quickly?
