@@ -116,7 +116,7 @@ struct Bill {
 };
 static Bill bill(const Place &p, int N = 40) {  // what a picture of this place costs, without a driver; times are those of the middle one of them all
   tapGl();
-  R.scale = 1, R.budget = 1e9f;
+  R.scale = 1, R.budget = 0;
   goTo(p);
   passes.clear();
   Bill o = {};
@@ -205,7 +205,7 @@ static void nearSizes(const Place &p) {
 }
 static void cost(const char *only) {
   tapGl();
-  R.scale = 1, R.budget = 1e9f;
+  R.scale = 1, R.budget = 0;
   if (!scr.w) {
     // draw: the mean, with everything that is made at its first sight. middle: the one in the middle of them all, which is what a picture costs once all is there
     printf("%-11s %8s %8s %8s %8s | %7s %8s %9s %7s | people cars\n", "place", "game ms", "draw ms", "middle", "worst", "calls", "binds", "triangles", "insts");

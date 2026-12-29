@@ -4664,7 +4664,7 @@ struct Renderer {
   bool tqOn[4] = {};
   float gpuMs = 0;
   int calm = 0;
-  float budget = 13.5f;
+  float budget = 13.5f;  // milliseconds. 0: nothing is changed here, for somebody else looks after it (android/governor.inc), or it has to stay as it is (the speed test, the lab)
   bool dozing = false;  // dozing: only a few pictures a second are made and the chip runs at its slowest, which says nothing about what it can do
   int tqTurn = 0;       // only one picture in four is timed: asking costs a break in the GPU's work
   void clockStart() {
@@ -4694,6 +4694,7 @@ struct Renderer {
   bool lite =
       false;  // the last resort for slow graphics: coarser meshes sooner, no mirrored scene, no beams of light, no reflections of the screen on dry ground
   void pace() {
+    if (budget <= 0) return;
     if (dozing) calm = 0;
     if (++calm < 12) return;
     float s = scale;
