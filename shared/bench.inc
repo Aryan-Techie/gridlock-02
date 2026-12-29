@@ -7,7 +7,9 @@
 //
 // What it can be asked for, words with commas or spaces between them:
 //   short              every place once, about a minute. This is the usual one
-//   long               in some places also what each part of the picture costs: it is left out, or done in a simpler way, and the time that saves is measured
+//   long               in some places also what each part of the picture costs: it is left out, or done in a simpler way, and the time that saves is measured. The picture of the phone's own renderer has other parts than
+//                      that of the PC's, see cuts() and pieces()
+//   new, old           with the picture of the phone's own renderer (shared/phone.inc), or that of the PC's, whatever he has chosen in OPTIONS. Only in the app, and only with the word it is started with
 //   scale=80           percent of the lines of the screen that are drawn
 //   n=48               pictures in each place
 //   only=street+rain   these places
@@ -15,12 +17,14 @@
 //   rounds=4           how often each part is tried there
 //   tier=0             the quality, 0 to 2
 //   lite               with the last resort of the renderer
+// These are made of the PC's renderer. With the phone's own picture they are lost, and the results say so:
 //   floor              the city in flat colours under one light and nothing else, the least that can be drawn of it: how quick the game could be at best
 //   look=tex+sun+tone  in short shaders made of these pieces, see bench_looks.inc; look=simple and look=rich stand for two sets of them
 //   looks              the long form then tries what every such piece costs, beside the simple look, and not the parts of a picture
 //   near=150           nothing that stands farther away than so many metres
 //   far                the long form tries what lies near, in the middle and far away, kind by kind, and not the parts of a picture
 //   show               nothing is measured: he walks through each place in the game's own picture, the simple and the rich look, until somebody taps
+// And these go with either again:
 //   trace              more pictures of which every pass is timed by itself, for tools/phone/counters.py
 //   quit               and then the program ends
 // The results are on pages that stay until somebody has seen enough of them; in lines that begin with BENCH on stderr, which on a phone is its log; and in short beside the saved game, from
@@ -92,7 +96,8 @@ static std::string brief(const std::vector<std::string> &all) {
 // Two of the looks of bench_looks.inc: about what a weak phone could show, and what a good one
 static const char *const SIMPLE = "tex+sun+above+haze+tone", *const RICH = "tex+sun+above+haze+tone+slant+tex2+lamps2+gloss";
 struct Order {
-  bool deep = false, lite = false, far = false, looks = false, show = false, trace = false, quit = false;
+  bool asked = false, deep = false, lite = false, far = false, looks = false, show = false, trace = false, quit = false;
+  int picture = -1;           // 1 that of the phone's own renderer, 0 that of the PC's, -1: nobody has said. It has to be known at the start of the program: Window::run in android/window.inc
   float scale = 0, near = 0;  // 0: as this kind of machine usually draws; everything
   int n = 0, rounds = 4, tier = -1;
   std::string look;  // empty: the game's own picture
@@ -116,12 +121,14 @@ struct Order {
             o.back() += c;
       };
       const float x = (float)atof(v.c_str());
-      if (k == "long") deep = true;
+      if (k == "new") picture = 1;
+      if (k == "old") picture = 0;
+      if (k == "long") asked = true;
       if (k == "lite") lite = v != "0";
       if (k == "floor") look = "flat+one+nosky";
       if (k == "look") look = v;
-      if (k == "looks") looks = deep = true;
-      if (k == "far") far = deep = true;
+      if (k == "looks") looks = true;
+      if (k == "far") far = true;
       if (k == "near" && x > 0) near = x;
       if (k == "show") show = true;
       if (k == "trace") trace = true;
@@ -131,14 +138,16 @@ struct Order {
       if (k == "rounds" && x > 0) rounds = (int)x;
       if (k == "tier") tier = std::max(0, std::min(2, (int)x));
       if (k == "only") list(only);
-      if (k == "parts") list(parts), deep = true;
-      if (!k.empty() && !in({"short", "long", "scale", "n", "only", "parts", "rounds", "tier", "lite", "floor", "look", "looks", "near", "far", "show", "trace", "quit"}, k.c_str())) strange.push_back(k);
+      if (k == "parts") list(parts);
+      if (!k.empty() && !in({"new", "old", "short", "long", "scale", "n", "only", "parts", "rounds", "tier", "lite", "floor", "look", "looks", "near", "far", "show", "trace", "quit"}, k.c_str())) strange.push_back(k);
       w.clear();
       if (!*s) break;
     }
     if (look == "simple" || (looks && look.empty())) look = SIMPLE;
     if (look == "rich") look = RICH;
+    form();
   }
+  void form() { deep = asked || looks || far || !parts.empty(); }  // the long one: "long" has been said, or something that belongs to it
 };
 
 // ---- where, when and what he does there ----
@@ -614,6 +623,29 @@ static std::vector<Cut> cuts(bool far) {
   return o;
 }
 
+// The parts of the phone's own picture. Each is taken away, or done otherwise, and put beside the whole of it, behind a load that keeps the chip awake. Together they say what a triangle and what a point costs, and whose
+// they are: all but the sky and what is cut out of cards goes through one short program.
+static std::vector<Cut> pieces() {
+  std::vector<Cut> o;
+  auto add = [&](const char *n, const char *s, std::function<void()> on, std::function<void()> off, float share = 0, bool remakes = false) { o.push_back({n, s, std::move(on), std::move(off), share, remakes, {}, {}}); };
+  auto leave = [&](const char *n, const char *s, uint8_t what) { add(n, s, [what] { pocket.less = what; }, [] { pocket.less = 0; }); };
+  auto nothing = [] {};
+  add("lines100", "ALL THE LINES", nothing, nothing, 1);
+  add("lines58", "58 % OF THE LINES", nothing, nothing, .58f);
+  leave("nothing", "NOTHING IN THE MAIN PASS", Pocket::L_ALL);
+  leave("near", "NO CITY NEAR BY", Pocket::L_NEAR);
+  leave("afar", "NO CITY FROM AFAR", Pocket::L_AFAR);
+  leave("bodies", "NO PEOPLE, NO ANIMALS", Pocket::L_BODIES);
+  leave("copies", "NO CARS, TREES, LAMP POSTS", Pocket::L_COPIES);
+  leave("cuts", "NO LEAVES, SIGNS, FENCES", Pocket::L_CUTS);
+  leave("sky", "NO SKY", Pocket::L_SKY);
+  add("corners", "CORNERS WITHOUT THEIR POINTS", [] { pocket.corners = true; }, [] { pocket.corners = false; });
+  add("twice", "EVERY SOLID TRIANGLE TWICE", [] { pocket.twice = true; }, [] { pocket.twice = false; });
+  if (pocket.samples > 1) add("one", "ONE SAMPLE, NOT FOUR", [] { pocket.single(true); }, [] { pocket.single(false); }, 0, true);
+  add("menus", "NO WRITING, BUTTONS, MAP", [] { game.plain = true; }, [] { game.plain = false; });
+  return o;
+}
+
 struct Target {  // what the renderer draws into, by the number of its framebuffer
   GLuint fb;
   std::string name;
@@ -1035,7 +1067,7 @@ struct Bench {
       if (t) q += fmt(" size=%dx%d form=%s samples=%d", t->w, t->h, t->form, t->samples);
       const bool z = t && strstr(t->form, "+d"), only = t && t->form[0] == 'd';
       const GLbitfield need = z ? GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT : only ? GL_DEPTH_BUFFER_BIT : GL_COLOR_BUFFER_BIT;
-      q += fmt(" begins=%s calls=%ld triangles=%ld placed=%ld quick=%ld figures=%ld sent=%ld programs=%ld", (p.wiped & need) == need ? "cleared" : p.copied ? "copied" : "loaded", p.calls, p.tris, p.placed, p.quick, p.figures, p.sent, p.progs);
+      q += fmt(" begins=%s calls=%ld triangles=%ld placed=%ld quick=%ld figures=%ld sent=%ld programs=%ld", (p.wiped & need) == need ? "cleared" : p.copied ? "copied" : R.phone && !p.fb && pocket.drop ? "dropped" : "loaded", p.calls, p.tris, p.placed, p.quick, p.figures, p.sent, p.progs);
       plus(q, "driver", p.driver * 1000), plus(q, "alone", alone[i]), plus(q, "row", row[i]);
       say(q);
     }
@@ -1078,7 +1110,7 @@ struct Bench {
       const Turn u = o_[t];
       Cost c;
       for (size_t i = u.from; i < u.till; i++) {
-        cpu[i].chip = chip(shots[i], shots[i - 1]) * 1000;
+        cpu[i].chip = chip(shots[i], shots[i - 1]) * 1000, idle += load.n > 0 && shots[i].told > shots[i - 1].done;
         for (int k = 0; k < 4; k++) c[k] += cpu[i][k] / (double)(u.till - u.from);
       }
       (t % 2 ? q.without : q.with).push_back(c);
@@ -1099,20 +1131,23 @@ struct Bench {
     spread = n ? (v[n - 1] - v[0]) / 2 : 0;
     return m;
   }
-  // What the chip needs for a picture of a look at full speed. Left to itself it slows down as soon as it has time to spare, and then its milliseconds say nothing. So the picture is drawn behind a
-  // load that keeps the chip busy, in turns with one that lacks the main pass.
+  bool light() const { return R.phone || !looks.now.empty(); }  // a picture that leaves the chip time to spare. Left to itself it slows down then, and its milliseconds say nothing
+  // So what the chip needs for such a picture at full speed is measured behind a load that keeps it busy, in turns with a picture that lacks the main pass.
   bool weigh(const Spot &s, Result &r) {
     load.start(15);
     Cut q{"nothing", "", [w = o.look] { looks.set(w + "+nothing"); }, [w = o.look] { looks.set(w); }};
+    if (R.phone) q.on = [] { pocket.less = Pocket::L_ALL; }, q.off = [] { pocket.less = 0; };
+    idle = 0;
     const bool ok = turns(s, q);
     load.n = 0;
     if (!ok) return false;
     double a, b;
     const double all = quick(q.with, 0, a), main = all - quick(q.without, 0, b);
     r.full = std::max(0., all - load.ms);
-    say(fmt("weight place=%s chip=%.2f main=%.2f spread=%.2f load=%.2f", s.name, r.full, main, sqrt(a * a + b * b), load.ms));
+    say(fmt("weight place=%s chip=%.2f main=%.2f spread=%.2f load=%.2f idle=%d", s.name, r.full, main, sqrt(a * a + b * b), load.ms, idle));
     return true;
   }
+  int idle = 0;  // how many of the pictures that count the chip has had to wait for, load or not: their milliseconds are the processor's
   void count(long &calls, long &tris) {
     calls = tris = 0;
     listen(true), tap.begin(Tap::COUNT);
@@ -1122,7 +1157,8 @@ struct Bench {
     for (auto &p : tap.pass) calls += p.calls, tris += p.tris;
   }
   bool dissect(const Spot &s, Result &r) {
-    if (cut.empty() && !o.looks) cut = cuts(o.far);
+    const bool behind = R.phone || o.looks;  // behind a load, see weigh()
+    if (cut.empty() && !o.looks) cut = R.phone ? pieces() : cuts(o.far);
     if (cut.empty()) {
       cut.push_back({"lines100", "ALL THE LINES", [] {}, [] {}, 1, true, {}, {}});
       cut.push_back({"lines55", "55 % OF THE LINES", [] {}, [] {}, .55f, true, {}, {}});
@@ -1132,7 +1168,8 @@ struct Bench {
     std::vector<Cost> whole;
     long calls, tris, c, t;
     count(calls, tris);
-    if (o.looks) load.start(15);
+    if (behind) load.start(15);
+    idle = 0;
     for (Cut &q : cut) {
       if (!o.parts.empty() && !Order::in(o.parts, q.name.c_str())) continue;
       note(fmt("place=%s part=%s", s.name, q.name.c_str()));
@@ -1156,8 +1193,8 @@ struct Bench {
       plus(l, KEY[i], quick(whole, i, d[0]));
       if (!i) plus(l, "spread", d[0]);
     }
-    say(l + fmt(" calls=%ld triangles=%ld size=%dx%d load=%.2f", calls, tris, R.W, R.H, o.looks ? load.ms : 0));
-    if (o.looks) r.full = std::max(0., quick(whole, 0, d[0]) - load.ms);
+    say(l + fmt(" calls=%ld triangles=%ld size=%dx%d load=%.2f idle=%d", calls, tris, R.W, R.H, behind ? load.ms : 0, idle));
+    if (behind) r.full = std::max(0., quick(whole, 0, d[0]) - load.ms);
     if (std::find(deep.begin(), deep.end(), &s) == deep.end()) deep.push_back(&s);
     for (Cut &q : cut) {
       if (q.with.empty()) continue;
@@ -1187,7 +1224,7 @@ struct Bench {
     const char *t = get ? (const char *)get(what) : nullptr;
     return t ? t : "?";
   }
-  const char *title() const { return o.looks ? "WHAT EACH PIECE COSTS" : o.deep ? "SPEED TEST, LONG" : o.look == SIMPLE ? "THE SIMPLE LOOK" : o.look == RICH ? "THE RICH LOOK" : o.look.empty() ? "THE GAME AS IT IS" : "SPEED TEST"; }
+  const char *title() const { return o.looks || (R.phone && o.deep) ? "WHAT EACH PIECE COSTS" : o.deep ? "SPEED TEST, LONG" : o.look == SIMPLE ? "THE SIMPLE LOOK" : o.look == RICH ? "THE RICH LOOK" : o.look.empty() ? "THE GAME AS IT IS" : "SPEED TEST"; }
   // Below a page: a button that copies and one that goes on, large enough for a thumb. Nothing else on it does anything, so that nobody loses a page by picking the phone up.
   struct Button {
     float x = 0, y = 0, w = 0, h = 0;
@@ -1209,12 +1246,13 @@ struct Bench {
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);
     ink.begin(0, *pw, *ph);
     ink.box(0, 0, ink.W, ink.H, 0, C(0x14131a), C(0x2a2430));
-    ink.text(FN_STEN, 44, 40, 38, C(Ink::CAB), title);
+    const float wide = ink.text(FN_STEN, 44, 40, 38, C(Ink::CAB), title);
     static const char *Q[] = {"LOW", "MEDIUM", "HIGH"};
     const float r = ink.W - 40;
-    ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER) + ("    " + Front::built()), 1);
+    const float room = r - ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER) + ("    " + Front::built()), 1) - 40 - wide - 50;
+    if (R.phone || choice.offered) ink.fit(FN_STEN, 28, 40 + wide + 26, 40, C(Ink::PAPER), R.phone ? "NEW PICTURE" : "OLD PICTURE", room);  // where there are two, whoever looks at the page has to know which it was
     const int lines = (int)(*ph * share + .5f);
-    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, looks.now.empty() ? Q[tier] : looks.now.c_str(), o.lite ? " lite" : "",
+    ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, !looks.now.empty() ? looks.now.c_str() : R.phone ? "new picture" : Q[tier], o.lite ? " lite" : "",
                                                    o.near > 0 ? fmt(", nothing beyond %.0f m", o.near).c_str() : "", o.n), 1);
     ink.checkRow(40, 68, ink.W - 80, 4, .85f);
   }
@@ -1257,14 +1295,15 @@ struct Bench {
     ink.flush();
     gwSwap();
   }
-  // What the long form has found: the parts that cost most first. Of the looks also what is quicker instead: there the parts are not taken away but put beside the simple look. Returns
-  // whether there are more of them than fit from this one on.
+  // What the long form has found: the parts that cost most first. Of the looks, and of the phone's own picture, also what is quicker instead: there the parts are put beside the whole. Returns whether there are more of
+  // them than fit from this one on.
   static const size_t ROWS = 15;
   bool costs(size_t from) {
     paper(title());
+    const bool beside = R.phone || o.looks;
     std::vector<std::pair<double, std::string>> by;  // the mean over the places, and which part it is
     for (auto &q : saved) {
-      if (o.looks ? q.name == "lines100" : !q.name.compare(0, 5, "lines")) continue;  // the same once more, to see how it trembles; and another number of lines is no part of a picture
+      if (o.looks ? q.name == "lines100" : !R.phone && !q.name.compare(0, 5, "lines")) continue;  // the same once more, to see how it trembles; and another number of lines is no part of a picture
       auto i = std::find_if(by.begin(), by.end(), [&](auto &b) { return b.second == q.name; });
       if (i == by.end()) i = by.insert(by.end(), {0, q.name});
       i->first += q.chip / (double)deep.size();
@@ -1277,11 +1316,12 @@ struct Bench {
       for (char &c : n) c = (char)toupper(c);
       ink.text(FN_CAPS, 17, col(k), 92, C(Ink::DUST), n, 1);
     }
-    if (o.looks) std::reverse(by.begin(), by.end());  // what makes it slower first
-    ink.fit(FN_BODY, 16, x0, 92, C(Ink::DUST), o.looks ? "milliseconds of the graphics chip more (+) or less (-) than the simple look" : "milliseconds of the graphics chip a picture is quicker without it", col(0) - x0 - 90);
+    if (beside) std::reverse(by.begin(), by.end());  // what makes it slower first
+    ink.fit(FN_BODY, 16, x0, 92, C(Ink::DUST), !beside ? "milliseconds of the graphics chip a picture is quicker without it" : R.phone ? "milliseconds of the graphics chip more (+) or less (-) than the whole of it"
+                                                                                                                                : "milliseconds of the graphics chip more (+) or less (-) than the simple look", col(0) - x0 - 90);
     float y = 124;
-    if (o.looks) {
-      ink.text(FN_CAPS, 17, x0, y, C(Ink::CAB), "THE SIMPLE LOOK ITSELF, AT FULL SPEED");
+    if (beside) {
+      ink.text(FN_CAPS, 17, x0, y, C(Ink::CAB), R.phone ? "THE NEW PICTURE ITSELF, AT FULL SPEED" : "THE SIMPLE LOOK ITSELF, AT FULL SPEED");
       for (size_t c = 0; c < deep.size(); c++)
         for (auto &r : all)
           if (r.s == deep[c]) ink.text(FN_STEN, 22, col(c), y, C(Ink::CAB), fmt("%.1f", r.full), 1);
@@ -1294,8 +1334,8 @@ struct Bench {
         ink.text(FN_CAPS, 17, x0, y, C(Ink::PAPER), q.say);
         for (size_t c = 0; c < deep.size(); c++)
           if (deep[c] == q.s) {  // what is smaller than it trembles stays in the dark
-            const double v = o.looks ? -q.chip : q.chip;
-            ink.text(FN_BODY, 20, col(c), y, C(fabs(v) < q.spread ? Ink::DUST : v > 3 ? Ink::STOP : v > 1 ? Ink::CAB : v < -1 ? Ink::GO : Ink::PAPER, fabs(v) < q.spread ? .6f : 1), fmt(o.looks ? "%+.1f" : "%.1f", v), 1);
+            const double v = beside ? -q.chip : q.chip;
+            ink.text(FN_BODY, 20, col(c), y, C(fabs(v) < q.spread ? Ink::DUST : v > 3 ? Ink::STOP : v > 1 ? Ink::CAB : v < -1 ? Ink::GO : Ink::PAPER, fabs(v) < q.spread ? .6f : 1), fmt(beside ? "%+.1f" : "%.1f", v), 1);
           }
       }
     }
@@ -1390,7 +1430,7 @@ struct Bench {
     gwHold(false);
   }
   void close() {  // back to the title, as if nothing had happened
-    looks.end();
+    looks.end(), pocket.whole(), load.end();
     R.omit = 0, R.unseen = Unseen(), game.plain = false;
     gwHold(true);
     for (auto &q : dresses)
@@ -1412,8 +1452,16 @@ struct Bench {
   }
   void run(const int &pw_, const int &ph_, std::function<bool()> pump_) {
     open(pw_, ph_, std::move(pump_));
-    say(fmt("begin version=4 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f", __DATE__,
-            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, o.look.empty() ? "own" : o.look.c_str(), o.near, o.n, gwNow(), loaded));
+    say(fmt("begin version=4 built=\"%s\" form=%s chip=\"%s\" driver=\"%.90s\" screen=%dx%d scale=%.0f tier=%d lite=%d look=%s near=%.0f pictures=%d at=%.6f loaded=%.1f picture=%s%s", __DATE__,
+            o.deep ? "long" : "short", text(GL_RENDERER), text(GL_VERSION), *pw, *ph, share * 100, R.tier, o.lite, o.look.empty() ? "own" : o.look.c_str(), o.near, o.n, gwNow(), loaded, R.phone ? "new" : "old",
+            choice.fell.empty() ? "" : (" fell=\"" + choice.fell + "\"").c_str()));
+    if (o.picture >= 0 && o.picture != (int)R.phone) say(fmt("lost word=%s", o.picture ? "new" : "old"));  // it cannot be changed any more, see android/window.inc
+    if (R.phone) {
+      if (!o.look.empty()) say("lost look=" + o.look), o.look.clear();
+      for (const auto &q : {std::make_pair(&o.looks, "looks"), std::make_pair(&o.far, "far"), std::make_pair(&o.show, "show")})
+        if (*q.first) say(std::string("lost word=") + q.second), *q.first = false;
+      o.form();
+    }
     if (!o.look.empty() || o.show) {
       const bool can = looks.ready();
       say("offers " + looks.offer);
@@ -1438,7 +1486,7 @@ struct Bench {
       for (int again = 0; again < 3; again++) {  // once more if the window was gone for a moment
         r = Result();
         go(s);
-        ok = settle(s) && measure(s, r) && look(s) && (looks.now.empty() || o.deep || weigh(s, r));
+        ok = settle(s) && measure(s, r) && look(s) && (!light() || o.deep || weigh(s, r));
         if (!ok || !broken) break;
       }
       if (r.s) memory(s.name, all.empty()), all.push_back(r);

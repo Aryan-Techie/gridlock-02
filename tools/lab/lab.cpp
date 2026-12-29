@@ -49,7 +49,7 @@ static const struct Test {
   std::function<int(const Args &)> run;
 } TESTS[] = {
     // held against limits
-    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map land save sound models phone bare zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
+    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map land save sound models phone bare pieces zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
     // driving
     {"drive", "[kind]", false, [](const Args &q) { const int k = q.whole(2, -1); return drive(k < 0 ? 0 : k, k < 0 ? VK_SPORTBIKE : k + 1), 0; }},
     {"crash", "", false, [](const Args &) { return crash(), 0; }},

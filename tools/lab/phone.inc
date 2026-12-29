@@ -547,7 +547,11 @@ static Wrong rungsWrong(const View &v, const std::function<void()> &mistake = {}
         for (int c = 0; c < 3; c++) o[(size_t)(y / 8 * (scr.w / 8) + x / 8) * 3 + c] += drawn[(size_t)(y * scr.w + x) * 3 + c] / 64.f;
     return o;
   };
+  // The first picture ever may be on the lowest rung, and R.scale may say something else, as in the speed test: its target has room for all of them
+  pocket.unmake(), R.scale = .8f, game.draw(v, 0, scr.fb, scr.w, scr.h, .55f);
+  const long low = watched.targets;
   pictureOf(v), readPicture();
+  if (watched.targets != low) w.push_back("the target of the lowest rung has no room for the highest one");
   const auto sent = shape();
   const auto had = inMemory();
   const auto is = small();

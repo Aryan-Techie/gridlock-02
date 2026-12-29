@@ -28,6 +28,7 @@ struct Window {
   void event(const GwEvent &e) {
     if (e.type == GwEvent::PLACE) fresh = true;
     if (e.type == GwEvent::CLOSE) quit = true;
+    if (e.type == GwEvent::AWAY || e.type == GwEvent::CLOSE) choice.aside(true);
     if (bench.on) {  // it has a game of its own, which nobody pauses or saves
       bench.broken |= e.type == GwEvent::PLACE || e.type == GwEvent::AWAY;
       if (e.type == GwEvent::KEY && e.down) bench.type(e.code);
@@ -65,6 +66,7 @@ struct Window {
       R.scale = gov.scale, R.lite = gov.lite;
       if (e != gov.every) gwSwapEvery(gov.every);
     }
+    if (static bool want = choice.want; want != choice.want) want = choice.want, fprintf(stderr, "chosen for the next start: the %s picture\n", want ? "new" : "old");  // tools/phone/emulator.sh waits for that
     static const bool log = true;
     if (static double t = 0, n = 0, cpu = 0; log) {
       n++;
@@ -82,11 +84,12 @@ struct Window {
     static const bool all = getenv("GRIDLOCK_BENCH");
     if (const double t = now(); all || t - said > .9 || said < 0) said = t, fprintf(stderr, "loading %.0f%% after %.1f s\n", k * 100, t - t0);
     gwPump();
+    if (quit) _exit(0);
+    choice.note(fmt("loading, %.0f %%", k * 100));
     place();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     front.loading(k, 0, pw, ph);
     gwSwap();
-    if (quit) _exit(0);
   }
   void run();
 };
@@ -113,8 +116,16 @@ void Window::run() {
   R.budget = 1e9f;  // see governor.inc
   const double t0 = now();
   saves.open(Saves::folder());
+  trial::Order o;
+  if (const char *w = getenv("GRIDLOCK_BENCH")) o.read(w);
+  gPhone = choice.start(saves.dir, o.picture);
+  fprintf(stderr, "the %s picture%s%s\n", gPhone ? "new" : "old", choice.back ? ", for the new one did not get through its start: " : "", choice.back ? choice.fell.c_str() : "");
   game.init([this](float k) { loading(k); });
   game.warm(0, pw, ph, 1, [this](float k) { loading(.95f + .05f * k); });
+  if (R.phone) {
+    choice.note("the first picture");
+    if (const std::string e = game.proof(0, pw, ph); !e.empty()) giveUp("The new picture does not work here: " + e);
+  }
   bench.loaded = now() - t0;
   fprintf(stderr, "loaded in %.1f s, %d programs for the graphics chip took %.1f s of them\n", bench.loaded, gProgs.n, gProgs.took);
   game.in = Input();
@@ -122,6 +133,10 @@ void Window::run() {
   gov.every = gov.least = gwHz() > 100 ? 2 : 1;
   gwSwapEvery(gov.every);
   ready = true;
+  if (choice.trying) {  // only when its pictures have stood on the screen has the new one got through
+    for (int k = 0; k < 3 && !quit; k++) gwPump(), choice.note("the first pictures of the title"), picture();
+    gw_glFinish(), choice.through();
+  }
   snd.start();
   while (!quit && !front.quit) {
     gwPump();

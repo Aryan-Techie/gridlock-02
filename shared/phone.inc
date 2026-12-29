@@ -1,5 +1,5 @@
-// The picture as a phone gets it: a renderer of its own beside the one of the PC, for the whole run, if the game is started with GRIDLOCK_PHONE=1. What is decided about it stands in
-// docs/reports/phone_renderer.md. Included by gridlock.cpp behind Renderer, whose eye for what can be seen it shares (see, pick, hang); its corners come from phone_mesh.inc, its programs from phone_glsl.inc.
+// The picture as a phone gets it: a renderer of its own beside the one of the PC, for the whole run, if the game is started with GRIDLOCK_PHONE=1 or if he has chosen NEW PICTURE in the app (Choice). What is decided about
+// it stands in docs/reports/phone_renderer.md. Included by gridlock.cpp behind Renderer, whose eye for what can be seen it shares (see, pick, hang); its corners come from phone_mesh.inc, its programs from phone_glsl.inc.
 //
 // Two passes, and nobody reads a picture before the last one. A phone's chip draws tile by tile in a small memory of its own and is slow whenever a whole picture has to go to the large one or come back:
 //   main     four samples a point that never leave the tile, of which one point comes out; everything cleared at the start, the depth thrown away at the end. People, cars and things first, then the city near
@@ -30,6 +30,7 @@ static bool offers(const char *extension) {
 static_assert(M_PAINT == 19, "ahead() in phone_glsl.inc knows paint by this number");
 static struct Pocket {
   enum How : uint8_t { STEPS, METRES, COPIES, HOWS };  // how a corner says where it is, see CORNER_GLSL
+  static constexpr const char *HOW[HOWS] = {"", "#define METRES\n", "#define COPIES\n"}, *NAME[HOWS] = {"", " far", " piece"};
   struct Shader : Prog {
     GLint at = -1, step = -1;  // where the origin and the step of a range go
   };
@@ -50,11 +51,15 @@ static struct Pocket {
   void(APIENTRY *drop)(GLenum, GLsizei, const GLenum *) = nullptr;  // glInvalidateFramebuffer
   void(APIENTRY *attach)(GLenum, GLenum, GLenum, GLuint, GLint, GLsizei) = nullptr;
   void(APIENTRY *room)(GLenum, GLsizei, GLenum, GLsizei, GLsizei) = nullptr;
+  void unmake() {
+    if (fb) glDeleteFramebuffers(1, &fb), glDeleteTextures(1, &tex), glDeleteRenderbuffers(1, &deep);
+    fb = tex = deep = 0, tw = th = 0;
+  }
   // One for all rungs, as large as the highest of them: a lower one draws into a part of it, and a change of resolution makes nothing anew.
   void fit(int w, int h) {
     w = (w + 31) & ~31, h = (h + 31) & ~31;
     if (fb && w <= tw && h <= th && tw - w <= 64 && th - h <= 64) return;
-    if (fb) glDeleteFramebuffers(1, &fb), glDeleteTextures(1, &tex), glDeleteRenderbuffers(1, &deep);
+    unmake();
     tw = w, th = h;
     tex = makeTex(w, h, GL_SRGB8_ALPHA8, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glGenRenderbuffers(1, &deep);
@@ -114,7 +119,14 @@ static struct Pocket {
     drop = (decltype(drop))driver("glInvalidateFramebuffer");
     attach = (decltype(attach))driver("glFramebufferTexture2DMultisampleEXT"), room = (decltype(room))driver("glRenderbufferStorageMultisampleEXT");
     if (attach && room && offers("GL_EXT_multisampled_render_to_texture") && !getenv("GRIDLOCK_NO_EXT")) samples = 4;
-    static const char *const HOW[HOWS] = {"", "#define METRES\n", "#define COPIES\n"}, *const NAME[HOWS] = {"", " far", " piece"};
+    // Some say that they can and then cannot, with this format or with a stencil. So a small target is made first and asked about, while there is still a choice
+    for (const auto whole = (GLenum(APIENTRY *)(GLenum))driver("glCheckFramebufferStatus"); whole; samples = 1) {
+      fit(64, 64);
+      const GLenum is = whole(GL_FRAMEBUFFER);
+      unmake();
+      if (is == GL_FRAMEBUFFER_COMPLETE) break;
+      if (samples == 1) giveUp(fmt("The graphics driver cannot draw into a picture of the phone's renderer (%x).", is));
+    }
     const std::string one = samples > 1 ? "" : "#define ONE\n";
     for (int k = 0; k < HOWS; k++) {
       plain[k] = made(std::string("phone plain") + NAME[k], VS_PLAIN, FS_PLAIN, HOW[k]);
@@ -174,6 +186,32 @@ static struct Pocket {
     domeN = (int)i.size();
   }
 
+  // ---- what a picture can do without for once, or do twice, to see what that costs. Only the speed test sets these (pieces() in bench.inc) ----
+  enum Less : uint8_t { L_NEAR = 1, L_AFAR = 2, L_BODIES = 4, L_COPIES = 8, L_CUTS = 16, L_SKY = 32, L_ALL = 63 };  // the still city near by; from afar; all that is made anew in every picture; things in copies; what a picture cuts out of any of them
+  uint8_t less = 0;
+  bool twice = false;     // every solid triangle once more, behind itself: it goes the whole way, and only its points are thrown away before they get a colour
+  bool corners = false;   // into eight by eight points, so that hardly a triangle meets one
+  Shader spare[HOWS];     // what single() needs, and while it is on what it has taken the place of
+  void single(bool on) {  // one sample a point in place of four, and back: what is cut out has other programs then, and the next picture makes the target anew
+    if (!on && !spare[0].id) return;
+    for (int k = 0; k < HOWS; k++) {
+      if (!spare[k].id) spare[k] = made(std::string("phone cut, one sample") + NAME[k], VS_CUT, FS_CUT, std::string(HOW[k]) + "#define ONE\n"), names.pop_back();
+      std::swap(cut[k], spare[k]);
+    }
+    samples = on ? 1 : 4, unmake();
+  }
+  void whole() {  // all of it is there again, once, and nothing of this stays in the memory
+    if (samples == 1 && spare[0].id) single(false);
+    for (Shader &p : spare)
+      if (p.id) glDeleteProgram(p.id), p = Shader();
+    less = 0, twice = corners = false;
+  }
+  template <class F>
+  void put(bool solid, F draw) const {
+    draw();
+    if (twice && solid) glDepthFunc(GL_LESS), draw(), glDepthFunc(GL_LEQUAL);
+  }
+
   // ---- the light of this moment ----
   // Taken from what Renderer::environment() has worked out for the PC. There every point asks the sky, the lamps and the shadow maps; here all of that is a handful of colours.
   void hours(const View &v, const mat4 &vp, float ground) {
@@ -214,12 +252,12 @@ static struct Pocket {
       if (group(r) != g) continue;
       if (r.vao != vao) glBindVertexArray(vao = r.vao);
       if (!r.in) {
-        glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4));
+        put(sort <= KN_FRONT, [&] { glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4)); });
         continue;
       }
       if (r.in != in && !r.metres) origin(p, *r.in);
       in = r.in;
-      glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_SHORT, (void *)(size_t)(r.first * 2), (GLint)in->base);
+      put(sort <= KN_FRONT, [&] { glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_SHORT, (void *)(size_t)(r.first * 2), (GLint)in->base); });
     }
   }
   // Things in copies: the pieces of the kinds from .. to, neighbours in one call. Each of them is a single range.
@@ -247,7 +285,7 @@ static struct Pocket {
           ready = true;
         }
         cull(closed(q.fam));
-        glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_SHORT, (void *)(size_t)(q.first[b.lod] * 2), b.n);
+        put((int)q.fam <= KN_FRONT, [&] { glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_SHORT, (void *)(size_t)(q.first[b.lod] * 2), b.n); });
       }
     }
   }
@@ -269,9 +307,14 @@ static struct Pocket {
       for (int k = 0; k < HOWS; k++) {
         Shader &p = cut[k];
         p.use(), p.i("uPage", q.unit), p.f("uPull", q.pull), p.v2("uTimes", q.times, q.layers), p.f("uWrap", q.wrap), p.f("uCrown", q.leaf), p.f("uEdge", q.edge);
-        if (k == COPIES) copies(some, q.sort, q.sort, p);
-        else if (k == STEPS) play(q.sort, CLOSE, p);
-        else play(q.sort, BODIES, p), play(q.sort, AFAR, p);
+        if (k == COPIES) {
+          if (!(less & L_COPIES)) copies(some, q.sort, q.sort, p);
+        } else if (k == STEPS) {
+          if (!(less & L_NEAR)) play(q.sort, CLOSE, p);
+        } else {
+          if (!(less & L_BODIES)) play(q.sort, BODIES, p);
+          if (!(less & L_AFAR)) play(q.sort, AFAR, p);
+        }
       }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
   }
@@ -311,7 +354,7 @@ static struct Pocket {
     laps(Laps::LIGHT);
     const Cull view(s.VP, true);
     R.hang(view, s.VP, v.eye);
-    const float px = 2 * tanf(v.fov * .5f) / (.8f * outH) * R.q().small * R.coarse;  // how large a detail has to be: the same on every rung, so that nothing changes its shape with the resolution. .8: the rung that is meant to be the usual one
+    const float px = 2 * tanf(v.fov * .5f) / (.8f * outH) * R.q().small * R.coarse * (R.lite ? 1.4f : 1);  // how large a detail has to be: the same on every rung, so that nothing changes its shape with the resolution. .8: the rung that is meant to be the usual one. lite: the last resort of the governor, as in Renderer::prepare
     const std::vector<Renderer::Batch> some = R.pick(view, v.eye, px, 0, 1e9f, &R.veil, Renderer::SOLID);
     laps(Laps::CHOICE);
     R.dyn.flow(R.moving, nullptr);
@@ -321,11 +364,12 @@ static struct Pocket {
     R.see(view, all, v.eye, px, 0, 1e9f, &R.veil);
     laps(Laps::CHOICE);
     colours(R.fr.envA.x, v.sat);
-    fit((int)ceilf(R.W / std::min(1.f, R.scale)), (int)ceilf(R.H / std::min(1.f, R.scale)));
+    const float most = std::min(1.f, 1080.f / std::max(1, std::min(outW, outH)));  // a phone's window has no more lines than that, and that of a PC draws no more
+    fit(std::max(R.W, (int)ceilf(outW * most)), std::max(R.H, (int)ceilf(outH * most)));
 
     // main. Nothing but a clear of the whole target, without a frame round it, tells the chip that it need not fetch what was there: colour, depth and stencil, or some fetch all three for the sake of the one
     glBindFramebuffer(GL_FRAMEBUFFER, fb);
-    glViewport(0, 0, R.W, R.H);
+    corners ? glViewport(0, 0, 8, 8) : glViewport(0, 0, R.W, R.H);
     glDisable(GL_SCISSOR_TEST), glDisable(GL_BLEND);
     glEnable(GL_DEPTH_TEST), glDepthFunc(GL_LEQUAL), glDepthMask(GL_TRUE);
     glFrontFace(GL_CCW);
@@ -333,13 +377,17 @@ static struct Pocket {
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_FRAMEBUFFER_SRGB);  // on a phone it cannot be otherwise
     Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas), Renderer::tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, R.leaf), Renderer::tex(TU_WEAR, GL_TEXTURE_2D_ARRAY, fence);
-    solids(BODIES);
-    plain[COPIES].use(), copies(some, KN_THING, KN_FRONT, plain[COPIES]);
-    solids(CLOSE), solids(AFAR);
-    cutOuts(some);
-    sky.use();
-    glBindVertexArray(domeVao);
-    glDrawElements(GL_TRIANGLES, domeN, GL_UNSIGNED_SHORT, nullptr);
+    if (!(less & L_BODIES)) solids(BODIES);
+    if (!(less & L_COPIES)) plain[COPIES].use(), copies(some, KN_THING, KN_FRONT, plain[COPIES]);
+    if (!(less & L_NEAR)) solids(CLOSE);
+    if (!(less & L_AFAR)) solids(AFAR);
+    if (!(less & L_CUTS)) cutOuts(some);
+    else cull(false);  // the dome shows its inner side
+    if (!(less & L_SKY)) {
+      sky.use();
+      glBindVertexArray(domeVao);
+      glDrawElements(GL_TRIANGLES, domeN, GL_UNSIGNED_SHORT, nullptr);
+    }
     static const GLenum GONE[] = {GL_DEPTH_ATTACHMENT, GL_STENCIL_ATTACHMENT};
     if (drop) drop(GL_FRAMEBUFFER, 2, GONE);
     laps(Laps::MAIN);
@@ -361,6 +409,22 @@ static struct Pocket {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);  // for whoever writes over it now: the torn edges of paint and tape (Ink)
     laps(Laps::AFTER);
+  }
+  // After a picture with nothing written on it, what a driver keeps to itself: a target that is none, or a window with one flat colour. Asked once, before he gets to see the first picture, for it waits for the chip. "": all is well
+  std::string wrong(GLuint outFb, int outW, int outH) const {
+    static const auto whole = (GLenum(APIENTRY *)(GLenum))driver("glCheckFramebufferStatus");
+    static const auto read = (void(APIENTRY *)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void *))driver("glReadPixels");
+    if (!whole || !read) return "";
+    glBindFramebuffer(GL_FRAMEBUFFER, fb);
+    if (const GLenum is = whole(GL_FRAMEBUFFER); is != GL_FRAMEBUFFER_COMPLETE) return fmt("its target is not complete (%x)", is);
+    glBindFramebuffer(GL_FRAMEBUFFER, outFb);
+    std::vector<uint8_t> px((size_t)outW * 4);
+    int lo = 255, hi = 0;
+    for (int k = 1; k < 8; k++) {
+      read(0, outH * k / 8, outW, 1, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+      for (int i = 0; i < outW; i++) lo = std::min(lo, (int)px[(size_t)i * 4 + 1]), hi = std::max(hi, (int)px[(size_t)i * 4 + 1]);
+    }
+    return hi - lo < 24 ? fmt("there is nothing to be seen (%d to %d)", lo, hi) : "";
   }
 } pocket;
 

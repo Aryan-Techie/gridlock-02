@@ -34,6 +34,8 @@ static struct Court {
   void least(const std::string &what, float v, float lo, const char *unit = "") { want(what, v, lo, 1e9f, unit); }
   void must(bool ok, const std::string &what) { say(ok, what); }
 } court;
+// The checks themselves: a mistake made on purpose has to be found
+static void found(const char *mistake, const Wrong &w) { court.must(!w.empty(), std::string("found when it is wrong: ") + mistake + first(w)); }
 // How much slower this machine is just now than it was when the limits for times were set, at least 1. It lends its processor to others as well, and an hour in which
 // everything takes a fifth longer is not the game's fault. The yardstick is work of the same kind: hops through more memory than fits near the processor, sums on the way.
 static float pace() {
@@ -1410,8 +1412,88 @@ static void speedByHand() {
   remove((saves.dir + "/speedtest.txt").c_str()), rmdir(saves.dir.c_str());
   saves.dir = dir, bench.past.clear(), front.results = 0, front.heard.clear(), front.go(Front::HOME);
 }
+// The two pictures of a phone, see Choice: what he chooses is kept and holds from the next start, and a start with the new one that does not get through costs him that start and no more. Every Choice in here is another start
+// of the program. spoil: called when one has died, to try the checker
+static Wrong choiceWrong(const std::function<void(const std::string &)> &spoil = {}) {
+  Wrong w;
+  auto must = [&](bool ok, const char *what) { if (!ok) w.push_back(what); };
+  const std::string dir = fmt("/tmp/gridlock_choice_%d", (int)getpid()), word = dir + "/picture.txt", trial_ = dir + "/picture.trying";
+  auto clear = [&] { remove(word.c_str()), rmdir(trial_.c_str()), remove(trial_.c_str()), rmdir(dir.c_str()); };
+  auto on = [&] { return !access(trial_.c_str(), F_OK); };
+  auto start = [&](int said_ = -1) {
+    auto c = std::make_unique<Choice>();
+    gPhone = c->start(dir, said_);
+    return c;
+  };
+  const bool was = gPhone;
+  clear();
+  auto c = start();
+  must(c->offered && !gPhone && !c->back && c->words().empty() && !on(), "a new app has the old picture and nothing to say");
+  c->choose(true);
+  must(!gPhone && c->words().find("next start") != std::string::npos, "the choice holds from the next start on, and he is told so");
+  c->choose(false), must(c->words().empty(), "back again there is nothing to say"), c->choose(true);
+  c = start();
+  must(gPhone && c->want && on() && c->words().empty(), "the next start has the new picture, and is on trial");
+  c->through(), must(!on() && !gNote, "once its pictures stand there the trial is over");
+  c = start(), must(gPhone, "and so has the one after it");
+  gNote("shader \"one\"\nand a second line");  // here it dies
+  if (spoil) spoil(trial_);
+  c = start();
+  must(!gPhone && c->back && !c->want && !on(), "after a start that has died the old picture is back");
+  must(c->fell == "shader 'one' and a second line" && c->words().find("did not get through") != std::string::npos, "it is known how far that one came, and he is told so");
+  c = start();
+  must(!gPhone && !c->back && !c->fell.empty(), "from then on it is the usual one");
+  c->choose(true), c = start();
+  must(gPhone && c->fell.empty(), "he may try the new one again");
+  c->aside(true), c = start();  // the system has ended it behind another app
+  must(gPhone && !c->back, "a start that ended behind another app says nothing about the picture");
+  c->aside(true), c->aside(false), must(on(), "in front again it is on trial as before");
+  c = start(1);
+  must(gPhone && !c->want && !on(), "the word \"new\" at the cable holds for this start alone, whatever was before");
+  c->choose(true), c = start(0);
+  must(!gPhone && c->want && !on(), "and so does \"old\"");
+  mkdir(trial_.c_str(), 0755), c = start();
+  must(!gPhone && !c->trying, "where no mark can be written the new picture is not tried, or nobody could tell the next start");
+  rmdir(trial_.c_str()), Saves::write(dir, "picture.txt", "\xff nonsense new\n"), c = start();
+  must(!gPhone && !c->want, "a file that says nothing sensible means the old one");
+  clear(), gPhone = was, gNote = nullptr;
+  return w;
+}
+static void pictureByHand() {  // and the line in OPTIONS, which only a phone has
+  const std::string dir = fmt("/tmp/gridlock_line_%d", (int)getpid());
+  auto press = [](int k) {
+    Input in;
+    in.hit[k] = true;
+    front.steer(in, .02f);
+  };
+  front.title = true, game.mode = Game::TITLE, front.go(Front::OPTIONS);
+  court.must(front.line(Front::O_PICTURE) == front.opts() && front.line(Front::O_TEST) == 10, "a PC has one picture, and no line for it");
+  choice = Choice(), choice.offered = true, choice.dir = dir;
+  court.must(front.line(Front::O_PICTURE) == 10 && front.line(Front::O_TEST) == 11 && front.optValue(Front::O_PICTURE) == "OLD PICTURE", "on a phone there is a line that says OLD PICTURE");
+  front.opt = 10, press(K_OK);
+  court.must(choice.want && front.optValue(Front::O_PICTURE) == "NEW PICTURE" && !choice.words().empty(), "it changes to NEW PICTURE, and the page explains it");
+  front.opt = 11, press(K_OK);
+  court.must(front.page == Front::TEST, "the line below it is still the speed test");
+  press(K_PAUSE);
+  court.must(front.page == Front::OPTIONS && front.opt == 11, "and the way back leads to that line");
+  front.title = false;
+  court.must(front.opts() == 11 && front.line(Front::O_PICTURE) == 10, "in the middle of a game the line is there, the speed test is not");
+  front.title = true;
+  gPhone = true;
+  court.must(front.line(Front::O_LOOK) == front.opts() && Front::trials().size() == 2, "with the new picture the quality of the other one is not offered, nor are its looks");
+  gPhone = false, choice.dir = "/proc/none", choice.choose(false);
+  court.must(choice.want, "where nothing can be written the line does not change");
+  remove((dir + "/picture.txt").c_str()), rmdir(dir.c_str());
+  choice = Choice(), front.go(Front::HOME);
+}
 static void partBench() {
   trial::aloud = false;
+  {
+    const Wrong w = choiceWrong();
+    court.must(w.empty(), "of the two pictures he gets the one he has chosen, and never one that does not start" + first(w));
+    found("a start that dies before anything has been written down", choiceWrong([](const std::string &file) { remove(file.c_str()); }));
+    pictureByHand();
+  }
   GLuint ids[FM_N + 5];
   auto programs = [](GLuint *o) {
     for (int f = 0; f < FM_N; f++) o[f] = R.scene[f].id;
@@ -1675,8 +1757,6 @@ static void stand(vec3 at, float yaw, float hour, float rain) {  // on foot in a
   play(1.6f);
   gEnv.hour = hour;
 }
-// The checks themselves: a mistake made on purpose has to be found
-static void found(const char *mistake, const Wrong &w) { court.must(!w.empty(), std::string("found when it is wrong: ") + mistake + first(w)); }
 // Whole pictures of the phone's renderer: the way through them, what has to be in them, how bright they are. And each check is tried with a mistake it has to find
 static void phonePictures() {
   court.must(R.phone && R.tier == 0 && pocket.fb == 0, "the game runs with the phone's renderer, and nothing has been drawn yet");
@@ -1832,6 +1912,118 @@ static void partPhone() {
   court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
   court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
 }
+// ---- the speed test with the phone's own picture ----
+// Every piece of it does what it says, and leaves nothing behind. To try the checker: only this one, and mistake is called when it has been set (true) and when it has been taken back
+static Wrong piecesWrong(const std::string &only = "", const std::function<void(bool)> &mistake = {}) {
+  Wrong w;
+  struct Drawn {
+    std::vector<uint8_t> px;
+    long calls = 0, tris = 0, all[2] = {};  // of the main pass; and of the whole picture
+    int w = 0, h = 0;
+    Wrong passes;
+    std::vector<tile::Turn> turns;
+  };
+  auto draw = [&](const std::string &name, float share) {
+    Drawn d;
+    tile::turns.clear(), tile::did = {}, watched.draw.clear();
+    bench.share = share, bench.count(d.all[0], d.all[1]), bench.share = 1;
+    d.passes = passesWrong(), d.turns = tile::turns, d.w = R.W, d.h = R.H;
+    readPicture(), d.px = drawn;
+    for (auto &p : trial::tap.pass)
+      if (p.fb == pocket.fb) d.calls += p.calls, d.tris += p.tris;
+    if (shotStats.error) w.push_back(name + fmt(": OpenGL error %x", shotStats.error));
+    return d;
+  };
+  auto must = [&](bool ok, const std::string &what) { if (!ok) w.push_back(what); };
+  auto other = [](const Drawn &a, const Drawn &b) {
+    size_t n = 0;
+    for (size_t i = 0; i < a.px.size(); i++) n += a.px[i] != b.px[i];
+    return (float)n / a.px.size();
+  };
+  for (int k = 0; k < 3; k++) draw("before", 1);
+  const Drawn whole = draw("whole", 1);
+  const auto had = inMemory();
+  std::map<std::string, Drawn> is;
+  for (trial::Cut &q : trial::pieces()) {
+    if (!only.empty() && q.name != only) continue;
+    q.on();
+    if (mistake) mistake(true);
+    const Drawn d = is[q.name] = draw(q.name, q.share > 0 ? q.share : 1);
+    q.off();
+    if (mistake) mistake(false);
+    if (q.name != "nothing")
+      for (auto &e : d.passes) w.push_back(q.name + ": " + e);
+    const Drawn again = draw(q.name + ", afterwards", 1);
+    must(!other(again, whole) && again.calls == whole.calls && again.tris == whole.tris && again.passes.empty(), q.name + fmt(": something of it stays, %.2f %% of the next picture are not as before", other(again, whole) * 100));
+  }
+  pocket.whole();
+  must(inMemory() == had, "something of the pieces stays in the memory");
+  auto spared = [&](const char *n) { return whole.tris - is[n].tris; };
+  auto calls = [&](const char *n) { return whole.calls - is[n].calls; };
+  for (const char *n : {"near", "afar", "bodies", "copies", "cuts", "sky"}) must((!only.empty() && n != only) || (spared(n) > 0 && calls(n) > 0 && other(is[n], whole) > 0), std::string(n) + " spares nothing");
+  if (!only.empty()) return w;
+  must(spared("near") + spared("afar") + spared("bodies") + spared("copies") + spared("sky") == whole.tris, "the city near by, from afar, bodies, things in copies and the sky are not all of it");
+  must(calls("near") + calls("afar") + calls("bodies") + calls("copies") + calls("sky") == whole.calls, "nor are their calls");
+  must(!is["nothing"].calls && is["nothing"].turns.size() == 2 && is["nothing"].turns[0].wiped == whole.turns[0].wiped, "there is something in the main pass, or it is cleared in another way");
+  must(is["twice"].tris - whole.tris == whole.tris - spared("cuts") - spared("sky") && other(is["twice"], whole) == 0, "not every solid triangle is there twice, or the second one shows");
+  must(is["corners"].tris == whole.tris && is["corners"].calls == whole.calls && other(is["corners"], whole) > .5f, "the corners without their points are others, or have points");
+  must(is["one"].tris == whole.tris && is["one"].calls == whole.calls && other(is["one"], whole) > .005f && other(is["one"], whole) < .5f, "one sample is another picture, or the same");
+  must(is["lines58"].tris == whole.tris && is["lines58"].calls == whole.calls && is["lines58"].w == (int)(scr.w * .58f) && is["lines58"].h == (int)(scr.h * .58f) && is["lines100"].w == scr.w, fmt("58 %% of the lines are %d x %d", is["lines58"].w, is["lines58"].h));
+  must(is["menus"].calls == whole.calls && is["menus"].all[0] == whole.calls + 1, "without writing the window has more than one triangle");
+  must(is.size() == 13, fmt("there are %zu pieces", is.size()));
+  return w;
+}
+static void partPieces() {
+  static int w, h;
+  w = scr.w, h = scr.h;
+  court.must(R.phone && pocket.samples == 4, "the game runs with the phone's own picture, and four samples");
+  trial::aloud = false;
+  windowed(true);
+  bench.o = trial::Order();
+  bench.open(w, h, [] { return true; });
+  for (const trial::Spot &s : trial::SPOTS)
+    if (!strcmp(s.name, "street")) bench.go(s), bench.settle(s);
+  const Wrong p = piecesWrong();
+  court.must(p.empty(), "every piece does what it says and leaves nothing behind" + first(p));
+  found("a sky that does not come back", piecesWrong("sky", [](bool on) { if (!on) pocket.less = Pocket::L_SKY; }));
+  found("a piece that is not left out", piecesWrong("afar", [](bool on) { if (on) pocket.less = 0; }));
+  bench.close();
+  windowed(false);
+  // the whole way through it, as a phone goes
+  speedTest("long,n=4,rounds=1,only=street,parts=near+one+twice+lines58");
+  court.must(!scr.error(), "no OpenGL error on the way");
+  auto one = [](const char *kind) { const auto s = said(kind); return s.empty() ? Said() : s[0]; };
+  court.must(one("begin").word("picture") == "new", "the results say which picture was measured");
+  court.want("pieces that were measured", (float)said("without").size(), 4, 4);
+  court.want("passes of a picture", (float)said("pass").size(), 2, 2);
+  court.want("shaders that a driver has refused, or words that were not found", (float)said("lost").size(), 0, 0);
+  court.want("milliseconds that the load takes which keeps the chip awake", one("whole")["load"], 8, 25);
+  speedTest("short,n=4,only=derby");
+  court.must(said("weight").size() == 1 && said("place").size() == 1 && said("memory").size() == 1, "the short form measures a place, weighs it, and says what lies in the memory");
+  const std::string text = trial::brief(trial::told);
+  court.must(text.find(" picture=new") != std::string::npos && text.find("\nweight place=derby ") != std::string::npos, "the text for a message has all that too");
+  // what is made of the other renderer is not to be had here, and it says so instead of drawing nonsense
+  speedTest("old,look=rich,looks,far,show,n=4,only=title");
+  court.want("words that belong to the other picture", (float)said("lost").size(), 5, 5);
+  court.want("and what is measured in spite of them", (float)said("place").size(), 1, 1);
+  for (auto &t : Front::trials()) {
+    trial::Order o;
+    o.read(t.words);
+    court.must(o.strange.empty() && o.look.empty() && !o.looks && !o.show && !o.far, fmt("%s can be measured with this picture", t.name));
+  }
+  // before he gets to see anything, the app asks whether there is something to be seen
+  stand({-66, 0, 1}, 0, 15, 0);
+  const std::string e = game.proof(scr.fb, w, h);
+  court.must(e.empty(), "the first picture is found to be one" + (e.empty() ? "" : ": " + e));
+  View v = seen;
+  v.fade = 0, game.plain = true, pictureOf(v), game.plain = false;
+  court.must(!pocket.wrong(scr.fb, w, h).empty(), "a picture that is black is found: " + pocket.wrong(scr.fb, w, h));
+  glBindFramebuffer(GL_FRAMEBUFFER, pocket.fb), glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER, 0), glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+  court.must(pocket.wrong(scr.fb, w, h).find("not complete") != std::string::npos, "a target that is none is found: " + pocket.wrong(scr.fb, w, h));
+  pocket.unmake(), pictureOf(seen);
+  court.must(pocket.wrong(scr.fb, w, h).empty() && !scr.error(), "and after that all is well again");
+  trial::aloud = true;
+}
 // A phone that has nothing beyond OpenGL ES 3.1: one sample a point, and no indices that count from a certain corner. Those android/es.cpp makes up, and it must neither ask the driver anything for that nor draw
 // another picture than a driver that has them.
 struct Bases {
@@ -1921,6 +2113,7 @@ static const struct Part {
     {"models", partModels},
     {"phone", partPhone, false, false, true, "GRIDLOCK_PHONE"},
     {"bare", partBare, false, false, true, "GRIDLOCK_PHONE GRIDLOCK_NO_EXT"},
+    {"pieces", partPieces, false, false, true, "GRIDLOCK_PHONE"},
     {"sound", partSound, false, true},
     {"cost", partCost, false, true},
 };

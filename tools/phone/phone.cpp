@@ -1,7 +1,12 @@
-// Runs the Android app itself (android/app.cpp and window.inc, not a copy) on Linux and treats it as Android does: starts it with the phone held upright, turns it,
-// takes the screen away and gives it back, pulls out the headphones, taps, swipes, plugs in a gamepad, and ends it. Prints what went wrong. See phone.sh.
+// Runs the Android app itself (android/app.cpp and window.inc, not a copy) on Linux and treats it as Android does: starts it with the phone held upright, turns it, takes the screen away and gives it back, opens it like
+// a phone that folds, pulls out the headphones, taps, swipes, plugs in a gamepad, and ends it. Prints what went wrong. See phone.sh, which plays these starts one after the other, all with one folder of saved things:
+//   old       a new app: it has the picture of the PC's renderer. In OPTIONS he chooses the new one
+//   new       the next start has it, and all the same things happen to it
+//   refused   a driver does not take one of its shaders, and the app ends while it loads
+//   after     the start after that has the old picture and says so. He chooses the new one again, and quits
 #include "../../gridlock.cpp"
 #include <map>
+#include <set>
 namespace lab {
 #include "../lab/png.inc"
 }
@@ -105,64 +110,139 @@ static void window(bool on) {
     ok(ms < 1500, "the screen was let go of in %.0f ms", ms);
   }
 }
+static void inGame(const std::function<void()> &f, bool wait = true) {  // done on the game's thread, before its next picture
+  std::unique_lock<std::mutex> l(errand.m);
+  errand.f = f;
+  const int mine = ++errand.asked;
+  if (errand.who) l.unlock(), ALooper_wake(errand.who), l.lock();
+  if (wait) errand.cv.wait_for(l, std::chrono::seconds(60), [&] { return errand.done >= mine; });
+}
+// What the game does with the driver, written down on its own thread: how often a picture turns to another target, how often one is made, how often somebody waits for the chip, how large the pictures were
+static struct Watch {
+  GLuint fb = ~0u;
+  long turns = 0, made = 0, waits = 0;
+  int from = 0;
+  std::set<int> widths;
+  void begin() {
+    inGame([this] {
+      static auto bind_ = gw_glBindFramebuffer;
+      static auto gen_ = gw_glGenFramebuffers;
+      static auto finish_ = gw_glFinish;
+      static Watch *it = this;
+      if (static bool on = false; !on) {
+        on = true;
+        gw_glBindFramebuffer = [](GLenum t, GLuint f) {
+          if (t != GL_READ_FRAMEBUFFER && f != it->fb) it->fb = f, it->turns++;
+          if (!f) it->widths.insert(R.W);
+          bind_(t, f);
+        };
+        gw_glGenFramebuffers = [](GLsizei n, GLuint *f) { it->made += n, gen_(n, f); };
+        gw_glFinish = [] { it->waits++, finish_(); };
+      }
+      turns = made = waits = 0, from = shown(), widths.clear();
+    });
+  }
+} watch;
+static void clean(const char *when) {  // no call that the driver has refused
+  GLenum e = 0;
+  inGame([&] { e = ((GLenum(APIENTRY *)())gwGL("glGetError"))(); });
+  ok(!e, "no OpenGL error %s (%x)", when, e);
+}
+static bool page(Front::Page p) {
+  return until([p] { return game.mode == Game::TITLE && front.page == p && !bench.on; }, 30);
+}
+static bool press(const char *word) {  // a line of the menu
+  const auto it = front.items();
+  for (size_t i = 0; i < it.size(); i++)
+    if (strstr(it[i].first, word)) return spot((int)i);
+  return false;
+}
+static std::string kept(const char *name) {  // a file beside the saved game
+  std::string s;
+  if (FILE *f = fopen((saves.dir + "/" + name).c_str(), "rb")) {
+    char b[500];
+    s.assign(b, fread(b, 1, sizeof b, f)), fclose(f);
+  }
+  return s;
+}
+// OPTIONS lets him choose, says what it means, and writes it down at once. Leaves the page open
+static void choose() {
+  ok(press("OPTIONS") && page(Front::OPTIONS), "OPTIONS opens");
+  const int line = 200 + front.line(Front::O_PICTURE);
+  frames(3);
+  ok(choice.offered && !choice.want && kept("picture.trying").empty(), "it has a line for the picture, and that says OLD PICTURE");
+  ok(spot(line) && choice.want && !R.phone && kept("picture.txt") == "new\n" && choice.words().find("QUIT") != std::string::npos, "a tap: NEW PICTURE, kept, and \"%s\"", choice.words().c_str());
+  frames(2);
+  picture("options");
+  ok(spot(line) && !choice.want && kept("picture.txt") == "old\n" && choice.words().empty(), "another one: OLD PICTURE, and nothing more to say");
+  ok(spot(line) && choice.want, "and once more NEW PICTURE");
+}
 // The speed test without a cable, as somebody would do it who only has his thumbs: from the title to the results on the clipboard, and back.
 static void speed() {
   using B = trial::Bench;
-  auto page = [](Front::Page p) { return until([p] { return game.mode == Game::TITLE && front.page == p && !bench.on; }, 30); };
-  const auto it = front.items();
-  for (size_t i = 0; i < it.size(); i++)
-    if (it[i].second == 4) spot((int)i);
-  ok(page(Front::OPTIONS) && spot(210) && page(Front::TEST), "OPTIONS and Speed test open the page of the tests");
+  const bool own = R.phone;
+  if (own) ok(press("OPTIONS") && page(Front::OPTIONS) && front.line(Front::O_LOOK) == front.opts() && choice.words().empty(), "OPTIONS opens, without the quality of the other picture");
+  ok(spot(200 + front.line(Front::O_TEST)) && page(Front::TEST), "Speed test opens the page of the tests");
+  ok(Front::trials().size() == (own ? 2 : 5), "there are %d of them", (int)Front::trials().size());
   frames(3);
-  picture("phone_tests");
-  // he looks at the three pictures of the street, and goes back before Times Square
-  spot(304);
-  for (const char *look : {"own", "simple", "rich"}) {
-    const bool there = until([] { return bench.on && bench.doing == B::SHOWS; }, 120);
-    gwSleep(3);  // until there are pictures of it
-    if (ok(there, "he sees the street, %s", look)) picture((std::string("phone_show_") + look).c_str());
-    poke(400, 300);
-    until([] { return bench.doing != B::SHOWS; }, 10);
+  picture("tests");
+  if (!own) {  // he looks at the three pictures of the street, and goes back before Times Square
+    spot(304);
+    for (const char *look : {"own", "simple", "rich"}) {
+      const bool there = until([] { return bench.on && bench.doing == B::SHOWS; }, 120);
+      gwSleep(3);  // until there are pictures of it
+      if (ok(there, "he sees the street, %s", look)) picture((std::string("show_") + look).c_str());
+      poke(400, 300);
+      until([] { return bench.doing != B::SHOWS; }, 10);
+    }
+    key(AKEYCODE_BACK);
+    ok(page(Front::TEST) && !trial::told.empty(), "BACK ends it, and the page of the tests is there again");
   }
-  key(AKEYCODE_BACK);
-  ok(page(Front::TEST) && !trial::told.empty(), "BACK ends it, and the page of the tests is there again");
   // a test, with as few pictures as it can have
-  front.test = "look=rich,n=4,only=street";
+  front.test = own ? "long,n=4,rounds=1,only=street" : "look=rich,n=4,only=street";
   const bool begun = until([] { return bench.on; }, 10);
   poke(400, 300);
   ok(begun && until([] { return bench.doing == B::PAGE; }, 200), "a test runs to its end, and a thumb on the glass does not stop it");
   gwSleep(.5);
-  picture("phone_results");
+  picture("results");
   poke(300, 300);
   gwSleep(.3);
   ok(bench.doing == B::PAGE, "the page stays when it is touched beside the buttons");
-  auto copy = [](const char *how, const std::function<void()> &touch_) {
+  auto copy = [own](const char *how, const std::function<void()> &touch_) {
     java::board.clear(), bench.heard.clear();
     touch_();
     until([] { return bench.heard.find("Copied") == 0; }, 6);
-    ok(java::board.find("\nplace name=street") != std::string::npos && java::board.find("\nweight place=street") != std::string::npos && java::board.size() < 21000 && !java::orphan,
-       "%s puts %d letters on the clipboard", how, (int)java::board.size());
+    bool all = java::board.size() < 21000 && !java::orphan;
+    for (const char *line : {"\nplace name=street", own ? "\nwhole place=street" : "\nweight place=street", own ? " picture=new" : " picture=old", own ? "\ncosts place=street " : "\n"}) all &= java::board.find(line) != std::string::npos;
+    ok(all, "%s puts %d letters on the clipboard, and they say which picture was measured", how, (int)java::board.size());
   };
   copy("COPY THE RESULTS", [] { poke(bench.copies.x + 50, bench.copies.y + 20); });
   gwSleep(.3);
-  picture("phone_copied");
+  picture("copied");
   java::refuses = true, java::board.clear(), bench.heard.clear();
   poke(bench.copies.x + 50, bench.copies.y + 20);
   ok(until([] { return !bench.heard.empty(); }, 5) && java::board.empty() && bench.heard.find("could not") != std::string::npos && !java::thrown, "when Java refuses, he is told so");
   java::refuses = false;
   poke(bench.goes.x + 50, bench.goes.y + 20);
+  if (own) {
+    gwSleep(.5);
+    ok(bench.doing == B::PAGE, "NEXT PAGE leads to what each piece costs");
+    picture("pieces");
+    poke(bench.goes.x + 50, bench.goes.y + 20);
+  }
   ok(page(Front::TEST), "DONE leads back to the page of the tests");
   frames(2);
-  copy("the last line of that page", [] { spot(305); });
+  copy("the last line of that page", [] { spot(300 + (int)Front::trials().size()); });
   frames(2);
-  picture("phone_tests_after");
+  picture("tests_after");
   key(AKEYCODE_BACK);
   const bool up = page(Front::OPTIONS);
   key(AKEYCODE_BACK);
   ok(up && page(Front::HOME), "BACK and BACK: the title");
   frames(2);
 }
-static void live() {
+// The start: held upright, turned while it begins, and touched while the city is being built.
+static bool begins() {
   static std::string home = std::string(getcwd(nullptr, 0)) + "/work/phone/data";
   act.callbacks = &cb, act.env = java::env(), act.clazz = (jobject)1, act.internalDataPath = home.c_str(), act.sdkVersion = 34;
   mkdir(act.internalDataPath, 0700);
@@ -186,33 +266,31 @@ static void live() {
         return heard("loaded in");
       },
       900);
-  if (!ok(there, "loaded")) return;
+  if (!ok(there, "loaded")) return false;
   ok(worst < 250, "a touch while it loads is answered within %.0f ms", worst);
   frames(4);
   ok(bw > bh, "the picture is wide after the phone was turned: %dx%d", bw, bh);
-  ok(picture("phone_title") > 8, "the title is not black");
+  ok(kept("picture.trying").empty(), "nothing is left of the trial of this start");
+  ok(picture("title") > 8, "the title is not black");
   ok(until([] { return gSpeaker.peak > .01f; }, 20), "music plays, peak %.2f", gSpeaker.peak.load());
-  speed();
-  // a new game with the finger
-  auto press = [&](const char *word) {  // a line of the menu
-    const auto it = front.items();
-    for (size_t i = 0; i < it.size(); i++)
-      if (strstr(it[i].first, word))
-        for (const auto &q : front.spots)
-          if (q.id == (int)i) {
-            tap((q.x + q.w * .5f) / ink.W, (q.y + q.h * .5f) / ink.H);
-            return true;
-          }
-    return false;
-  };
-  ok(press("NEW") || press("CONTINUE") || press("PLAY"), "the title offers to play");
-  if (!ok(until([] { return game.mode == Game::PLAY; }, 60), "a tap starts the game")) picture("phone_stuck");
-  frames(20);
-  picture("phone_street");
-  // a new game begins on foot: walk, look round, then onto the board, push and step off
+  return true;
+}
+static void ends() {  // the system closes the app
+  say("worst sound callback %.2f ms, drawn at %.0f%%, lite %d, every %d", gSpeaker.worst.load(), R.scale * 100, R.lite, ::window.gov.every);
+  ok(until([] { return queue->idle(); }, 1), "every touch was answered");
+  cb.onPause(&act);
+  window(false);
+  cb.onInputQueueDestroyed(&act, queue);
+  say(bad ? "%d THINGS WRONG" : "all good", bad);
+  java::finishing = true;
+  cb.onDestroy(&act);  // does not come back
+}
+// On foot, on the board, looked round, paused; and the governor finds its rung meanwhile, for here every picture takes long
+static void street() {
   auto pad = [&](float dx, float dy) { tap((ink.W - dx) / ink.W, (ink.H - dy) / ink.H); };
   until([] { return !missions.talking(); }, 20);
   ok(hero.mode == PM_FOOT, "a new game begins on foot");
+  watch.begin();
   const vec3 at = hero.p;
   finger(0, 0, .14f, .72f);
   finger(1, 0, .14f, .52f);
@@ -220,7 +298,7 @@ static void live() {
   finger(0, 1, .7f, .4f);
   const float yaw = mcam.yaw;
   for (int i = 1; i <= 8; i++) finger(1, 1, .7f + .02f * i, .4f), frames(1);
-  picture("phone_walk");
+  picture("walk");
   finger(2, 1, 0, 0);
   finger(2, 0, 0, 0);
   ok(len(hero.p - at) > .5f, "walked %.1f m with the stick", len(hero.p - at));
@@ -231,22 +309,34 @@ static void live() {
   const vec3 start = hero.p;
   for (int i = 0; i < 3; i++) pad(266, 104), frames(8);
   ok(hero.mode == PM_BOARD && len(hero.p - start) > .5f, "rolled %.1f m on the board", len(hero.p - start));
-  picture("phone_board");
+  picture("board");
   pad(372, 184);
   ok(until([] { return hero.mode == PM_FOOT; }, 20), "stepped off");
   frames(12);
-  // back button
+  if (R.phone) {
+    until([] { return watch.widths.size() > 2; }, 30);
+    inGame([] {
+      const long n = shown() - watch.from;
+      ok(watch.turns <= 2 * n + 2 && watch.turns >= 2 * n - 2, "%ld pictures, and each of them has two passes (%ld turns to another target)", n, watch.turns);
+      ok(!watch.made && !watch.waits && watch.widths.size() > 2, "%d rungs: nothing was made for them, and nobody has waited for the chip (%ld, %ld)", (int)watch.widths.size(), watch.made, watch.waits);
+    });
+  }
+  clean("in the street");
   key(AKEYCODE_BACK);
   ok(until([] { return game.mode == Game::PAUSE; }, 10), "BACK pauses");
   frames(3);
-  picture("phone_pause");
+  picture("pause");
   key(AKEYCODE_BACK);
   ok(until([] { return game.mode == Game::PLAY; }, 10), "BACK goes on");
-  // another app in front, twice: once only for a moment, once with the screen taken away
+}
+// Another app in front, twice: once only for a moment, once with the screen taken away. Then the headphones, a new window in the same process, and a phone that is unfolded
+static void trouble() {
   cb.onWindowFocusChanged(&act, 0);
   frames(3);
   ok(game.mode == Game::PAUSE, "something in front of the game pauses it");
   cb.onWindowFocusChanged(&act, 1);
+  frames(16);  // the menu has come to rest
+  const std::vector<uint8_t> was = points();
   const float ms = took([] { cb.onPause(&act); });
   ok(ms < 100, "onPause came back after %.0f ms", ms);
   window(false);
@@ -259,11 +349,16 @@ static void live() {
   window(true);
   cb.onResume(&act);
   cb.onWindowFocusChanged(&act, 1);
-  frames(4);
-  ok(shown() > n0 + 2 && picture("phone_back") > 8, "pictures again");
+  frames(6);
+  ok(shown() > n0 + 2 && picture("back") > 8, "pictures again");
+  const std::vector<uint8_t> is = points();
+  size_t off = 0;
+  for (size_t i = 0; i < is.size() && i < was.size(); i++) off += abs(is[i] - was[i]) > (R.phone ? 0 : 3);  // the exposure of the PC's picture is never quite still
+  ok(is.size() == was.size() && off <= (R.phone ? 0 : is.size() / 500), "and it is the picture from before (%.3f %% of it differ)", 100. * off / is.size());
   ok(gSpeaker.samples > s0, "sound again");
   ok(game.mode == Game::PAUSE, "still paused");
   ok(press("RESUME") && until([] { return game.mode == Game::PLAY; }, 10), "a tap on RESUME goes on");
+  clean("after the screen was taken away");
   // headphones out
   const long o0 = gSpeaker.opened;
   AAudioStream *s = gSpeaker.s;
@@ -273,7 +368,7 @@ static void live() {
   // the system tears the window down and puts up a new one in the same process, as after a change of the language
   {
     const int seen = shown();
-    const vec3 was = hero.p;
+    const vec3 stood = hero.p;
     cb.onPause(&act);
     window(false);
     cb.onInputQueueDestroyed(&act, queue);
@@ -288,18 +383,31 @@ static void live() {
     window(true);
     cb.onWindowFocusChanged(&act, 1);
     frames(4);
-    ok(shown() > seen + 2 && game.mode == Game::PAUSE && len(hero.p - was) < 3, "a new window, the same game");
+    ok(shown() > seen + 2 && game.mode == Game::PAUSE && len(hero.p - stood) < 3, "a new window, the same game");
     ok(press("RESUME") && until([] { return game.mode == Game::PLAY; }, 10), "and it goes on");
   }
   // the queue of touches is replaced
   cb.onInputQueueDestroyed(&act, queue);
   cb.onInputQueueCreated(&act, queue = new AInputQueue);
-  // gamepad
+  // unfolded: a screen that is nearly square, and back
+  const int w = W, h = H;
+  for (bool open : {true, false}) {
+    watch.begin();
+    W = open ? 1000 : w, H = open ? 880 : h;
+    cb.onNativeWindowResized(&act, (ANativeWindow *)(uintptr_t)xw);
+    ok(until([] { return ::window.pw == W && ::window.ph == H; }, 10), "the screen is %d x %d now", W, H);
+    frames(4);
+    ok(bw == W && bh == H && picture(open ? "unfolded" : "folded") > 8, "and it is full");
+    if (R.phone) inGame([] { ok(watch.made == 1 && pocket.tw >= W && pocket.th >= H, "the main pass has got one target of that size, %d x %d", pocket.tw, pocket.th); });
+  }
+  clean("after another size");
+}
+static void padInHand() {
   const vec3 b = hero.p;
   stick(0, -1);
   frames(20);
   ok(len(hero.p - b) > .4f && !gTouch, "walked %.1f m with a gamepad, buttons on the screen are gone", len(hero.p - b));
-  picture("phone_pad");
+  picture("pad");
   stick(0, 0);
   frames(2);
   key(AKEYCODE_BUTTON_START, AINPUT_SOURCE_GAMEPAD);
@@ -307,20 +415,118 @@ static void live() {
   frames(3);
   key(AKEYCODE_BUTTON_B, AINPUT_SOURCE_GAMEPAD);
   ok(until([] { return game.mode == Game::PLAY; }, 10), "B goes on");
+  frames(2);  // a finger that lands in the same picture leaves B pressed, see docs/reports/phone_studies/port_faults.md, 2
   finger(0, 0, .6f, .4f);
   finger(2, 0, .6f, .4f);
   frames(3);
   ok(gTouch, "a finger brings the buttons back");
-  say("worst sound callback %.2f ms, drawn at %.0f%%, lite %d, every %d", gSpeaker.worst.load(), R.scale * 100, R.lite, ::window.gov.every);
-  ok(until([] { return queue->idle(); }, 1), "every touch was answered");
-  // the end: the system closes the app in the middle of the game
-  cb.onPause(&act);
-  window(false);
-  cb.onInputQueueDestroyed(&act, queue);
-  say(bad ? "%d THINGS WRONG" : "all good", bad);
-  java::finishing = true;
-  cb.onDestroy(&act);  // does not come back
 }
+// Whatever else fills the screen: the map, a replay, a telescope, the end of him, and every vehicle with him at the controls
+static void everything() {
+  key(AKEYCODE_BACK);
+  ok(until([] { return game.mode == Game::PAUSE; }, 10), "BACK pauses once more"), frames(2);
+  ok(press("MAP") && until([] { return front.page == Front::CHART; }, 10), "MAP opens it");
+  frames(3);
+  ok(picture("map") > 8, "and it is not black");
+  key(AKEYCODE_BACK), frames(2), key(AKEYCODE_BACK);
+  ok(until([] { return game.mode == Game::PLAY; }, 10), "BACK and BACK: the street");
+  inGame([] {  // he runs for four seconds, so that there is something on the tape
+    game.in.down[K_UP] = true;
+    for (int k = 0; k < 480; k++) game.tick(true);
+    game.in.down[K_UP] = false, game.startReplay();
+  });
+  ok(until([] { return game.mode == Game::REPLAY; }, 10), "a replay runs");
+  frames(4);
+  ok(picture("replay") > 8, "and is not black");
+  key(AKEYCODE_BACK);
+  ok(until([] { return game.mode == Game::PLAY; }, 10), "BACK ends it");
+  inGame([] { hero.has[WP_SNIPER] = true, hero.ammo[WP_SNIPER] = 40, hero.clip[WP_SNIPER] = 5, player.choose(WP_SNIPER); });
+  frames(2);
+  finger(0, 0, (ink.W - 262) / ink.W, (ink.H - 292) / ink.H), frames(1), finger(2, 0, 0, 0);  // the cross: it stays on
+  ok(until([] { return player.scope > .8f; }, 20) && picture("telescope") > 4, "he looks through the telescope");
+  finger(0, 0, (ink.W - 262) / ink.W, (ink.H - 292) / ink.H), frames(1), finger(2, 0, 0, 0);
+  clean("with map, replay and telescope");
+  float darkest = 255;
+  std::string wrong;
+  static int car;
+  for (int kind = 0; kind < VK_N; kind++) {
+    inGame([kind] {
+      trial::quiet();
+      const VehSpec &v = VEH[kind];
+      vec3 p = v.boat() ? vec3{-860, WATER_Y, 330} : v.heli() ? vec3{-502, CURB + .02f, 948} : vec3{796, 0, 640};
+      ::W.stream(p, {0, 0, 0}, true);
+      if (!v.craft()) p.y = ::W.ground(p.x, p.z, 5).y;
+      player.toFoot(v.boat() ? vec3{-470, ::W.ground(-470, 80, 5).y, 80} : p + vec3{0, 0, 6}, -PI / 2);
+      for (int k = 0; k < 3; k++) game.tick(true);
+      car = cars.spawn(kind, p, -PI / 2, VM_PARKED);
+      player.enter(car), player.wire = 0;
+      if (v.heli()) craftOf(cars.v[car]).turn = 1;
+      gEnv.hour = 15, mcam.init = false, mcam.yaw = -PI / 2;
+    });
+    frames(3);
+    if (hero.veh != car || cars.v[car].kind != kind) wrong += fmt(" %s", VEH[kind].name);
+    darkest = std::min(darkest, picture(fmt("ride_%02d", kind).c_str()));
+  }
+  ok(wrong.empty() && darkest > 20, "at the controls of everything that moves%s%s; the darkest picture has %.0f", wrong.empty() ? "" : ", but not of", wrong.c_str(), darkest);
+  inGame([] { trial::quiet(), player.toFoot({796, ::W.ground(796, 640, 5).y, 640}, -PI / 2), hero.hurt(9); });
+  ok(until([] { return hero.dead && hero.deadT > .6f; }, 60) && picture("end") > 4, "the end of him");
+  inGame([] { trial::quiet(); });
+  frames(2);
+  clean("with every vehicle, and at the end");
+}
+static void test(const char *words) {  // the speed test, to the last page and away from it
+  front.test = words;
+  ok(until([] { return bench.on; }, 10) && until([] { return bench.doing == trial::Bench::PAGE; }, 100), "a speed test, %s", words);
+  gwSleep(.5);
+  poke(bench.copies.x + 50, bench.copies.y + 20), until([] { return bench.heard.find("Copied") == 0; }, 6);
+  poke(bench.goes.x + 50, bench.goes.y + 20), until([] { return !bench.on; }, 10);
+}
+static void live() {
+  if (!begins()) return;
+  if (!R.phone) choose();
+  speed();
+  // the first time a new game; the next time first the saved one, and then, for the speed test ends at the title, a new one
+  if (ok(press("PLAY") || press("CONTINUE"), "the title offers to %s", saves.held.begun() ? "go on" : "play") && saves.held.begun()) {
+    ok(until([] { return game.mode == Game::PLAY; }, 60) && len(hero.p - vec3{-9, 1, 9}) > 3, "the saved game goes on where he lives");
+    frames(4);
+    picture("saved");
+    test("n=4,only=title"), page(Front::HOME), frames(3);
+    ok(press("NEW GAME"), "NEW GAME asks once more"), frames(2), press("START OVER");
+  }
+  if (!ok(until([] { return game.mode == Game::PLAY; }, 60), "a tap starts the game")) picture("stuck");
+  frames(20);
+  picture("street");
+  street(), trouble(), padInHand(), everything();
+  ends();
+}
+// A driver that does not take one of the new picture's shaders. The app ends with a word in the log; what it says to him comes with the next start
+static void refused() {
+  inGame([] {
+    static auto real = gw_glGetShaderiv;
+    gw_glGetShaderiv = [](GLuint s, GLenum what, GLint *o) {
+      real(s, what, o);
+      if (what == GL_COMPILE_STATUS && choice.at == "shader phone cut far") *o = 0;
+    };
+  }, false);
+  begins();
+  say("%d THINGS WRONG", ++bad);  // it should never have come so far
+}
+static void after() {
+  if (!begins()) return;
+  ok(!R.phone && choice.back && !choice.want && kept("picture.txt").find("old\nfell The shader 'phone cut far' does not compile") == 0, "the old picture is back, and it is known why: %s", choice.fell.c_str());
+  frames(12);
+  picture("fell");
+  test("n=4,only=title");
+  ok(java::board.find(" picture=old fell=\"The shader 'phone cut far' does not compile") != std::string::npos, "the copied results say it too");
+  page(Front::HOME), press("OPTIONS"), page(Front::OPTIONS), frames(3);
+  ok(choice.words().find("did not get through") != std::string::npos, "OPTIONS says \"%s\"", choice.words().c_str());
+  picture("options");
+  ok(spot(200 + front.line(Front::O_PICTURE)) && choice.want && kept("picture.txt") == "new\n", "he may try the new one again");
+  key(AKEYCODE_BACK), page(Front::HOME), frames(2);
+  ok(press("QUIT") && until([] { return finished.load(); }, 20), "QUIT ends the app");
+  ends();
+}
+
 // Phones that do not exist: milliseconds the graphics chip needs for a full picture and for what does not depend on its size, the processor, and how much hotter and
 // slower it gets. The pictures wait in line for the screen as they do on a real one.
 static void govern() {
@@ -366,6 +572,8 @@ int main(int n, char **a) {
   phone::x = XOpenDisplay(nullptr);
   if (!phone::x) gwFail("no X server: Xvfb :9 -screen 0 1700x1000x24 &  and DISPLAY=:9");
   ALooper_prepare(0);  // the system's thread has a queue
-  phone::live();
+  const std::string word = n > 1 ? a[1] : "old";
+  phone::which = word + "_";
+  word == "refused" ? phone::refused() : word == "after" ? phone::after() : phone::live();
   return 1;
 }

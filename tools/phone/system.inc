@@ -41,7 +41,7 @@ static void say(const char *f, ...) {
 // ---- the screen ----
 static Display *x = nullptr;
 static XWindow xw = 0;
-static int W = 1280, H = 576, bw = 0, bh = 0;  // the screen, and the buffers the app has asked for
+static int W = 960, H = 432, bw = 0, bh = 0;  // the screen, and the buffers the app has asked for
 static ANativeWindow *newWindow() {
   xw = XCreateSimpleWindow(x, DefaultRootWindow(x), 0, 0, (unsigned)W, (unsigned)H, 0, 0, 0);
   XSetWindowAttributes a;
@@ -57,22 +57,43 @@ static void endWindow() {
   XSync(x, 0);
   xw = 0;
 }
-static float picture(const char *name) {  // saves it, and says how bright it is
-  XImage *i = XGetImage(x, xw, 0, 0, (unsigned)bw, (unsigned)bh, AllPlanes, ZPixmap);
-  if (!i) return 0;
+static std::vector<uint8_t> points() {  // what is on it, three bytes a point, from the lower left corner
   std::vector<uint8_t> px((size_t)bw * bh * 3);
-  double sum = 0;
+  XImage *i = XGetImage(x, xw, 0, 0, (unsigned)bw, (unsigned)bh, AllPlanes, ZPixmap);
+  if (!i) return px;
   for (int r = 0; r < bh; r++)
     for (int c = 0; c < bw; c++) {
       const unsigned long p = XGetPixel(i, c, bh - 1 - r);
-      for (int k = 0; k < 3; k++) sum += px[((size_t)r * bw + c) * 3 + k] = (uint8_t)(p >> (16 - 8 * k));
+      for (int k = 0; k < 3; k++) px[((size_t)r * bw + c) * 3 + k] = (uint8_t)(p >> (16 - 8 * k));
     }
   XDestroyImage(i);
+  return px;
+}
+static std::string which;  // the pictures of this start have that before their names
+static float picture(const char *name) {  // saves it, and says how bright it is
+  const std::vector<uint8_t> px = points();
+  double sum = 0;
+  for (uint8_t v : px) sum += v;
   const char *d = getenv("LAB_PICS");
-  lab::png((std::string(d ? d : "work/lab-pics") + "/" + name + ".png").c_str(), px, bw, bh);
+  lab::png((std::string(d ? d : "work/lab-pics") + "/phone_" + which + name + ".png").c_str(), px, bw, bh);
   say("picture %s, %dx%d, brightness %.0f", name, bw, bh, sum / px.size());
   return (float)(sum / px.size());
 }
+// Something that has to happen on the game's own thread, between two pictures, for the world belongs to it.
+static struct Errand {
+  std::mutex m;
+  std::condition_variable cv;
+  std::function<void()> f;
+  int asked = 0, done = 0;
+  ALooper *who = nullptr;  // the one that listens to the beat of the screen is the game's
+  void run() {
+    std::unique_lock<std::mutex> l(m);
+    if (done == asked) return;
+    const auto q = std::move(f);
+    l.unlock(), q(), l.lock();
+    done++, cv.notify_all();
+  }
+} errand;
 }  // namespace phone
 
 struct ALooper {
@@ -120,6 +141,7 @@ void ALooper_wake(ALooper *l) {
 }
 int ALooper_pollOnce(int ms, int *, int *, void **) {
   ALooper &l = *myLooper;
+  if (&l == phone::errand.who) phone::errand.run();
   const double until = gwNow() + ms * .001;
   std::unique_lock<std::mutex> g(l.m);
   for (;;) {
@@ -144,7 +166,7 @@ int ALooper_pollOnce(int ms, int *, int *, void **) {
     l.cv.wait_for(g, std::chrono::duration<double>(std::max(.0005, std::min(l.beat ? l.next - t : 1, ms < 0 ? 1 : until - t))));
   }
 }
-AChoreographer *AChoreographer_getInstance() { return (AChoreographer *)myLooper; }
+AChoreographer *AChoreographer_getInstance() { return (AChoreographer *)(phone::errand.who = myLooper); }
 void AChoreographer_postFrameCallback(AChoreographer *c, AChoreographer_frameCallback f, void *) {
   ALooper *l = (ALooper *)c;
   std::lock_guard<std::mutex> g(l->m);

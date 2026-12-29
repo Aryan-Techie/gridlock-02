@@ -1,5 +1,5 @@
-# Builds the Android app on every change that concerns it and starts it once in an emulator. The finished app hangs on the run as the artifact "gridlock02";
-# what the app said and whether it lived is shown in the notes of the run.
+# Builds the Android app on every change that concerns it and starts it in an emulator, once with the old picture and once with the new one. The finished app hangs on the run as the artifact "gridlock02"; what the app said and
+# whether it lived is shown in the notes of the run, for each of the two pictures by a step of its own.
 name: android
 on:
   push:
@@ -52,6 +52,9 @@ jobs:
           path: build/symbols
       - name: start it in an emulator
         run: sudo apt-get install -y -q imagemagick > /dev/null 2>&1; SYMBOLS=build/symbols/libgridlock.so bash tools/phone/emulator.sh build/gridlock02.apk
+      - name: what there is to say of the new picture
+        if: always()
+        run: bash tools/phone/emulator.sh notes new
       - uses: actions/upload-artifact@v4
         if: always()
         with:
