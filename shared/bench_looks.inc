@@ -511,4 +511,8 @@ static struct Load {
       if (k < 13) n = clampf(n * (float)std::min(3., std::max(.4, ms / std::max(took, .01))), 4, 200000);
     }
   }
+  void end() {
+    if (p.id) glDeleteProgram(p.id), p = Prog();
+    Renderer::freeTarget(t), n = 0;
+  }
 } load;

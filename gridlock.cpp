@@ -2152,8 +2152,10 @@ struct Prog {
 };
 // Every sampler keeps one texture unit for good, so a pass only binds what changes.
 enum Unit { TU_NOISE, TU_ATLAS, TU_REFL, TU_SHADOW, TU_WEAR, TU_LDAT, TU_LIDX, TU_WAVE, TU_WORDS, TU_DEF, TU_A, TU_B, TU_C, TU_D, TU_E, TU_LEAF, TU_METER, TU_CLOTH, TU_WOOD, TU_FOLK };
+static void (*gNote)(const std::string &) = nullptr;     // while a start is on trial, see Choice: writes down how far it is. What stands there last is where it ended
 [[noreturn]] static void giveUp(const std::string &s) {  // nothing can be drawn: say why, where the player or whoever helps him can see it
   fprintf(stderr, "%s\n", s.c_str());
+  if (gNote) gNote(s);
 #ifdef GW_PLATFORM
   gwFail(s.substr(0, 900).c_str());
 #endif
@@ -2179,6 +2181,7 @@ static struct {
 } gProgs;  // how many the driver has translated, and the seconds that took: on a phone it is most of the start
 static Prog makeProg(const char *name, const char *vs, const char *fs, const std::string &defs = "", bool vsCommon = false, bool fsCommon = true) {
   const auto began = std::chrono::steady_clock::now();
+  if (gNote) gNote(std::string("shader ") + name);
   Prog p;
   p.id = glCreateProgram();
   GLuint a = compileStage(GL_VERTEX_SHADER, name, vs, vsCommon, defs), b = compileStage(GL_FRAGMENT_SHADER, name, fs, fsCommon, defs);
@@ -2344,7 +2347,7 @@ struct Veil {
 };
 
 // A phone gets its picture from a renderer of its own (shared/phone.inc, docs/reports/phone_renderer.md) with other corners, programs and passes. Which of the two it is holds for the whole run, for whatever goes
-// to the graphics card is made for one of them only. R.phone is another name for it.
+// to the graphics card is made for one of them only: it has to be said before Game::init(), by GRIDLOCK_PHONE=1, on Android by what he has chosen in OPTIONS (Choice). R.phone is another name for it.
 static bool gPhone = false;
 // Families of materials, one shader each. Ground never casts shadows; panes are blended last.
 enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_N };
@@ -91081,6 +91084,72 @@ struct Saves {
   }
 };
 static Saves saves;
+// A phone has two renderers, that of the PC and one of its own (gPhone), and until that one has passed its gate (docs/PHONE.md) he chooses in OPTIONS which of them draws. It holds from the next start on. His word stands in a
+// small file beside the saved game, because it has to be known before anything is made. And a start with the new one is on trial: until its first pictures stand on the screen a second file says how far it has come. A start that
+// finds one takes the old picture, says so, and keeps what stood there for whoever reads the results of the speed test. So a driver that falls over the new picture costs him one start, and he can never lock himself out.
+static struct Choice {
+  bool offered = false;  // both of them are there: on a phone
+  bool want = false;     // the new one, from the next start on
+  bool back = false;     // this start has gone back to the old one, for the last one with the new did not get through
+  bool trying = false;   // this one is on trial
+  std::string fell, dir;  // how far the one had come that did not get through, until he chooses again; where the files are
+  std::string at;         // how far this one is
+  inline static Choice *it = nullptr;
+
+  std::string file(const char *name) const { return dir + "/" + name; }
+  std::string read(const char *name) const {
+    std::string s;
+    if (FILE *f = dir.empty() ? nullptr : fopen(file(name).c_str(), "rb")) {
+      char b[600];
+      s.assign(b, fread(b, 1, sizeof b, f));
+      fclose(f);
+    }
+    return s;
+  }
+  bool keep() const { return Saves::write(dir, "picture.txt", std::string(want ? "new" : "old") + (fell.empty() ? "" : "\nfell " + fell) + "\n"); }
+  // Whether this start takes the new one. word: 1 the new one, 0 the old one, for this time alone, as somebody at the cable has asked for it; -1: what he has chosen.
+  bool start(const std::string &d, int word = -1) {
+    dir = d, offered = true, back = trying = false;
+    const std::string s = read("picture.txt"), t = read("picture.trying");
+    const size_t f = s.find("\nfell ");
+    want = !s.compare(0, 3, "new"), fell = f == std::string::npos ? "" : s.substr(f + 6, s.find('\n', f + 6) - f - 6);
+    if (!t.empty() && want) want = false, back = true, fell = t.substr(0, t.find('\n')), keep();
+    if (!t.empty()) remove(file("picture.trying").c_str());
+    if (word >= 0 || !want) return word > 0;
+    trying = true, it = this;
+    if (!note("the first step")) return trying = false;  // nowhere to write it down: nobody could tell the next start, so the new one is not tried
+    gNote = [](const std::string &q) { it->note(q); };
+    return true;
+  }
+  // How far it is. The program may die in the next moment, so this is on its way to the system at once; what the system itself loses when the battery is empty does not matter
+  bool note(const std::string &s) {
+    if (!trying) return false;
+    at = s.substr(0, 400);
+    for (char &c : at) c = c == '\n' ? ' ' : c == '"' ? '\'' : c;
+    FILE *f = dir.empty() ? nullptr : fopen(file("picture.trying").c_str(), "wb");
+    if (!f) return false;
+    const bool ok = fputs((at + "\n").c_str(), f) >= 0;
+    return !fclose(f) && ok;
+  }
+  void aside(bool yes) {  // the game lies behind another app: if the system ends it there, that is not the picture's fault
+    if (!trying) return;
+    if (yes) remove(file("picture.trying").c_str());
+    else note(at);
+  }
+  void through() {  // its first pictures stand on the screen
+    if (trying) aside(true), trying = false, gNote = nullptr;
+  }
+  void choose(bool new_) {
+    const Choice was = *this;
+    want = new_, fell.clear(), back = false;
+    if (!keep()) *this = was;  // it cannot be kept, and then it does not look as if it were
+  }
+  std::string words() const {  // what the page has to tell him about it
+    if (!offered) return "";
+    if (want != gPhone) return want ? "The new picture comes with the next start: QUIT, then open the game again." : "The old picture is back with the next start: QUIT, then open the game again.";
+    return fell.empty() ? "" : "The new picture did not get through its start, so this is the old one.";
+  }
+} choice;
 // ============================================================================
 //  23. FRONT END
 //      The title over a flight through the city, the pause menu with its
@@ -91251,43 +91320,65 @@ struct Front {
     h = fmodf(h + 24, 24.f);
     return h < 5 ? 6 : h < 7.5f ? 0 : h < 11 ? 1 : h < 14 ? 2 : h < 17.6f ? 3 : h < 19.6f ? 4 : h < 23 ? 5 : 6;
   }
+  enum Opt { O_MUSIC, O_SHAKE, O_INVERT, O_GAIN, O_HOUR, O_SKY, O_CARS, O_BELT, O_LOOK, O_COST, O_PICTURE, O_TEST, O_N };
+  std::vector<int> lines() const {  // of that page
+    std::vector<int> o;
+    for (int i = 0; i < O_N; i++) {
+      if (i == O_LOOK && R.phone) continue;            // the quality belongs to the renderer of the PC
+      if (i == O_PICTURE && !choice.offered) continue;  // where there are two of them
+#ifdef GW_PLATFORM
+      if (i == O_TEST && !title) continue;  // the test takes the city for itself, so nobody finds it in the middle of a game
+#else
+      if (i == O_TEST) continue;
+#endif
+      o.push_back(i);
+    }
+    return o;
+  }
+  int line(Opt what) const {  // where on the page one of them stands
+    const auto l = lines();
+    return (int)(std::find(l.begin(), l.end(), (int)what) - l.begin());
+  }
   void option(int i, int d) {
     static const float H[] = {6.2f, 9, 12.5f, 16, 18.4f, 21.3f, .5f};
     if (!d) d = 1;
     tick_(d > 0 ? 1.8f : 1.5f);
     switch (i) {
-      case 0:
+      case O_MUSIC:
         snd.music = !snd.music;
         break;
-      case 1:
+      case O_SHAKE:
         shake = !shake;
         break;
-      case 2:
+      case O_INVERT:
         invert = !invert;
         break;
-      case 3:
+      case O_GAIN:
         gain = (gain + d + 5) % 5;
         break;
-      case 4: {
+      case O_HOUR: {
         float &h = title ? startHour : gEnv.hour;
         h = H[(dayPart(h) + d + 7) % 7];
       } break;
-      case 5:
+      case O_SKY:
         sky = (sky + d + 4) % 4;
         break;
-      case 6:
+      case O_CARS:
         cars = (cars + d + 4) % 4;
         break;
-      case 7:
+      case O_BELT:
         player.belt = !player.belt;
         break;
-      case 8:
+      case O_LOOK:
         look = ((look < 0 ? R.tier : look) + d + 3) % 3;  // takes effect when the page is left
         break;
-      case 9:
+      case O_COST:
         gWatch.on = !gWatch.on;
         break;
-      case 10:
+      case O_PICTURE:
+        choice.choose(!choice.want);
+        break;
+      case O_TEST:
         go(TEST);
         break;
     }
@@ -91295,42 +91386,41 @@ struct Front {
   int look = -1;  // the quality he has chosen, or -1: nobody has yet
   // The speed test, for whoever has no cable and need not know what a shader is: what it can find out, in plain words, and the words with which shared/bench.inc is asked for it. How long each
   // takes is reckoned from the pictures a second that a phone makes (docs/reports/phone_measurements.md).
-  struct Trial { const char *name, *line, *words; };
+  struct Trial { const char *name, *line, *words; int icon; };
   static const std::vector<Trial> &trials() {
     static const std::vector<Trial> T = {
-        {"THE GAME AS IT IS", "Eight places in the picture the game has now. A little over a minute.", "short"},
-        {"THE SIMPLE LOOK", "The same eight places, drawn as plainly as can be. About a minute.", "look=simple"},
-        {"THE RICH LOOK", "The same eight places, with more light and detail. About a minute.", "look=rich"},
-        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, drawn in forty ways. Three to four minutes.", "looks,only=street+times+derby"},
-        {"SEE FOR YOURSELF", "A street by day and Times Square at night in all three pictures. Nothing is measured.", "show,only=street+times"}};
-    return T;
+        {"THE GAME AS IT IS", "Eight places in the picture the game has now. A little over a minute.", "short", IC_FLAG},
+        {"THE SIMPLE LOOK", "The same eight places, drawn as plainly as can be. About a minute.", "look=simple", IC_FLAG},
+        {"THE RICH LOOK", "The same eight places, with more light and detail. About a minute.", "look=rich", IC_FLAG},
+        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, drawn in forty ways. Three to four minutes.", "looks,only=street+times+derby", IC_FLAG},
+        {"SEE FOR YOURSELF", "A street by day and Times Square at night in all three pictures. Nothing is measured.", "show,only=street+times", IC_WALK}},
+                                    OWN = {  // the looks are made of the PC's renderer. The phone's has pieces of its own
+        {"THE GAME AS IT IS", "Eight places in the new picture. About a minute.", "short", IC_FLAG},
+        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, each time without one thing. Two to three minutes.", "long,rounds=8,only=street+times+derby", IC_FLAG}};
+    return R.phone ? OWN : T;
   }
   const char *test = nullptr;  // the words of what he has chosen, or "copy": the window hands them to shared/bench.inc
   int results = 0;             // how many tests there are of which the results are kept
   std::string heard;           // what is to be said about them
-  static const int OPT_N = 11;
-#ifdef GW_PLATFORM
-  int opts() const { return title ? OPT_N : OPT_N - 1; }  // the test takes the city for itself, so nobody finds it in the middle of a game
-#else
-  int opts() const { return OPT_N - 1; }
-#endif
+  int opts() const { return (int)lines().size(); }
   float optH = 40;  // how high a line of that page is
   std::string optValue(int i) const {
     static const char *D[] = {"DAWN", "MORNING", "NOON", "AFTERNOON", "GOLDEN HOUR", "NIGHT", "MIDNIGHT"}, *S[] = {"AS IT COMES", "CLEAR", "RAIN", "FOG"},
                       *G[] = {"SLOW", "EASY", "NORMAL", "QUICK", "FAST"},
                       *T[] = {"NEARLY NONE", "LIGHT", "BUSY", "RUSH HOUR"}, *Q[] = {"LOW", "MEDIUM", "HIGH"};
-    return i == 0   ? snd.music ? "ON" : "OFF"
-           : i == 1 ? shake ? "ON" : "OFF"
-           : i == 2 ? invert ? "ON" : "OFF"
-           : i == 3 ? G[gain]
-           : i == 4 ? D[dayPart(title ? startHour : gEnv.hour)]
-           : i == 5 ? S[sky]
-           : i == 6 ? T[cars]
-           : i == 8 ? Q[look < 0 ? R.tier : look]
-           : i == 9 ? gWatch.on ? "SHOWN" : "OFF"
-           : i == 10 ? "OPEN"
-           : player.belt ? "ON, ALWAYS"
-                         : "OFF";
+    return i == O_MUSIC     ? snd.music ? "ON" : "OFF"
+           : i == O_SHAKE   ? shake ? "ON" : "OFF"
+           : i == O_INVERT  ? invert ? "ON" : "OFF"
+           : i == O_GAIN    ? G[gain]
+           : i == O_HOUR    ? D[dayPart(title ? startHour : gEnv.hour)]
+           : i == O_SKY     ? S[sky]
+           : i == O_CARS    ? T[cars]
+           : i == O_LOOK    ? Q[look < 0 ? R.tier : look]
+           : i == O_COST    ? gWatch.on ? "SHOWN" : "OFF"
+           : i == O_PICTURE ? choice.want ? "NEW PICTURE" : "OLD PICTURE"
+           : i == O_TEST    ? "OPEN"
+           : player.belt    ? "ON, ALWAYS"
+                            : "OFF";
   }
 
   // ---- handling. Returns what the game should do ----
@@ -91396,7 +91486,7 @@ struct Front {
          esc = in.hit[K_PAUSE] || (page != HOME && page != CHART && in.hit[K_HELP]);
     int dy = in.hit[K_DOWN] - in.hit[K_UP], dx = in.hit[K_RIGHT] - in.hit[K_LEFT];
     Act act = NOTHING;
-    if (in.hit[K_MUSIC]) option(0, 1);
+    if (in.hit[K_MUSIC]) option(O_MUSIC, 1);
     int at = over();
     if (page == CHART) {
       if (esc || in.hit[K_METHOD] || in.hit[K_HELP]) {
@@ -91489,13 +91579,14 @@ struct Front {
         tick_();
       }
       if (mv && at >= 200 && at < 200 + opts()) opt = at - 200;
+      const int what = lines()[std::min(opt, opts() - 1)];
       if (dx)
-        option(opt, dx);
+        option(what, dx);
       else if (ok)
-        option(opt, 1);
+        option(what, 1);
       else if (ck && at >= 200 && at < 200 + opts()) {
         opt = at - 200;
-        option(opt, mouse.x < valueX ? -1 : 1);
+        option(lines()[opt], mouse.x < valueX ? -1 : 1);
       }
       if (page == TEST) return NOTHING;
     }
@@ -91512,7 +91603,7 @@ struct Front {
       }
       if (esc || (ck && at == 99)) {
         go(OPTIONS);
-        opt = 10;
+        opt = line(O_TEST);
         tick_(1.3f);
       }
       return NOTHING;
@@ -91636,7 +91727,8 @@ struct Front {
       else {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), "OCT 12 2002", 1, f);
-        ink.text(FN_BODY, 14, W_ - 44, H - 62, C(Ink::PAPER, .75f * smooth(1, 1.5f, t)), built(), 1, Hud::ol(1.6f));
+        ink.text(FN_BODY, 14, W_ - 44, H - 62, C(Ink::PAPER, .75f * smooth(1, 1.5f, t)), (choice.offered && R.phone ? "NEW PICTURE, " : "") + built(), 1, Hud::ol(1.6f));
+        if (choice.back) ink.fit(FN_BODY, 19, 74, H - 40, C(Ink::PAPER, smooth(1, 1.5f, t)), "The new picture did not get through its start, so this is the old one. OPTIONS has both.", W_ - 380, -1, Hud::ol(2));
       }
       return;
     }
@@ -91687,30 +91779,33 @@ struct Front {
       const unsigned back = on ? Ink::CAB : copy ? 0x24222a : 0x34313b;
       const std::string line = !copy ? trials()[i].line : !heard.empty() ? heard : results ? fmt("%d %s kept. This puts the numbers of all on the clipboard, for a message.", results, results > 1 ? "tests are" : "test is") : "Nothing has been measured yet.";
       ink.box(x + 18, yy, w - 36, rh - 6, 9, C(back));
-      ink.icon(copy ? IC_TAPE : i == n - 1 ? IC_WALK : IC_FLAG, x + 50, yy + rh * .5f - 3, 28, C(on ? Ink::NIGHT : Ink::CAB, copy && !results ? .4f : 1));
+      ink.icon(copy ? IC_TAPE : trials()[i].icon, x + 50, yy + rh * .5f - 3, 28, C(on ? Ink::NIGHT : Ink::CAB, copy && !results ? .4f : 1));
       ink.text(FN_STEN, 24, x + 84, yy + rh * .31f, C(on ? Ink::NIGHT : Ink::PAPER, copy && !results ? .4f : 1), copy ? "COPY THE RESULTS" : trials()[i].name);
       ink.fit(FN_BODY, 17, x + 84, yy + rh * .67f, C(on ? Ink::NIGHT : Ink::PAPER, on ? 1 : .75f), line, w - 36 - 84);
       if (!copy || results) spots.push_back({x + 18, yy, w - 36, rh, 300 + i});
     }
   }
   void options(float x, float y, float w) {
-    static const char *N[OPT_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture", "Speed test"};
-    static const int I[OPT_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_HEART, IC_MAP, IC_WRENCH, IC_FLAG};
+    static const char *N[O_N] = {"Music", "Camera shake", "Invert look", "Mouse speed", "Time of day", "Weather", "Traffic", "Seat belt", "Graphics", "Cost of a picture", "Picture", "Speed test"};
+    static const int I[O_N] = {IC_RADIO, IC_TAPE, IC_CHEV, IC_ARROW, IC_SUN, IC_RAIN, IC_CAR, IC_HEART, IC_MAP, IC_WRENCH, IC_STAR, IC_FLAG};
     ink.text(FN_STEN, 25, x + 28, y + 32, C(Ink::CAB), "HOW YOU LIKE IT");
+    if (const std::string s = choice.words(); !s.empty()) ink.fit(FN_BODY, 17, x + 236, y + 33, C(Ink::PAPER), s, w - 236 - 110);
     ink.checkRow(x + 22, y + 56, w - 44, 3.6f, .85f);
     const float vw = 236, vx = x + w - vw - 30;
     valueX = vx + vw * .5f;
-    for (int i = 0; i < opts(); i++) {
-      const float yy = y + 76 + (i + .5f) * optH, vh = std::min(30.f, optH - 5);
-      bool on = i == opt;
+    const std::vector<int> of = lines();
+    for (int row = 0; row < (int)of.size(); row++) {
+      const int i = of[row];
+      const float yy = y + 76 + (row + .5f) * optH, vh = std::min(30.f, optH - 5);
+      bool on = row == opt;
       if (on) ink.box(x + 18, yy - optH * .5f + 1, w - 36, optH - 2, 8, C(0x34313b));
       ink.icon(I[i], x + 46, yy, 23, C(on ? Ink::CAB : Ink::PAPER));
       ink.text(FN_BODY, 21, x + 74, yy, C(Ink::PAPER), N[i]);
       ink.box(vx, yy - vh * .5f, vw, vh, 6, C(on ? Ink::CAB : 0x24222a));
       ink.text(FN_CAPS, 17, vx + vw * .5f, yy + .5f, C(on ? Ink::NIGHT : Ink::PAPER), optValue(i), 0);
       for (float s : {-1.f, 1.f})
-        if (i != 10) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
-      spots.push_back({x + 18, yy - optH * .5f, w - 36, optH, 200 + i});
+        if (i != O_TEST) ink.icon(IC_CHEV, vx + vw * .5f + s * (vw * .5f - 15), yy, 12, C(on ? Ink::NIGHT : Ink::DUST), Ink::Fx(), s * PI / 2);
+      spots.push_back({x + 18, yy - optH * .5f, w - 36, optH, 200 + row});
     }
   }
   static std::string miles(double m) { return m * 6.2137e-4 < 10 ? fmt("%.2f mi", m * 6.2137e-4) : fmt("%.1f mi", m * 6.2137e-4); }
@@ -92157,7 +92252,7 @@ struct Game {
     effects.open();
     crew.begin();
 #ifndef __ANDROID__
-    if (const char *w = getenv("GRIDLOCK_PHONE")) gPhone = atoi(w) > 0;  // the app keeps the old picture until part 2d gives it an entry in OPTIONS
+    if (const char *w = getenv("GRIDLOCK_PHONE")) gPhone = atoi(w) > 0;
 #endif
     if (R.phone) R.tier = 0;
     else if (front.look >= 0) R.tier = front.look;  // chosen at some earlier time
@@ -92607,6 +92702,15 @@ struct Game {
     const int t = R.tier ? ms > 17 ? 0 : ms < 6 ? 2 : 1 : ms < 5 ? 1 : 0;
     fprintf(stderr, "a picture of the title takes %.1f ms at quality %d: %d\n", ms, R.tier, t);
     R.choose(t);
+  }
+  // Whether the phone's renderer works with this driver at all: the title without a word on it, drawn behind the loading picture. What is wrong, or nothing
+  std::string proof(GLuint fb, int pw, int ph) {
+    View v = advance(1 / 60.f);
+    v.fade = 1;
+    plain = true;
+    draw(v, 0, fb, pw, ph, R.scale);
+    plain = false;
+    return pocket.wrong(fb, pw, ph);
   }
   void draw(const View &v, float dt, GLuint fb, int pw, int ph, float scale) {
     if (front.look >= 0 && front.look != R.tier && (mode == PLAY || front.page != Front::OPTIONS)) R.choose(front.look);

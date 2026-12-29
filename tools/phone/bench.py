@@ -48,8 +48,11 @@ class Run:
         elif kind == 'end':
             self.done = True
 
+    def picture(self):  # which of the two renderers has drawn it. Before 29 December 2026 there was one, and nothing was said about it
+        return self.begin.get('picture', 'old')
+
     def same(self):  # only runs with the same settings can be compared
-        return tuple(self.begin.get(k) for k in ('version', 'chip', 'screen', 'scale', 'tier', 'lite', 'look', 'near', 'pictures'))
+        return tuple(self.begin.get(k) for k in ('version', 'chip', 'screen', 'scale', 'tier', 'lite', 'look', 'near', 'pictures')) + (self.picture(),)
 
 
 KINDS = 'begin|offers|lost|place|cpu|work|pass|passes|without|costs|whole|weight|memory|texture|show|now|end'
@@ -109,6 +112,13 @@ def main(a):
     show([read(p)[0] for p in files], old)
 
 
+def waited(places):
+    """Behind the load the chip never has to wait for the processor. Where it had to, the milliseconds are too many."""
+    for n, w in places.items():
+        if int(w.get('idle', 0)):
+            print('CAREFUL: in %s the chip had to wait for the processor in %s pictures' % (n, w['idle']))
+
+
 def show(runs, old):
     now = runs[-1]
     if not now.begin:
@@ -123,7 +133,9 @@ def show(runs, old):
     was = read(old)[0] if old else None
     b = now.begin
     more = (', lite' if b['lite'] == '1' else '') + (', ' + b['look'] if b.get('look', 'own') != 'own' else '') + (', nothing beyond %s m' % b['near'] if b.get('near', '0') != '0' else '')
-    print('%s, %s, %s %% of the lines, tier %s%s, %s pictures in each place, started in %s s' % (b['chip'], b['screen'], b['scale'], b['tier'], more, b['pictures'], b['loaded']))
+    print('%s PICTURE. %s, %s, %s %% of the lines, tier %s%s, %s pictures in each place, started in %s s, built %s' % (now.picture().upper(), b['chip'], b['screen'], b['scale'], b['tier'], more, b['pictures'], b['loaded'], b.get('built', '?')))
+    if b.get('fell'):
+        print('THE NEW PICTURE HAD NOT GOT THROUGH ITS START BEFORE: ' + b['fell'])
     for r in runs:
         print('%s  %s' % (os.path.basename(r.path), '  ->  '.join(h.split(' ', 1)[1] if ' ' in h else h for h in r.heat)))
     names = [n for n in now.place if all(n in r.place for r in runs)]
@@ -144,7 +156,8 @@ def show(runs, old):
         print('before: milliseconds of a picture in ' + os.path.basename(old))
     if now.weight:
         print('\nmilliseconds of the graphics chip at full speed (behind a load that keeps it there; ± between the turns)')
-        table(['place', 'picture', 'main pass'], [[n, '%s ±%s' % (w['chip'], w['spread']), w['main']] for n, w in now.weight.items()])
+        table(['place', 'picture', 'main pass', 'a second'], [[n, '%s ±%s' % (w['chip'], w['spread']), w['main'], '%.0f at most' % (1000 / max(.1, float(w['chip'])))] for n, w in now.weight.items()])
+        waited(now.weight)
     if now.passes:
         print('\nmilliseconds of the graphics chip for every pass, drawn alone (they overlap in a picture; of a chip with time to spare they say little)')
         names = list(dict.fromkeys((p['name'], k) for q in now.passes.values() for k, p in numbered(q)))
@@ -158,12 +171,13 @@ def show(runs, old):
     parts = [p for p in dict.fromkeys(k for r in runs for pl in r.part.values() for k in pl)]
     places = [n for n in now.part]
     if parts:
-        print('\nmilliseconds of the graphics chip that a picture is quicker without a part (± between the rounds)')
+        print('\nmilliseconds of the graphics chip that a picture is quicker without a part, or done otherwise; with a minus it is slower (± between the rounds)')
         key = lambda p: -mean([float(now.part[n][p]['chip']) for n in places if p in now.part[n]] or [0])
         rows = [['everything'] + ['%.1f' % float(now.whole[n]['chip']) if n in now.whole else '' for n in places]]
         for p in sorted(parts, key=key):
             rows.append([p] + ['%.1f ±%.1f' % (mean([float(r.part[n][p]['chip']) for r in runs if n in r.part and p in r.part[n]]), float(now.part[n][p]['spread'])) if p in now.part[n] else '' for n in places])
         table(['part'] + places, rows)
+        waited(now.whole)
     if parts and all('work' in q for pl in now.part.values() for q in pl.values()):  # not in the short text
         print('\nand milliseconds that the thread which draws works, calls, thousands of triangles (while the graphics chip is slow the processor idles at some low clock, and its')
         print('milliseconds mean little: ask for "floor" as well to see what a part costs it)')
