@@ -1486,8 +1486,24 @@ static void pictureByHand() {  // and the line in OPTIONS, which only a phone ha
   remove((dir + "/picture.txt").c_str()), rmdir(dir.c_str());
   choice = Choice(), front.go(Front::HOME);
 }
+// The renderer changes its resolution by the clock of the graphics chip. Where somebody else looks after it, the governor of a phone or the speed test, it has to keep its hands off, however much time there is to spare
+static void handsOff() {
+  const float scale = R.scale, budget = R.budget, ms = R.gpuMs;
+  const int calm = R.calm;
+  const bool lite = R.lite;
+  auto after = [](float budget_, float ms_) {
+    R.budget = budget_, R.gpuMs = ms_, R.scale = .8f, R.lite = true, R.calm = 0;
+    for (int k = 0; k < 400; k++) R.pace();
+    return fmt("%.0f %% of the lines%s", R.scale * 100, R.lite ? ", lite" : "");
+  };
+  const std::string quick = after(13.5f, 1), slow = after(13.5f, 40), idle = after(0, 1), busy_ = after(0, 40);
+  court.must(quick == "100 % of the lines" && slow == "55 % of the lines, lite", "a PC with time to spare comes to " + quick + ", one that is late to " + slow);
+  court.must(idle == busy_ && idle == "80 % of the lines, lite", "where somebody else looks after it, it stays at " + idle);
+  R.scale = scale, R.budget = budget, R.gpuMs = ms, R.calm = calm, R.lite = lite;
+}
 static void partBench() {
   trial::aloud = false;
+  handsOff();
   {
     const Wrong w = choiceWrong();
     court.must(w.empty(), "of the two pictures he gets the one he has chosen, and never one that does not start" + first(w));

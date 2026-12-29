@@ -48,7 +48,7 @@ static bool vantage(vec3 at, float L, vec3 &eye, float up = .30f, float yaw = -9
 // The world alone, without anything of the interface.
 static void bare(const std::string &name, int warm = 2) {
   if (!scr.w) return;
-  R.scale = 1, R.budget = 1e9f, game.plain = true;
+  R.scale = 1, R.budget = 0, game.plain = true;
   for (int k = 0; k < warm; k++) game.draw(seen, 1 / 60.f, scr.fb, scr.w, scr.h, 1);
   game.plain = false;
   grab(name);

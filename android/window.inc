@@ -117,7 +117,7 @@ void Window::run() {
   };
   if (!gwOpen(0, 0, "Gridlock '02", [](const GwEvent &e) { window.event(e); })) gwFail("This device has no OpenGL ES 3.1.");
   R.tier = 0;
-  R.budget = 1e9f;  // see governor.inc
+  R.budget = 0;  // how finely it is drawn is up to governor.inc alone
   const double t0 = now();
   saves.open(Saves::folder());
   trial::Order o;

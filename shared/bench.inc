@@ -1415,7 +1415,7 @@ struct Bench {
     front.cars = 1, front.shake = true, front.look = -1;
     if (o.tier >= 0) R.choose(o.tier);
     tier = R.tier;
-    R.budget = 1e9f, R.lite = false;
+    R.budget = 0, R.lite = false;
     if (o.near > 0) R.unseen = {~0u, o.near, 1e9f};
 #ifdef __ANDROID__
     const float usual = .8f;
