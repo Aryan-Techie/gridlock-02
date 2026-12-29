@@ -21,7 +21,7 @@ static F need(const char *n) {
 #ifndef GL_RGBA16_EXT
 #define GL_RGBA16_EXT 0x805B
 #endif
-static const GLenum TIME_ELAPSED = 0x88BF, CLIP0 = 0x3000, DCLAMP = 0x864F, MULTISAMPLE = 0x809D;
+static const GLenum TIME_ELAPSED = 0x88BF, CLIP0 = 0x3000, DCLAMP = 0x864F, MULTISAMPLE = 0x809D, ROOTS = 0x8DB9;  // ROOTS: GL_FRAMEBUFFER_SRGB, which cannot be turned off in ES
 
 // ---- shaders ----
 static void swap(std::string &s, const char *a, const std::string &b, bool all = true) {
@@ -134,7 +134,7 @@ static void texParameteri(GLenum g, GLenum p, GLint v) {
 // ---- state ----
 static PFNGLENABLEPROC enable_;
 static PFNGLDISABLEPROC disable_;
-static bool known(GLenum c) { return c != MULTISAMPLE && (c != CLIP0 || has.clip) && (c != DCLAMP || has.clamp); }
+static bool known(GLenum c) { return c != MULTISAMPLE && c != ROOTS && (c != CLIP0 || has.clip) && (c != DCLAMP || has.clamp); }
 static void enable(GLenum c) {
   if (known(c)) enable_(c);
 }
@@ -146,6 +146,17 @@ static void drawBuffer(GLenum b) { drawBuffers_(1, &b); }
 static PFNGLDRAWARRAYSPROC drawArrays_;
 static void multiDrawArrays(GLenum m, const GLint *first, const GLsizei *n, GLsizei k) {
   for (GLsizei i = 0; i < k; i++) drawArrays_(m, first[i], n[i]);
+}
+// Indices that count from a certain corner came with ES 3.2. Without them the buffers of the corners begin that much further on for this one call: whatever is drawn like this has its corners in the places 0 to 4.
+static PFNGLDRAWELEMENTSPROC drawElements_;
+static void(APIENTRY *bindVertexBuffer_)(GLuint, GLuint, GLintptr, GLsizei);
+static void(APIENTRY *getIndexed_)(GLenum, GLuint, GLint *);
+static void drawElementsBaseVertex(GLenum m, GLsizei n, GLenum t, const void *at, GLint base) {
+  GLint buffer[5], from[5], step[5];
+  for (GLuint k = 0; k < 5; k++) getIndexed_(0x8F4F, k, &buffer[k]), getIndexed_(0x82D7, k, &from[k]), getIndexed_(0x82D8, k, &step[k]);  // GL_VERTEX_BINDING_BUFFER, _OFFSET, _STRIDE
+  for (GLuint k = 0; k < 5; k++) bindVertexBuffer_(k, (GLuint)buffer[k], (GLintptr)from[k] + (GLintptr)base * step[k], step[k]);
+  drawElements_(m, n, t, at);
+  for (GLuint k = 0; k < 5; k++) bindVertexBuffer_(k, (GLuint)buffer[k], from[k], step[k]);
 }
 
 // ---- time of the graphics chip: only where the driver measures it; elsewhere the answer is zero and the window's own watch has to do ----
@@ -245,6 +256,10 @@ void *esFind(const char *name, void *(*get)(const char *)) {
   if (is("glDrawBuffer")) {
     real(drawBuffers_, "glDrawBuffers");
     return (void *)drawBuffer;
+  }
+  if (is("glDrawElementsBaseVertex") && !has.v32) {
+    real(drawElements_, "glDrawElements"), real(bindVertexBuffer_, "glBindVertexBuffer"), real(getIndexed_, "glGetIntegeri_v");
+    return (void *)drawElementsBaseVertex;
   }
   if (is("glMultiDrawArrays")) {
     real(drawArrays_, "glDrawArrays");

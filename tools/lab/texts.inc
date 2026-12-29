@@ -33,6 +33,7 @@ static void shaderTexts(const std::string &dir, bool looks) {
                                                          {"exposure meter", &R.meter}, {"occlusion", &R.ao}, {"blur", &R.blur}, {"glow down", &R.down}, {"glow up", &R.up}, {"last pass", &R.post}, {"ui", &R.ui},
                                                          {"ink", &ink.prog}, {"plan", &chart.prog}};
   for (auto &q : OTHER) name[q.second->id] = q.first;
+  for (auto &q : pocket.names) name[q.second] = q.first;  // of the phone's renderer, if the game runs with it
   static const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL("glIsProgram");
   int n = 0;
   for (GLuint id = 1; id < 4000; id++)  // all there are, so that a new one is not forgotten here

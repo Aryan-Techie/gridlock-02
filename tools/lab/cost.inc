@@ -35,6 +35,7 @@ static void tapGl() {
     name##_ call;                                             \
   };
   TAP(glDrawElements, (GLenum m, GLsizei n, GLenum t, const void *p_), (m, n, t, p_), (p.calls++, p.tris += triOf(m, n)))
+  TAP(glDrawElementsBaseVertex, (GLenum m, GLsizei n, GLenum t, const void *p_, GLint b), (m, n, t, p_, b), (p.calls++, p.tris += triOf(m, n)))
   TAP(glDrawElementsInstanced, (GLenum m, GLsizei n, GLenum t, const void *p_, GLsizei k), (m, n, t, p_, k), (p.calls++, p.tris += triOf(m, n) * k))
   TAP(glDrawArrays, (GLenum m, GLint a, GLsizei n), (m, a, n), (p.calls++, p.tris += triOf(m, n)))
   TAP(glDrawArraysInstanced, (GLenum m, GLint a, GLsizei n, GLsizei k), (m, a, n, k), (p.calls++, p.tris += triOf(m, n) * k))
@@ -63,6 +64,7 @@ static void tapGl() {
                                                {&R.ssr, "reflections"}, {&R.ssrAvg, "reflections mean"}, {&R.ssrMix, "reflections mix"}, {&R.air, "air light"}, {&R.haloP, "halos"}, {&R.resolve, "resolve"},
                                                {&R.meter, "meter"}, {&R.ao, "occlusion"}, {&R.blur, "blur"}, {&R.down, "glow down"}, {&R.up, "glow up"}, {&R.post, "last"}, {&R.ui, "ui"}};
   for (auto &q : P) progName[q.first->id] = q.second;
+  for (auto &q : pocket.names) progName[q.second] = q.first;
   for (int c = 0; c < 4; c++) fbName[R.smFb[c]] = "shadow" + std::to_string(c);
   for (int c = 0; c < 2; c++) fbName[R.keepFb[c]] = "keep" + std::to_string(c + 1);
   fbName[R.roofFb] = "roof";

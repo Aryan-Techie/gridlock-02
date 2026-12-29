@@ -1,6 +1,9 @@
 // The corner of the phone's renderer: 24 bytes in two streams where the PC gets 32 in one, and indices of 16 bits where it gets 32. What is decided about it stands in
-// docs/reports/phone_renderer.md, sections 4 and 13. slim() makes it out of what cook() has made, on any thread. The triangles, their order and the levels of detail stay as they are, only the corners
-// are numbered anew. Nobody draws with it yet: that is part 2b of docs/reports/phone_orders.md.
+// docs/reports/phone_renderer.md, sections 4 and 13. The triangles, their order and the levels of detail stay as they are, only the corners are numbered anew. Four ways lead here, all but the last on
+// whichever thread has cooked the mesh, see press():   slim()        what stands still near by, and the hills from some hundred metres
+//                                                      slimCopies()  a thing in many copies
+//                                                      loosened()    the city from afar: 28 bytes, for its places stay in metres, and one range however large it is
+//                                                      brew()        bodies, 28 bytes, anew for every picture: with slimBody()
 //
 // A mesh falls into ranges of at most 65,536 corners and REACH steps a side, and a place is stored in steps from the origin of its range. The steps are powers of two of a metre, and places are rounded
 // on one grid for the whole world and not from the origin. So one place comes out the same to the last bit from every range and every tile that has it, and no crack can open between them.
@@ -19,18 +22,19 @@ struct Slim {
     vec3 at, step;
     uint32_t base, n;
   };
-  struct Piece : Chunk {  // of: the range its corners lie in, for each level. Its indices count from the base of that range
-    uint16_t of[LODS];
-  };
   static constexpr int REACH = 65280, MANY = 65536;    // of a range: steps along a side, that is 255 m where a step is 1/256 m; corners
   static constexpr float FINE = 1 / 256.f;             // metres to a step near by. What each kind of tile takes from afar: World::steps
   std::vector<Spot> p;
-  std::vector<vec3> loose;  // in place of p for bodies that are made anew in every picture: metres, for they stand all over the city
+  std::vector<vec3> loose;  // in place of p for bodies that are made anew in every picture and for the city from afar: metres
   std::vector<Coat> v;
-  std::vector<uint16_t> i;
+  std::vector<uint16_t> i;     // each counts from the base of its range, see Chunk::of
+  std::vector<uint32_t> wide;  // in place of i where there are no ranges
   std::vector<Range> r;
-  std::vector<Piece> ch;
-  size_t bytes() const { return p.size() * sizeof(Spot) + loose.size() * sizeof(vec3) + v.size() * sizeof(Coat) + i.size() * 2; }
+  std::vector<Chunk> ch;
+  std::vector<uint16_t> in;  // of bodies: which range each of them has
+  size_t bytes() const { return p.size() * sizeof(Spot) + loose.size() * sizeof(vec3) + v.size() * sizeof(Coat) + i.size() * 2 + wide.size() * 4; }
+  void room(const std::vector<const Mesh *> &src);
+  void sort(const Mesh &m, const std::vector<uint8_t> &key, int sorts, uint32_t *at, uint32_t v0);
 
   // ---- and back. The corner shader has to do the same sums; they stand beside each. aP: GL_SHORT as it is (or three GL_FLOAT), aN: GL_INT_2_10_10_10_REV, aUV: GL_SHORT, aC and aM: GL_UNSIGNED_BYTE,
   // these four normalised. uAt and uStep belong to the range, so they change with its base.
@@ -40,7 +44,7 @@ struct Slim {
     auto q = [&](int s) { return std::max(-1.f, ((int32_t)(c.n << (22 - s)) >> 22) * (1 / 511.f)); };
     return {q(0), q(10), q(20)};
   }
-  static vec2 uv(const Coat &c) {  // aUV*(aN.w<0.?1.:aN.w>0.?256.:32.)      a page; what repeats up to 32 times either way; what is longer still
+  static vec2 uv(const Coat &c) {  // aUV*(aN.w<-.1?1.:aN.w>.6?256.:32.)      a page; what repeats up to 32 times either way; what is longer still. Before OpenGL 4.2 the nought of two bits is a third
     const float k = (c.n >> 30 == 3 ? 1.f : c.n >> 30 == 1 ? 256.f : 32.f) / 32767.f;
     return {c.uv[0] * k, c.uv[1] * k};
   }
@@ -78,6 +82,7 @@ struct Slimmer {
   int lo[3], hi[3];              // of the open range, steps
   vec3 step, inv, zero;          // inv: one through step. zero: from where the steps are counted: the middle of a thing in copies, else that of the world
   bool copies = false;           // a thing in many copies: it may take the colour of the piece, and it is one range however large it is
+  bool wide = false;             // the city from afar: one range without an end, see loosened()
 
   // ---- what a corner is made of ----
   enum Kind : uint8_t { TILED, GROUND, SIGN, LEAF, OWN };  // uv: metres along the face; none, the place in the world counts, as in FS_SCENE; the page and where on it; a card; numbers with a meaning of their own
@@ -138,28 +143,49 @@ struct Slimmer {
         return {u.x * (1 / METRES) - 16 * l.u, u.y * (1 / METRES) - 16 * l.v};
     }
   }
+  // Shop windows and boards are white today, for FS_SCENE paints what is to be seen in them and asks no corner. Until lines 5 and 7 of section 12 do that here, they need a colour and a light of their own (its root;
+  // own light): a shop is a dim room by day and a lit one at night, and a board has a colour for each of its channels.
+  static const uint8_t *standIn(uint8_t mat, uint8_t par) {
+    static const uint8_t SHOP[4] = {88, 84, 74, 56};
+    static const std::array<std::array<uint8_t, 4>, 16> BOARD = [] {
+      std::array<std::array<uint8_t, 4>, 16> t;
+      for (int i = 0; i < 16; i++)
+        for (int k = 0; k < 4; k++) t[i][k] = k == 3 ? 90 : MB::b8(sqrtf(.31f + .19f * cosf(i * 2.4f + k * 2.1f)));
+      return t;
+    }();
+    return mat == M_SHOPWIN ? SHOP : mat == M_SCREEN ? BOARD[(par + 8) >> 4 & 15].data() : nullptr;
+  }
   // The colour as VS_SCENE hands it to the points, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
+  enum Tone : uint8_t {
+    DARK,  // linear, and the bright ones darkened
+    LINEAR,  // of what takes the colour of its piece: only the corner shader knows how bright it is with that
+    AMOUNTS  // the land: no colour but how much of what lies there. Line 4 makes two tiles and a colour of it
+  };
   uint32_t dyed = 0;
-  uint8_t dye[3] = {}, raw = 255;
-  void colour(const GVtx &g, uint8_t mat, uint8_t *to) {
+  uint8_t dye[3] = {}, tone = 255;
+  void colour(const GVtx &g, Tone how, uint8_t *to) {
     static const std::array<float, 256> LIN = [] {
       std::array<float, 256> t;
       for (int i = 0; i < 256; i++) t[i] = powf(i / 255.f, 2.2f);
       return t;
     }();
     const uint32_t c = g.c[0] | g.c[1] << 8 | g.c[2] << 16;
-    const uint8_t land = mat == M_LAND;  // no colour but how much of what lies there. Line 4 makes two tiles and a colour of it
-    if (c != dyed || land != raw) {
-      dyed = c, raw = land;
+    if (c != dyed || how != tone) {
+      dyed = c, tone = how;
       vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
-      if (const float l = (k.x + k.y + k.z) * .33f; land) k = vec3{(float)g.c[0], (float)g.c[1], (float)g.c[2]} / 255;
-      else k *= .94f - .30f * l * sqrtf(l);
+      if (how == AMOUNTS) k = vec3{(float)g.c[0], (float)g.c[1], (float)g.c[2]} / 255;
+      if (const float l = (k.x + k.y + k.z) * .33f; how == DARK) k *= .94f - .30f * l * sqrtf(l);
       dye[0] = MB::b8(sqrtf(k.x)), dye[1] = MB::b8(sqrtf(k.y)), dye[2] = MB::b8(sqrtf(k.z));
     }
     memcpy(to, dye, 3);
   }
-  static bool glows(uint8_t mat, uint8_t par) {  // elsewhere that byte says something else: how a front is put together, which half of a portrait shows, how many centimetres somebody measures round, what hair he has
-    return mat != M_FACADE && mat != M_TREE && !(mat == M_CLOTH && par & 31) && !(mat == M_SKIN && par & 128);
+  // How much it shines by itself. Of some that byte says something else today: which half of a portrait shows, how many centimetres somebody measures round, what hair he has. And of two it does here, for a front
+  // and the land never shine.
+  static uint8_t own(const GVtx &g, uint8_t mat, uint8_t par) {
+    if (mat == M_FACADE) return g.c[3];                                                            // how wide a bay of its windows is, as FS_SCENE has it
+    if (mat == M_LAND) return g.m[1];                                                              // how bright the ground is
+    if (mat == M_TREE || (mat == M_CLOTH && par & 31) || (mat == M_SKIN && par & 128)) return 0;
+    return mat == M_GLOW ? (uint8_t)std::min(255, g.m[2] + 18) : g.m[2];                           // lamps and neon burn even where their byte is nought: with 1.5 in FS_SCENE
   }
   // The four bytes at the end. What they are for stands in section 4 of the design; what is not known yet has a plain value, and the line of section 12 that brings it is named.
   //   picture  the layer of its array: the page of a sign, one of the pictures of leaves, the portrait of a tree. All others: their material, until line 3 has baked the tiles.
@@ -174,12 +200,12 @@ struct Slimmer {
     Slim::Coat o;
     o.n = (g.n & 0x3fffffff) | (most <= 1 ? 3u : most <= 32 ? 0u : 1u) << 30;
     o.uv[0] = (int16_t)lrintf(clampf(u.x * to, -32767, 32767)), o.uv[1] = (int16_t)lrintf(clampf(u.y * to, -32767, 32767));
-    colour(g, l.mat, o.c);
-    o.c[3] = glows(l.mat, l.par) ? g.m[2] : 0;
-    const bool tree = l.mat == M_TREE;
+    const bool tree = l.mat == M_TREE, piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // piece: it takes that colour, as VS_SCENE decides it
+    if (const uint8_t *s = standIn(l.mat, l.par)) memcpy(o.c, s, 4);
+    else colour(g, l.mat == M_LAND ? AMOUNTS : piece ? LINEAR : DARK, o.c), o.c[3] = own(g, l.mat, l.par);
     o.m[0] = k == SIGN ? (uint8_t)l.u : k == LEAF ? l.picture : tree ? l.par : l.mat;
     o.m[1] = k == SIGN ? (uint8_t)((l.par > 127) + (g.m[1] < 174) * 2) : tree ? g.m[1] : l.par;
-    o.m[2] = !copies || (g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF ? 255 : 0;  // as VS_SCENE decides it
+    o.m[2] = !copies || piece ? 255 : 0;
     o.m[3] = 255;
     return o;
   }
@@ -192,13 +218,13 @@ struct Slimmer {
     return make(c, w, l, key);
   }
   int make(const Cooked &c, uint32_t w, const Lie &l, uint64_t key) {
-    if (open.size() == Slim::MANY) return -1;
+    if (open.size() == Slim::MANY && !wide) return -1;
     const GVtx &g = c.v[w];
     const vec3 p = (g.p - zero) * inv;
     const int q[3] = {(int)lrintf(p.x), (int)lrintf(p.y), (int)lrintf(p.z)};
     int a[3], b[3];
     for (int k = 0; k < 3; k++) a[k] = std::min(lo[k], q[k]), b[k] = std::max(hi[k], q[k]);
-    if (std::max(b[0] - a[0], std::max(b[1] - a[1], b[2] - a[2])) > (copies ? Slim::MANY : Slim::REACH)) return -1;
+    if (std::max(b[0] - a[0], std::max(b[1] - a[1], b[2] - a[2])) > (copies ? Slim::MANY : Slim::REACH) && !wide) return -1;
     memcpy(lo, a, sizeof lo), memcpy(hi, b, sizeof hi);
     open.push_back({{q[0], q[1], q[2]}, w, newest[w], key});
     o.v.push_back(coat(g, l));
@@ -235,7 +261,8 @@ struct Slimmer {
     for (size_t k = mine; k < open.size(); k++) newest[open[k].was] = NONE;
     open.clear(), mine = 0, fresh();
   }
-  bool triangle(const Cooked &c, uint32_t t, uint16_t *to) {
+  template <class I>
+  bool triangle(const Cooked &c, uint32_t t, I *to) {
     const uint32_t *w = &c.i[t];
     const Lie l = lie(c.v[w[0]], c.v[w[1]], c.v[w[2]]);
     const uint64_t key = l.all();
@@ -243,12 +270,13 @@ struct Slimmer {
     for (int k = 0; k < 3; k++) {
       const int n = corner(c, w[k], l, key);
       if (n < 0) return drop(had), false;  // the box may stay a little too large: it is no larger than a range may be
-      to[t + k] = (uint16_t)n;
+      to[t + k] = (I)n;
     }
     return true;
   }
   static bool again(const Chunk &q, int l) { return l && q.first[l] == q.first[l - 1] && q.n[l] == q.n[l - 1]; }  // the level before leaves nothing out either: see the end of cook()
-  bool whole(const Cooked &c, const Chunk &q, uint16_t *to) {  // all levels of a piece in the open range, or nothing of it
+  template <class I>
+  bool whole(const Cooked &c, const Chunk &q, I *to) {  // all levels of a piece in the open range, or nothing of it
     const Mark m = mark();
     for (int l = 0; l < LODS; l++)
       for (uint32_t t = q.first[l], e = again(q, l) ? t : t + q.n[l]; t < e; t += 3)
@@ -278,8 +306,7 @@ struct Slimmer {
     o.i.resize(i0 + c.i.size());
     uint16_t *to = o.i.data() + i0;
     auto piece = [&](const Chunk &q) {
-      Slim::Piece p;
-      (Chunk &)p = q;
+      Chunk p = q;
       for (int l = 0; l < LODS; l++) p.first[l] += i0, p.of[l] = (uint16_t)o.r.size();
       return p;
     };
@@ -348,62 +375,95 @@ static Slim slimCrowd(const std::vector<Cooked> &all) {
     }
     for (uint32_t w : c.i) o.i.push_back((uint16_t)(w + v0));
     for (const Chunk &q : c.ch) {
-      Slim::Piece p;
-      (Chunk &)p = q;
-      for (int l = 0; l < LODS; l++) p.first[l] += i0, p.of[l] = 0;
-      o.ch.push_back(p);
+      o.ch.push_back(q);
+      for (uint32_t &f : o.ch.back().first) f += i0;
     }
   }
   o.r.push_back({{0, 0, 0}, {k, k, k}, 0, (uint32_t)o.v.size()});
   return o;
 }
-// Whatever brew() makes anew for every picture: 28 bytes, for the place stays in metres. There is no time to look for equal corners, so all keep their order, and a range is a window of numbers that several
-// pieces share. o keeps its memory. The pull of paint has no room here; only signs would need it, and they are drawn by themselves. A triangle whose corners name different materials (some 350 a picture, where a
-// sleeve ends at a hand) stays as it is: line 12 of section 12 has to keep them apart.
-static void slimBodies(const Cooked &c, Slim &o) {
+// The city from afar, all of which GpuMesh::share() puts into one set of buffers: places in metres and indices of 32 bits, so that neighbours become one call wherever they lie. The places are rounded all the
+// same, as slim() would do it with these steps, or hairlines would open where such a tile lies beside one near by. How far paint comes forward has no room here; the programs know it from the material.
+static Slim loosened(const Cooked &c, vec3 fine) {
   Slimmer s;
-  const size_t nv = c.v.size();
-  o.p.clear(), o.r.clear(), o.ch.clear();
-  o.loose.resize(nv), o.v.resize(nv), o.i.resize(c.i.size());
+  s.wide = true, s.fresh();
+  s.step = fine, s.inv = {1 / fine.x, 1 / fine.y, 1 / fine.z}, s.zero = {0, 0, 0};
+  s.newest.assign(c.v.size(), Slimmer::NONE);
+  s.o.v.reserve(c.v.size() + 64), s.open.reserve(c.v.size() + 64);
+  s.o.wide.resize(c.i.size()), s.o.ch = c.ch;
+  for (const Chunk &q : c.ch) s.whole(c, q, s.o.wide.data());
+  s.o.loose.reserve(s.open.size());
+  for (const Slimmer::Own &e : s.open) s.o.loose.push_back(vec3{(float)e.q[0], (float)e.q[1], (float)e.q[2]} * fine);
+  return std::move(s.o);
+}
+// Takes the old corners away from a mesh that has been cooked and puts the phone's in their place; make: one of the functions above. What the phone's picture does not draw yet is left out, so that nothing of it is
+// kept or sent.
+template <class F>
+static void press(Cooked &c, F make) {
+  if (std::any_of(c.ch.begin(), c.ch.end(), [](const Chunk &q) { return !drawn(q.fam); })) {
+    std::vector<Chunk> was;
+    std::vector<uint32_t> i;
+    for (const Chunk &q : c.ch)
+      if (drawn(q.fam)) was.push_back(q);
+    c.ch = was;
+    for (int l = 0; l < LODS; l++)  // in the same order, or neighbours would no longer join into one call
+      for (size_t k = 0; k < was.size(); k++) {
+        const Chunk &q = was[k];
+        const bool again = Slimmer::again(q, l);
+        c.ch[k].first[l] = again ? c.ch[k].first[l - 1] : (uint32_t)i.size();
+        if (!again) i.insert(i.end(), c.i.begin() + q.first[l], c.i.begin() + q.first[l] + q.n[l]);
+      }
+    c.i.swap(i);
+  }
+  c.slim = std::make_shared<Slim>(make(c));
+  c.ch.swap(c.slim->ch), c.slim->ch.clear(), c.slim->ch.shrink_to_fit();
+  c.v = {}, c.i = {};
+}
+size_t Cooked::bytes() const { return slim ? slim->bytes() : v.size() * sizeof(GVtx) + i.size() * 4; }
+
+// ---- bodies: made anew for every picture by brew(), which sorts their triangles ----
+// Room for the corners of all of them, as they come: there is no time to look for equal ones. So a range is a window of numbers that several bodies share, and small indices do. in: the range of each.
+void Slim::room(const std::vector<const Mesh *> &src) {
+  size_t n = 0;
+  bool small = true;
+  r.clear(), in.clear();
+  for (const Mesh *m : src) {
+    const size_t k = m->v.size();
+    small &= k <= (size_t)MANY;
+    if (r.empty() || n + k - r.back().base > (size_t)MANY) r.push_back({{0, 0, 0}, {1, 1, 1}, (uint32_t)n, 0});
+    r.back().n = (uint32_t)(n + k - r.back().base), in.push_back((uint16_t)(r.size() - 1)), n += k;
+  }
+  loose.resize(n), v.resize(n);
+  if (!small) r.clear(), std::fill(in.begin(), in.end(), (uint16_t)0);  // a single one of more than 65,536 corners: large indices this once
+}
+// The indices of one body, whose first corner has the number v0 in its range, each triangle to where those with its key go: see brew(). at: by key, moves on
+void Slim::sort(const Mesh &m, const std::vector<uint8_t> &key, int sorts, uint32_t *at, uint32_t v0) {
+  for (size_t t = 0; t < key.size(); t++) {
+    if (!drawn((uint8_t)(key[t] % sorts))) continue;
+    uint32_t &k = at[key[t]];
+    for (int j = 0; j < 3; j++, k++)
+      if (wide.empty()) i[k] = (uint16_t)(m.i[t * 3 + j] + v0);
+      else wide[k] = m.i[t * 3 + j] + v0;
+  }
+}
+// The corners of one body. A triangle whose corners name different materials (some 350 a picture, where a sleeve ends at a hand) stays as it is: line 12 of section 12 has to keep them apart.
+static void slimBody(const Mesh &m, vec3 *at, Slim::Coat *to) {
+  static thread_local Slimmer s;
   auto far_ = [](float u) { return (int16_t)(u > 256 * Slimmer::METRES ? 16 : u < -256 * Slimmer::METRES ? -16 : 0); };  // 256 repeats are all that uv can tell, and some of them count from the middle of the city
-  for (size_t k = 0; k < nv; k++) {
-    const GVtx &g = c.v[k];
+  for (size_t k = 0; k < m.v.size(); k++) {
+    const GVtx g = packed(m.v[k]);
     Slimmer::Lie l{0, 0, g.m[0], g.m[3], 0, 0};
     if (const auto kind = Slimmer::kindOf(l.mat, l.par); kind == Slimmer::TILED || kind == Slimmer::GROUND) {
       const vec2 u = Slimmer::across(g, kind);
       l.u = far_(u.x), l.v = far_(u.y);
     }
-    o.loose[k] = g.p, o.v[k] = s.coat(g, l);
+    at[k] = g.p, to[k] = s.coat(g, l);
   }
-  for (const Chunk &q : c.ch) {
-    uint32_t in = Slimmer::NONE, a = q.first[0];  // the range of the piece that is being made, and where it begins
-    auto piece = [&](uint32_t end) {
-      Slim::Piece p;
-      (Chunk &)p = q;
-      for (int l = 0; l < LODS; l++) p.first[l] = a, p.n[l] = end - a, p.of[l] = (uint16_t)in;
-      o.ch.push_back(p), a = end;
-    };
-    for (uint32_t t = a, e = a + q.n[0]; t < e; t += 3) {
-      uint32_t w[3] = {c.i[t], c.i[t + 1], c.i[t + 2]};
-      if (const uint8_t m = c.v[w[2]].m[0]; m == M_SIGN || m == M_LEAF) {  // here the triangle says which page is meant
-        const Slimmer::Lie l = Slimmer::lie(c.v[w[0]], c.v[w[1]], c.v[w[2]]);
-        for (uint32_t k : w) o.v[k] = s.coat(c.v[k], l);
-      }
-      uint32_t lo = std::min(w[0], std::min(w[1], w[2])), hi = std::max(w[0], std::max(w[1], w[2]));
-      if (hi - lo >= (uint32_t)Slim::MANY) {  // nobody makes such a triangle, but if somebody did, it would get corners of its own
-        lo = (uint32_t)o.v.size(), hi = lo + 2;
-        for (int j = 0; j < 3; j++) o.loose.push_back(o.loose[w[j]]), o.v.push_back(Slim::Coat(o.v[w[j]])), w[j] = lo + j;
-      }
-      auto holds = [&](uint32_t k) { return lo >= o.r[k].base && hi < o.r[k].base + Slim::MANY; };
-      uint32_t k = in;
-      if (k == Slimmer::NONE || !holds(k))
-        for (k = 0; k < o.r.size() && !holds(k);) k++;
-      if (k == o.r.size()) o.r.push_back({{0, 0, 0}, {1, 1, 1}, hi < (uint32_t)Slim::MANY ? 0 : lo - std::min(lo, 8192u), 0});  // some room below, for the corners of a body do not come in their order
-      if (k != in && t > a) piece(t);
-      in = k;
-      o.r[k].n = std::max(o.r[k].n, hi + 1 - o.r[k].base);
-      for (int j = 0; j < 3; j++) o.i[t + j] = (uint16_t)(w[j] - o.r[k].base);
-    }
-    if (q.n[0]) piece(q.first[0] + q.n[0]);
+  for (size_t t = 0; t + 2 < m.i.size(); t += 3) {
+    const uint32_t *w = &m.i[t];
+    if (const uint8_t q = m.v[w[2]].m[0]; q != M_SIGN && q != M_LEAF) continue;
+    const GVtx g[3] = {packed(m.v[w[0]]), packed(m.v[w[1]]), packed(m.v[w[2]])};  // here the triangle says which page is meant
+    const Slimmer::Lie l = Slimmer::lie(g[0], g[1], g[2]);
+    for (int j = 0; j < 3; j++) to[w[j]] = s.coat(g[j], l);
   }
 }

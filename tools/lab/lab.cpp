@@ -183,7 +183,7 @@ int main(int n, char **a) {
   snd.begun = strncmp(test->name, "hear", 4) != 0;  // sounds are only made for the tests that record them
   if (const char *t = getenv("LAB_TIER")) R.tier = atoi(t);
   lab::cutShaders();
-  if (!strcmp(a[n > 2 && !strcmp(test->name, "suite") ? 2 : 1], "phone")) lab::watchMeshes();
+  if (!strcmp(a[n > 2 && !strcmp(test->name, "suite") ? 2 : 1], "phone")) setenv("GRIDLOCK_PHONE", "1", 1), lab::watchMeshes();
   game.init();
   front.title = false;
   missions.done = missions.told = (1u << DEF_N) - 1;  // nobody rings while something else is being tried. A test of the story, or a new game, begins at the beginning again

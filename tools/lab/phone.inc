@@ -1,5 +1,5 @@
-// The phone's renderer, as far as it can be tried without a picture. Now: the slim corner (shared/phone_mesh.inc). What slim() makes is unpacked and held against what cook() or brew() has
-// made. What has to come out is worked out here a second time, from what VS_SCENE and FS_SCENE do with a corner today, so that a mistake in one of the two shows.
+// The phone's renderer, as far as it can be tried without a picture: the slim corner (shared/phone_mesh.inc). What slim() makes is unpacked and held against what cook() or brew() has made. What has to come
+// out is worked out here a second time, from what VS_SCENE and FS_SCENE do with a corner today, so that a mistake in one of the two shows.
 //   suite phone     tiles of every kind, all things in copies, whatever moves at six places, the crowd, and meshes made up to be nasty; a few seconds
 //   lab phone       the same for every tile there is, in fifteen seconds, and the table of bytes in docs/reports/phone_renderer.md, 13. LAB_SAY=1 names the tiles that had to be cut
 namespace lab {
@@ -24,16 +24,16 @@ struct Held {  // what came of holding slim corners against others: the worst of
   bool good() const { return place <= .505 && uv <= .52 && colour <= .51 && !way && !bytes && !order && !over && !crack; }
   std::string say() const { return fmt("place off by %.3f steps, uv %.3f, colour %.3f; wrong: %ld directions, %ld bytes, %ld triangles, %ld limits, %ld cracks%s%s", place, uv, colour, way, bytes, order, over, crack, where.empty() ? "" : "; first: ", where.c_str()); }
 };
-enum Form { STILL, COPIES, BODIES, CROWD };
+enum Form { STILL, COPIES, BODIES, CROWD, LOOSE };  // LOOSE: the city from afar, places in metres
 
 // ---- what a corner has to say ----
 static bool among(int m, std::initializer_list<int> l) { return std::find(l.begin(), l.end(), m) != l.end(); }
 static bool byPlace(int m) { return among(m, {M_ASPHALT, M_PAINT, M_SIDEWALK, M_PAVER, M_GRASS, M_ROCK, M_EARTH, M_WATER, M_RIVER}); }                      // FS_SCENE takes vP.xz and no uv
 static bool byItself(const uint8_t *m) { return among(m[0], {M_SCREEN, M_SKIN, M_FUR, M_LAND, M_TREE}) || (m[0] == M_CLOTH && m[3] % 32); }                // uv is no pattern of metres
-static double colourOff(const GVtx &g, bool land, const uint8_t *c) {  // steps by which the root that is stored misses it
+static double colourOff(const GVtx &g, bool land, bool dyed, const uint8_t *c) {  // steps by which the root that is stored misses it. dyed: the colour of its piece comes to it, and only then VS_SCENE darkens it
   double k[3], worst = 0;
   for (int i = 0; i < 3; i++) k[i] = land ? g.c[i] / 255. : pow(g.c[i] / 255., 2.2);
-  const double dark = land ? 1 : .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5);
+  const double dark = land || dyed ? 1 : .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5);
   for (int i = 0; i < 3; i++) worst = std::max(worst, fabs(sqrt(k[i] * dark) * 255 - c[i]));
   return worst;
 }
@@ -41,6 +41,9 @@ static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byt
   if (among(mat, {M_FACADE, M_TREE})) return false;
   if (mat == M_CLOTH && par % 32) return false;
   return mat != M_SKIN || par < 128;
+}
+static int byteOfLight(const GVtx &g, int mat, int par) {  // and where another byte has its place in the slim corner
+  return mat == M_FACADE ? g.c[3] : mat == M_LAND ? g.m[1] : mat == M_SHOPWIN ? 56 : mat == M_SCREEN ? 90 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
 }
 // The three corners of one triangle: uv, and the bytes that hang on the whole triangle. m: its material; vId is flat, so it comes from the last corner
 static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], Held &h, std::map<std::pair<int, int>, int> &turned, const std::string &name) {
@@ -111,9 +114,11 @@ struct Spots {  // where every place of before lies now: one place, one answer
     return !memcmp(&q.first->second, &is, sizeof is);
   }
 };
-// Holds the pieces of s from ch0 on, made of c, against it, and returns the first one that belongs to the next mesh. others: what lies where in other meshes; shared: which places have to agree with them
-static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std::string &name, size_t ch0 = 0, Spots *others = nullptr, const std::function<bool(vec3)> &shared = {}) {
+// Holds the pieces of s from ch0 on, made of c, against it, and returns the first one that belongs to the next mesh. others: what lies where in other meshes; shared: which places have to agree with them. grid: the
+// steps on which places in metres have been rounded
+static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std::string &name, size_t ch0 = 0, Spots *others = nullptr, const std::function<bool(vec3)> &shared = {}, vec3 grid = {1, 1, 1}) {
   const size_t i0 = c.ch.empty() || ch0 >= s.ch.size() ? 0 : s.ch[ch0].first[0] - c.ch[0].first[0];
+  const Slim::Range whole{{0, 0, 0}, grid, 0, (uint32_t)s.v.size()};  // where there are no ranges
   std::vector<uint32_t> of(s.v.size(), ~0u);  // which old corner each new one has been held against
   std::vector<uint16_t> as(s.v.size());
   std::vector<char> used(s.r.size());
@@ -125,7 +130,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     of[n] = w, as[n] = (uint16_t)(m << 8 | par);
     const GVtx &g = c.v[w];
     const Slim::Coat &q = s.v[n];
-    const vec3 at = form == BODIES ? r.at + r.step * s.loose[n] : Slim::place(r, s.p[n]), d = at - g.p;
+    const vec3 at = s.p.empty() ? s.loose[n] : Slim::place(r, s.p[n]), d = at - g.p;
     // Rounding alone is half a step. The step of a thing in copies is no power of two, so there the sums themselves miss by a part in eight million
     for (const auto &e : {std::make_pair(d.x, std::make_pair(r.step.x, g.p.x)), std::make_pair(d.y, std::make_pair(r.step.y, g.p.y)), std::make_pair(d.z, std::make_pair(r.step.z, g.p.z))}) {
       const double o = std::max(0., fabs((double)e.first) - (form == COPIES ? fabs(e.second.second) * 1.2e-7 : 0));
@@ -137,12 +142,13 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     const vec3 way = Slim::way(q);
     for (const auto &e : {std::make_pair(way.x, 0), std::make_pair(way.y, 10), std::make_pair(way.z, 20)})
       if (fabsf(e.first - std::max(-1.f, ((int)(g.n >> e.second & 1023) ^ 512) / 511.f - 512 / 511.f)) > 1e-5f) h.wrong(h.way, name + ": the way it faces, unpacked");
-    h.colour = std::max(h.colour, colourOff(g, m == M_LAND, q.c));
-    if (q.c[3] != (lights(m, par) ? g.m[2] : 0)) h.wrong(h.bytes, fmt("%s: own light %d of material %d, %d, where the byte says %d", name.c_str(), q.c[3], m, par, g.m[2]));
+    const bool copies = form == COPIES || form == CROWD, dyed = copies && (among(m, {M_CARPAINT, M_LEAF}) || (g.c[3] < 128 && m != M_FACADE));  // VS_SCENE: who takes the colour of the piece
+    if (!among(m, {M_SHOPWIN, M_SCREEN})) h.colour = std::max(h.colour, colourOff(g, m == M_LAND, dyed, q.c));
+    else if (*std::min_element(q.c, q.c + 3) > 200) h.wrong(h.bytes, fmt("%s: material %d has no colour of its own", name.c_str(), m));  // today FS_SCENE paints what is in there
+    if (q.c[3] != byteOfLight(g, m, par)) h.wrong(h.bytes, fmt("%s: own light %d of material %d, %d, where the byte says %d", name.c_str(), q.c[3], m, par, g.m[2]));
     if (!among(m, {M_SIGN, M_LEAF}) && (m == M_TREE ? q.m[0] != par || q.m[1] != g.m[1] : q.m[0] != m || q.m[1] != par)) h.wrong(h.bytes, fmt("%s: material %d, %d has become %d, %d", name.c_str(), m, par, q.m[0], q.m[1]));
-    const bool dyed = form != COPIES && form != CROWD ? true : among(m, {M_CARPAINT, M_LEAF}) || (g.c[3] < 128 && m != M_FACADE);  // VS_SCENE: who takes the colour of the piece
-    if (q.m[2] != (dyed ? 255 : 0) || q.m[3] != 255) h.wrong(h.bytes, fmt("%s: share or shade of material %d", name.c_str(), m));
-    if (form != BODIES && Slim::pull(s.p[n]) != (form != CROWD && among(m, {M_PAINT, M_SIGN, M_LEAF}) ? 1.f : 0.f)) h.wrong(h.bytes, fmt("%s: how far material %d comes forward", name.c_str(), m));
+    if (q.m[2] != (dyed || !copies ? 255 : 0) || q.m[3] != 255) h.wrong(h.bytes, fmt("%s: share or shade of material %d", name.c_str(), m));
+    if (!s.p.empty() && Slim::pull(s.p[n]) != (form != CROWD && among(m, {M_PAINT, M_SIGN, M_LEAF}) ? 1.f : 0.f)) h.wrong(h.bytes, fmt("%s: how far material %d comes forward", name.c_str(), m));
   };
   size_t k = ch0;
   std::vector<std::pair<uint32_t, uint32_t>> joined[2];  // of each family: where the last call ends, and its range
@@ -157,14 +163,16 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
           h.wrong(h.order, fmt("%s: level %d of a piece breaks off", name.c_str(), l));
           break;
         }
-        const Slim::Piece &p = s.ch[j];
+        const Chunk &p = s.ch[j];
         e = std::max(e, j + 1);
-        if (p.of[l] >= s.r.size() || p.fam != q.fam || p.ring != q.ring || memcmp(&p.c, &q.c, sizeof q.c) || memcmp(&p.h, &q.h, sizeof q.h)) {
+        auto inside = [&](vec3 a, vec3 b) { return fabsf(p.c.x - q.c.x) <= a.x - b.x + 1e-3f && fabsf(p.c.y - q.c.y) <= a.y - b.y + 1e-3f && fabsf(p.c.z - q.c.z) <= a.z - b.z + 1e-3f; };
+        const bool box = form == BODIES ? inside(q.h, p.h) : !memcmp(&p.c, &q.c, sizeof q.c) && !memcmp(&p.h, &q.h, sizeof q.h);  // of bodies each range has a box of its own
+        if (p.of[l] >= std::max<size_t>(1, s.r.size()) || p.fam != q.fam || p.ring != q.ring || !box) {
           h.wrong(h.order, name + ": a piece without its range, its family or its box");
           break;
         }
-        const Slim::Range &r = s.r[p.of[l]];
-        used[p.of[l]] = 1;
+        const Slim::Range &r = s.r.empty() ? whole : s.r[p.of[l]];
+        if (!s.r.empty()) used[p.of[l]] = 1;
         if (!l) {
           const uint32_t was = joined[0].empty() || fam != q.fam ? ~0u : joined[0].back().first;
           if (j == k && was != q.first[0]) h.calls[0]++;
@@ -178,7 +186,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
           bool ok = true;
           const uint8_t *last = c.v[c.i[at + t + 2]].m;
           for (int j = 0; j < 3; j++) {
-            const uint32_t w = c.i[at + t + j], n = s.i[at + i0 + t + j];
+            const uint32_t w = c.i[at + t + j], n = s.wide.empty() ? s.i[at + i0 + t + j] : s.wide[at + i0 + t + j];
             const uint8_t *m = form == BODIES || form == CROWD ? c.v[w].m : last;  // there no corner is made twice
             if (n >= r.n || r.base + n >= s.v.size()) {
               h.wrong(h.over, name + ": an index beyond its range"), ok = false;
@@ -188,7 +196,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
           }
           if (!ok) break;
           const bool one = !memcmp(&g[0]->m[3], &g[2]->m[3], 1) && !memcmp(&g[1]->m[3], &g[2]->m[3], 1) && g[0]->m[0] == g[2]->m[0] && g[1]->m[0] == g[2]->m[0];
-          if (one || form == STILL || form == COPIES) holdTriangle(g, v, h, turned, name);
+          if (one || (form != BODIES && form != CROWD)) holdTriangle(g, v, h, turned, name);
           h.tris++, h.mixed += !one && !l;
         }
         at += p.n[l];
@@ -215,17 +223,33 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
   return k;
 }
 // ---- what there is to try ----
+static void weigh(const Cooked &c, const Slim &s, Held &h) { h.was[0] = c.v.size() * sizeof(GVtx), h.was[1] = c.i.size() * 4, h.is[1] = s.i.size() * 2 + s.wide.size() * 4, h.is[0] = s.bytes() - h.is[1]; }
 static Held tried(const Cooked &c, Form form, const std::string &name, double cooked, vec3 fine = {Slim::FINE, Slim::FINE, Slim::FINE}, Spots *others = nullptr, const std::function<bool(vec3)> &shared = {}) {
   Held h;
-  static thread_local Slim body;
   const double a = busy();
-  Slim s;
-  if (form == BODIES) slimBodies(c, body);
-  else s = form == COPIES ? slimCopies(c) : slim(c, fine);
+  const Slim s = form == COPIES ? slimCopies(c) : form == LOOSE ? loosened(c, fine) : slim(c, fine);
   h.slim = busy() - a, h.cook = cooked;
-  const Slim &q = form == BODIES ? body : s;
-  if (hold(c, q, form, h, name, 0, others, shared) != q.ch.size() || q.i.size() != c.i.size()) h.wrong(h.order, name + ": pieces or indices that belong to nobody");
-  h.was[0] = c.v.size() * sizeof(GVtx), h.was[1] = c.i.size() * 4, h.is[1] = q.i.size() * 2, h.is[0] = q.bytes() - h.is[1];
+  if (hold(c, s, form, h, name, 0, others, shared, fine) != s.ch.size() || s.i.size() + s.wide.size() != c.i.size()) h.wrong(h.order, name + ": pieces or indices that belong to nobody");
+  if (form == COPIES && s.r.size() > 1) h.wrong(h.over, name + ": a thing in copies has to be one range");  // it is drawn without a base
+  weigh(c, s, h);
+  return h;
+}
+// Bodies have no old mesh any more that the new one is made of: brew() makes either from the same parts
+static Held triedBodies(const GpuMesh::Bodies &of, const std::string &name) {
+  Held h;
+  static Cooked was, is;
+  static Slim s;
+  const double a = busy();
+  brew(of, nullptr, was);
+  const double b = busy();
+  brew(of, nullptr, is, &s);
+  h.slim = busy() - b, h.cook = b - a;
+  size_t left = 0;
+  for (const Chunk &q : was.ch) left += ::drawn(q.fam) ? 0 : q.n[0];
+  was.ch.erase(std::remove_if(was.ch.begin(), was.ch.end(), [](const Chunk &q) { return !::drawn(q.fam); }), was.ch.end());  // what the phone does not draw yet
+  s.ch = is.ch;
+  if (hold(was, s, BODIES, h, name) != s.ch.size() || s.i.size() + s.wide.size() + left != was.i.size()) h.wrong(h.order, name + ": pieces or indices that belong to nobody");
+  weigh(was, s, h);
   return h;
 }
 enum Look_ { NEAR_, PANES, AFAR };
@@ -236,13 +260,14 @@ static Held tileHeld(const Tile &t, Look_ look, Spots *others = nullptr, const s
   const Mesh &m = look == PANES ? k.glass : k.mesh;
   const double a = busy();
   const Cooked c = cook(m, look == PANES ? 32 : look == NEAR_ ? t.kind == TK_HILL ? 40 : 16 : among(t.kind, {TK_HILL, TK_RIDGE, TK_MASSIF, TK_OUTER}) ? 960 : 128);  // as World::prepare, run and init do it
-  return tried(c, STILL, fmt("%s, tile %d%s", KINDS[t.kind], t.id, look == AFAR ? " from afar" : look == PANES ? ", panes" : ""), busy() - a, look == AFAR ? World::steps(t.kind) : vec3{Slim::FINE, Slim::FINE, Slim::FINE}, others, shared);
+  return tried(c, look == AFAR && t.kind != TK_HILL ? LOOSE : STILL, fmt("%s, tile %d%s", KINDS[t.kind], t.id, look == AFAR ? " from afar" : look == PANES ? ", panes" : ""), busy() - a, look == AFAR ? World::steps(t.kind) : vec3{Slim::FINE, Slim::FINE, Slim::FINE}, others, shared);  // the hills from afar come one by one as he goes, all others at the start: World::run, init
 }
 static Held heldCopies, heldBodies;  // what has gone through GpuMesh::shown
 static void watchMeshes() {          // before the game starts: everything it sends in copies, and from then on whatever moves
-  GpuMesh::shown = [](const Cooked &c, bool moves) {
+  GpuMesh::shown = [](const Cooked &c, const GpuMesh::Bodies *of) {
     static int n = 0;
-    (moves ? heldBodies : heldCopies).add(tried(c, moves ? BODIES : COPIES, fmt("%s %d", moves ? "picture" : "thing", n++), 0));
+    if (of) heldBodies.add(triedBodies(*of, fmt("picture %d", n++)));
+    else heldCopies.add(tried(c, COPIES, fmt("thing %d", n++), 0));
   };
 }
 static void bodiesAt(const char *name) {
@@ -302,40 +327,6 @@ static std::vector<const Tile *> tilesAround(vec3 p, float r) {
     if (!World::distant(t->kind) && t->dist(p) < r) o.push_back(t.get());
   return o;
 }
-// The whole city from afar in one pair of buffers, as GpuMesh::share() does it: how many calls it takes at its coarsest when neighbours in one range are drawn together. In the order of the list, and with the
-// tiles sorted into squares, so that a range holds what lies together
-static void farCalls() {
-  std::vector<Cooked> c(W.tile.size());
-  parallel((int)c.size(), [&](int i) {
-    const TileKind kind = W.tile[i]->kind;
-    if (kind == TK_HILL) return;  // only made when he comes near
-    Kit k;
-    World::buildFar(*W.tile[i], k), c[i] = cook(k.mesh, among(kind, {TK_RIDGE, TK_MASSIF, TK_OUTER}) ? 960 : 128);
-  });
-  for (float side : {0.f, 1000.f, 700.f, 500.f}) {
-    std::vector<std::pair<uint64_t, int>> order;
-    for (size_t i = 0; i < c.size(); i++) {
-      const Tile &t = *W.tile[i];
-      const vec3 s = World::steps(t.kind);
-      order.push_back({side ? (uint64_t)(s.x * 256) << 40 | (uint64_t)(((t.x0 + t.x1) / 2 + 1e4f) / side) << 20 | (uint64_t)(((t.z0 + t.z1) / 2 + 1e4f) / side) : i, (int)i});
-    }
-    std::sort(order.begin(), order.end());
-    Slimmer all;
-    uint64_t last = 0;
-    for (auto &q : order) {
-      if (side && q.first != last && all.open.size() > (size_t)Slim::MANY / 2) all.close();  // the next square begins a range of its own if this one is half full
-      last = q.first, all.add(c[q.second], World::steps(W.tile[q.second]->kind));
-    }
-    const Slim s = all.done();
-    int calls = 0;
-    for (int f = 0; f < FM_N; f++) {
-      int in = -1;
-      for (auto &p : s.ch)
-        if (p.fam == f && p.n[LODS - 1]) calls += p.of[LODS - 1] != in, in = p.of[LODS - 1];
-    }
-    printf("the whole city from afar, %s: %zu ranges, %d calls at its coarsest\n", side ? fmt("by squares of %.0f m", side).c_str() : "in the order of the list", s.r.size(), calls);
-  }
-}
 // lab phone: every tile, and the table
 static void phoneTable() {
   tapGl();
@@ -372,6 +363,5 @@ static void phoneTable() {
            100. * (h.is[0] + h.is[1]) / std::max<size_t>(1, h.was[0] + h.was[1]), h.ranges, h.more, h.pieces, h.calls[0], h.calls[1], h.slim, h.cook ? 100 * h.slim / h.cook : 0);
     if (!h.good()) printf("    NOT GOOD: %s\n", h.say().c_str());
   }
-  farCalls();
 }
 }  // namespace lab
