@@ -454,13 +454,13 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
 | governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
 | OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
-| start | on the lab's machine 3.5 to 7.4 s with the new picture, 11.3 to 30 with the old one [measured there, some twenty starts each]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 9.9 s and 85 to 131 [four starts each]. What it is on a phone nobody knows |
+| start | on the lab's machine 3.5 to 7.4 s with the new picture, 11.3 to 30 with the old one [measured there, some twenty starts each]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 12.2 s and 85 to 170 [six and eight starts]. What it is on a phone nobody knows |
 
 | Decided differently from the order | Why |
 |---|---|
 | "without bodies and cars" are two pieces | bodies are made anew in every picture and things in copies are not: line 12 wants to know them apart |
 | a picture of eight by eight points for the corners alone, not triangles that are turned away | a driver may drop a call of which no side shows, and then nothing is measured |
-| no idle chip instead of a guess | the bare picture may be quicker than the processor makes it. Without the load its milliseconds would be those of the processor |
+| THE GAME AS IT IS weighs the new picture behind a load as well | it may be quicker than the processor makes it. A chip with time to spare slows down, and its milliseconds would be those of the processor |
 | *Cost of a picture* in OPTIONS works on phones and on Windows | it never did, only on the Mac: whoever looks round with the new picture sees pictures a second, the slowest, the processor and the rung, and a picture of the screen has them in it |
 
 Whose the triangles are, and how often a point is painted for each one that is seen [C, `lab counts`, 2400x1080 at 80 %; what the chip leaves out by itself is not in it]:
@@ -481,10 +481,11 @@ The tests were tried with mistakes put into the sources, each found by its own p
 - **Whatever is drawn belongs to one of the pieces** (`Pocket::Less`): `suite pieces` holds that near + from afar + bodies + copies + sky are all triangles and all calls of the main pass. The crowd and the trees from afar need a place there, and what is cut out has its programs in `Pocket::single()` as well.
 - `phone.sh` holds the paused picture before the screen was taken away against the one after, point for point. What moves by the clock of the program and not by that of the game breaks it.
 - The first picture is read back once at the start. Whoever lets it begin black has to lift that in `Game::proof()`.
+- On OpenGL ES 3.1 a base moves the places 0 to 4 of a vertex array and no others (`Shape` in `es.cpp`). What is drawn with a base has its corners there, and there only.
 - **Two passes are a promise the suite holds** (`suite phone`): whatever turns to another target between them is a third. What has to be drawn into a texture goes before the main pass, as one small job.
 - `Slimmer::coat()` keeps the paint of the corner before, and `slimBody()` works it out once for a whole run. What asks for more than the eight bytes of colour, light and material and for its `Lie` (fronts and the ground of the hills do) has to say so where `dress()` returns; `suite phone` makes every corner once more by itself and finds it.
 - Bodies are one box each, and have no rings of shadow maps: line 4 decides whether `brew()` has to sort them by map again.
-- The whole suite with `GRIDLOCK_PHONE=1` keeps every limit but for these: `fair` (the crowd is not made, 2c), `bench` and `looks` (pieces of the PC's renderer, 2d), and one of `zoo` that Low breaks without the switch too, and did before: two cats 36 m from a shot run two metres and stop.
+- The whole suite with `GRIDLOCK_PHONE=1 LAB_SEE=1` keeps every limit but for these: `ground` (it looks for patterns, line 4), `fair` (the crowd is not made, 2c), and one of `zoo` that Low breaks without the switch too, and did before: two cats 36 m from a shot run two metres and stop. `bench` and `looks` are about the PC's renderer and play with that whatever is said; `pieces` is the speed test with this one.
 - `Kin` (`kinOf`, `drawn`, `sortOf`) is the list of what is drawn and by which program; what is not `drawn()` is thrown away when the mesh is cooked, so it costs nothing. The crowd, trees from afar and panes begin there.
 - **Trees from afar:** `Flora::init` skips `sit()`, which draws the old corners (`GVtx`) into the portraits; it has to read `Slim`, or be given the meshes before `press()`. `R.port` is not made.
 - **The crowd:** `slimCrowd` is ready and tested, `Extras::due()` and `make()` do nothing on this path, `folkTex` is not made. A piece has 60 bytes (`InstP`), three of them free; two moments and how much of the second need six.
