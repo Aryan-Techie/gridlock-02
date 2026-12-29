@@ -61,14 +61,15 @@ KINDS = 'begin|offers|lost|place|cpu|work|pass|passes|without|costs|whole|weight
 def read(path):
     """The tests in a file. A log holds one, a text from the clipboard as many as went into it."""
     out = [Run(path)]
-    before = []  # which extensions there are is told before the first line of a test in the log
     for l in open(path, encoding='utf-8', errors='replace'):
         r = out[-1]
         if l.startswith('heat '):
             r.heat.append(l[5:].strip())
         if m := re.match(r'meminfo +([.A-Za-z][.A-Za-z ]*?):? +(\d+)', l):  # what the system thinks the program takes, in kilobytes
             r.system.setdefault(m[1], int(m[2]) / 1000)
-        m = re.search(r'BENCH (\w+) (.*)', l) or re.match(r'(%s)( .*)$' % KINDS, l)
+        m = re.search(r'BENCH (\w+) (.*)', l)
+        if not m and (r.begin or l.startswith('begin ')):  # without BENCH only what stands behind the first line of a test: other tables have lines that begin with "place" too
+            m = re.match(r'(%s)( .*)$' % KINDS, l)
         if not m:
             continue
         if m[1] == 'begin' and r.begin:
@@ -173,7 +174,8 @@ def show(runs, old):
     if parts:
         print('\nmilliseconds of the graphics chip that a picture is quicker without a part, or done otherwise; with a minus it is slower (± between the rounds)')
         key = lambda p: -mean([float(now.part[n][p]['chip']) for n in places if p in now.part[n]] or [0])
-        rows = [['everything'] + ['%.1f' % float(now.whole[n]['chip']) if n in now.whole else '' for n in places]]
+        own = lambda w: float(w['chip']) - float(w.get('load', 0))  # as on the phone's page: without the work that kept the chip awake
+        rows = [['everything'] + ['%.1f' % own(now.whole[n]) if n in now.whole else '' for n in places]]
         for p in sorted(parts, key=key):
             rows.append([p] + ['%.1f ±%.1f' % (mean([float(r.part[n][p]['chip']) for r in runs if n in r.part and p in r.part[n]]), float(now.part[n][p]['spread'])) if p in now.part[n] else '' for n in places])
         table(['part'] + places, rows)
