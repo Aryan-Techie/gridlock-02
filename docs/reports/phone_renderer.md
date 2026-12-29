@@ -454,7 +454,7 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
 | governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
 | OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
-| start | on the lab's machine 5.6 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, five and seven starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator 9.7 and 87 s. What it is on a phone nobody knows |
+| start | on the lab's machine 3.8 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, seven and ten starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator 9.7 and 87 s. What it is on a phone nobody knows |
 
 | Decided differently from the order | Why |
 |---|---|
@@ -474,6 +474,8 @@ Whose the triangles are, and how often a point is painted for each one that is s
 | chased | 40,000 | 100,000 | 32,000 | **165,000** | 32,000 | 1.8 |
 | the Mud Bowl | 95,000 | **779,000** | 20,000 | 35,000 | 103,000 | 2.7 |
 | the river front | 12,000 | **217,000** | 19,000 | 9,000 | 10,000 | 1.4 |
+
+The tests were tried with mistakes put into the sources, each found by its own part of the suite: a start that has died is not looked at (`bench`), a target for every rung (`phone`), a piece that is not given back (`pieces`), a call that keeps the base of the one before it (`bare`). `phone.sh` finds the first two as well.
 
 **What part 2c has to know**
 - **Whatever is drawn belongs to one of the pieces** (`Pocket::Less`): `suite pieces` holds that near + from afar + bodies + copies + sky are all triangles and all calls of the main pass. The crowd and the trees from afar need a place there, and what is cut out has its programs in `Pocket::single()` as well.

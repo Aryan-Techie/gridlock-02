@@ -4,21 +4,23 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 
 ---
 
-**What this is for.** The new way of drawing has its first picture. It is bare, and that is on purpose: there are no shadows, no street lamps and headlights, no rain and wet streets, no smoke, no glass and reflections, no bricks and patterns on the walls, no crowd in the stands, no trees far away. All that comes next, one thing after the other. Before we build it on this picture, your phone has to say how quick the bare picture is. Everything else is the whole game. Nothing you have saved is changed. It takes about ten minutes.
+**What this is for.** The new way of drawing has its first picture. It is bare, and that is on purpose: there are no shadows, no street lamps and headlights, no rain and wet streets, no smoke, no glass and reflections, no bricks and patterns on the walls, no crowd in the stands, no trees far away. All that comes next, one thing after the other. Before we build it on this picture, your phone has to say how quick the bare picture is. Everything else is the whole game, and nothing you have saved is changed. It takes about ten minutes.
 
-**1. Install the app** over the old one and start it: [LINK]. Sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page it must say **BUILT [DATE]**.
+**1. Install the app** over the old one and start it: [LINK]. Sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page it must say **BUILT [DATE]**. If it says something else, or if Android refuses to install it, stop and tell me; do not remove the old app, that would delete what you have saved.
 
-**2. Choose the new picture.** Open **OPTIONS**. Tap *Cost of a picture* until it says **SHOWN**, then *Picture* until it says **NEW PICTURE**. Go back, tap **QUIT**, and open the game again. Now the title page says **NEW PICTURE** at the bottom right. If the game closes by itself while it loads, open it once more: it then takes the old picture and says so. In that case do only step 5 and tell me.
+**2. Choose the new picture.** Open **OPTIONS**. Tap *Cost of a picture* until it says **SHOWN**, then *Picture* until it says **NEW PICTURE**. Go back, tap **QUIT**, and open the game again. Now the title page says **NEW PICTURE** at the bottom right. If the game closes by itself, open it once more: it then takes the old picture and says so. In that case leave out steps 3 and 4.
 
-**3. Look round,** a minute in the street by day and a minute in Times Square at night. The time of day is in OPTIONS. Walk, drive, turn the view quickly. When you stand in Times Square at night, take **one screenshot**; the small line at the top must be in it.
+**3. Let the phone measure first, while it is cool.** Charger off, other apps closed. Open **OPTIONS**, **Speed test**, and tap **THE GAME AS IT IS**. When the page with the numbers stands there, tap DONE and then **WHAT EACH PIECE COSTS**. Do not touch the phone meanwhile; both together take about three minutes, and the picture looks odd in between.
 
-**4. Let the phone measure.** Charger off, other apps closed, and let it lie for three minutes. Then go to the title page (QUIT, open again), **OPTIONS**, **Speed test**, and tap **THE GAME AS IT IS**. When the page with the numbers stands there, tap DONE and then **WHAT EACH PIECE COSTS**. Do not touch the phone meanwhile; both together take about three minutes, and the picture looks odd in between.
+**4. Look round,** a minute in the street by day and a minute in Times Square at night. Times Square is marked on the map, the time of day is in OPTIONS. Walk, drive, turn the view quickly. When you stand in Times Square at night, take **one screenshot**; the small line at the top must be in it.
 
-**5. The same once with the old picture.** OPTIONS, *Picture*: **OLD PICTURE**, QUIT, open the game again, OPTIONS, Speed test, **THE GAME AS IT IS**. Then tap **COPY THE RESULTS** and paste the text into a message to me, together with the screenshot. The text holds all three tests.
+**5. Measure once more with the old picture.** OPTIONS, *Picture*: **OLD PICTURE**, QUIT, open the game again, OPTIONS, Speed test, **THE GAME AS IT IS**. Then tap **COPY THE RESULTS** and paste the text into a message to me, together with the screenshot. The text holds all three tests.
 
 **Two questions.**
-- Did the new picture move evenly in step 3, or did it stutter? If it did: always, or only when you drove or turned quickly?
+- Did the new picture move evenly in step 4, or did it stutter? If it did: always, or only when you drove or turned quickly?
 - Did anything look broken, beside what is missing on purpose: holes in houses, flickering, stripes, black areas, colours that jump?
+
+If a test stops or the game closes, start it again and still tap COPY THE RESULTS: the text says how far it came.
 
 ---
 
@@ -32,6 +34,7 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 | THE GAME AS IT IS, old picture | 1 to 1.5 | the same phone on the same day; and whether it is in the state of 27 December (street 9.4 to 11.5 a second, Times Square 9.8 to 11.0) |
 | Screenshot | - | pictures a second in play, with the governor and the beat of the screen; the rung it has settled on; what a real driver makes of the new picture |
 
+- It measures before he looks round, for then it is cool and he need not wait until it is; the screenshot shows what the governor makes of it when it has become warm.
 - Read it with `python3 tools/phone/bench.py pasted.txt`: every test begins with which picture it was. `CAREFUL` there means that the chip had to wait for the processor in spite of the load, and that its milliseconds are too many.
 - `fell="..."` in the first line of a test: the new picture had not got through a start before, and how far it came: a step of loading, or the name of a shader with what the driver said about it.
 
@@ -49,6 +52,7 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 
 - So the chip alone could make 90 to 200 pictures a second of it, and **the processor is the limit everywhere**: about 80 a second in the street (75 to 95), if its own work is 92 % of today's [counted in the lab] and half the calls save half of what they cost. In play the governor stops at 60.
 - Pieces in the street, ms (Times Square; Mud Bowl), for 6, 10 and 18 cycles a triangle: `twice` +2.0, +3.3, +5.9 (2.1, 3.5, 6.3; 4.7, 7.9, 14.2). `afar` -.5, -.8, -1.4 (.4, .6, 1.1; 4.5, 7.4, 13.4). `copies` -.6, -1.1, -1.9 (1.3, 2.2, 4.0; .2, .3, .6). `lines100` +.5, `lines58` -.5, whatever a triangle costs. `one`: nobody knows, 0 to 1.
+- `twice` at the Mud Bowl are 1.8 million triangles. If it is far above its forecast there while the street fits, then the lists of what lies in each tile have outgrown their memory and the chip has drawn the picture in several goes, and that is not the price of a triangle.
 - A bare picture is no promise. The design expects 6.6 Mcycles for the finished street with 130 thousand triangles; the bare one takes 7.0 with 401 thousand. What triangles save, materials, shadows and lamps will use.
 
 **Which way it turns**
