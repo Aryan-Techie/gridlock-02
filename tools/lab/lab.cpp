@@ -3,6 +3,7 @@
 #include "../../gridlock.cpp"
 #include <list>
 #include <map>
+#include <numeric>
 #include <set>
 #include "screen.inc"
 #include "tests.inc"
@@ -149,6 +150,7 @@ static const struct Test {
     {"portraits", "", true, [](const Args &) { return portraits(), 0; }},
     {"plants", "[hour]", true, [](const Args &q) { return plants(q.num(2, 15)), 0; }},
     {"cost", "[place]", false, [](const Args &q) { return cost(q.word(2)), 0; }},
+    {"counts", "", true, [](const Args &) { return phoneCounts(), 0; }},
     {"phone", "", false, [](const Args &) { return phoneTable(), 0; }},
     {"sizes", "[place]", false, [](const Args &q) {
        if (!q.word(2)) return sizes(), 0;
