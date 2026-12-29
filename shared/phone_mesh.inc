@@ -162,7 +162,7 @@ struct Slimmer {
     static const std::array<std::array<uint8_t, 4>, 16> BOARD = [] {
       std::array<std::array<uint8_t, 4>, 16> t;
       for (int i = 0; i < 16; i++)
-        for (int k = 0; k < 4; k++) t[i][k] = k == 3 ? 40 : MB::b8(sqrtf(.12f + .10f * cosf(i * 2.4f + k * 2.1f)));
+        for (int k = 0; k < 4; k++) t[i][k] = k == 3 ? 40 : MB::b8(sqrtf(.12f + .06f * cosf(i * 2.4f + k * 2.1f)));
       return t;
     }();
     return mat == M_SHOPWIN ? SHOP : mat == M_SCREEN ? BOARD[(par + 8) >> 4 & 15].data() : nullptr;
