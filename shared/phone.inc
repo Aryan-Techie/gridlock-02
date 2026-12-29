@@ -32,11 +32,11 @@ static struct Pocket {
   struct Shader : Prog {
     GLint at = -1, step = -1;  // where the origin and the step of a range go
   };
-  Shader plain[HOWS], land[2], front[2], cut[HOWS], sky, last;
+  Shader plain[HOWS], front[2], cut[HOWS], sky, last;
   std::vector<std::pair<std::string, GLuint>> names;  // of all of them, for whoever counts what they do
   struct Day {  // the block of this name in phone_glsl.inc, which says what everything is
     mat4 vp;
-    vec4 eye, sun, sunC, up, down, side, back, glow, haze, hazeD, pane, bulb, sky[6];
+    vec4 eye, sun, sunC, mean, up, side, back, glow, haze, hazeD, pane, bulb, sky[6];
   } day;
   GLuint ubo = 0, fence = 0, domeVao = 0;
   int domeN = 0;
@@ -118,7 +118,7 @@ static struct Pocket {
     for (int k = 0; k < HOWS; k++) {
       plain[k] = made(std::string("phone plain") + NAME[k], VS_PLAIN, FS_PLAIN, HOW[k]);
       cut[k] = made(std::string("phone cut") + NAME[k], VS_CUT, FS_CUT, HOW[k] + one);
-      if (k < COPIES) land[k] = made(std::string("phone land") + NAME[k], VS_PLAIN, FS_PLAIN, std::string(HOW[k]) + "#define LAND\n"), front[k] = made(std::string("phone front") + NAME[k], VS_FRONT, FS_FRONT, HOW[k]);
+      if (k < COPIES) front[k] = made(std::string("phone front") + NAME[k], VS_FRONT, FS_FRONT, HOW[k]);  // things in copies have hardly a window: theirs are plain
       show(.1f + .1f * (k + 1));
     }
     sky = made("phone sky", VS_SKY, FS_DOME, HOW[METRES]), last = made("phone last", VS_LAST, FS_LAST, HOW[METRES]);
@@ -175,24 +175,25 @@ static struct Pocket {
 
   // ---- the light of this moment ----
   // Taken from what Renderer::environment() has worked out for the PC. There every point asks the sky, the lamps and the shadow maps; here all of that is a handful of colours.
-  void hours(const View &v, const mat4 &vp) {
+  void hours(const View &v, const mat4 &vp, float ground) {
     const FrameU &f = R.fr;
     auto rgb = [](const vec4 &c) { return vec3{c.x, c.y, c.z}; };
     auto with = [](vec3 c, float w) { return vec4{c.x, c.y, c.z, w}; };
     const float nt = f.envA.x, light = f.pal[16].w, gain = f.envB.y, high = expf(-std::max(v.eye.y, 0.f) / f.fog.y), side = 1 / std::max(1e-3f, sqrtf(f.sky.x * f.sky.x + f.sky.z * f.sky.z));
-    const vec3 wall = lerp(vec3{1, 1, 1}, vec3{1.42f, 1.33f, 1.20f}, light);  // what sunny walls throw back, as ambient() has it
+    const vec3 wall = lerp(vec3{1, 1, 1}, vec3{1.42f, 1.33f, 1.20f}, light) * .5f;  // what sunny walls throw back, as ambient() has it. A half: two colours of light become their mean, and how far each goes to either side of it
     day.vp = vp;
-    day.eye = with(v.eye, (f.fog.x * high + f.fog.z * std::min(high, 1.f) / 550) / logf(2));  // the second part is thick near by and grows no more after some hundred metres: here it is stretched over the way one sees in a street
-    day.sun = with(R.sun, 0), day.sunC = with(R.sunCol, 8 * gain * lerp(.6f, 2.2f, nt));
-    day.up = with(rgb(f.pal[8]) * wall, 0), day.down = with(rgb(f.pal[9]) * wall, 0);
-    day.side = with(rgb(f.pal[10]) * wall, f.sky.x * side), day.back = with(rgb(f.pal[11]) * wall, f.sky.z * side);
-    day.glow = with(rgb(f.pal[17]) * (nt * .55f), f.envA.w);
-    day.haze = with(rgb(f.pal[7]), R.exposure), day.hazeD = with(rgb(f.pal[6]) - rgb(f.pal[7]), f.envB.x);
+    day.eye = with(v.eye, 0);
+    day.sun = with(R.sun, 1 + .06f * std::max(0.f, ground)), day.sunC = with(R.sunCol, 8 * gain * lerp(.6f, 2.2f, nt));
+    day.mean = with((rgb(f.pal[8]) + rgb(f.pal[9])) * wall, 0), day.up = with((rgb(f.pal[8]) - rgb(f.pal[9])) * wall, 0);
+    day.side = with((rgb(f.pal[10]) - rgb(f.pal[11])) * wall, f.sky.x * side), day.back = with((rgb(f.pal[10]) + rgb(f.pal[11])) * wall, f.sky.z * side);
+    day.glow = with(v.eye.x < -1985 ? vec3{0, 0, 0} : rgb(f.pal[17]) * (nt * .8f), 0);  // no lamps in the hills
+    day.haze = with(rgb(f.pal[7]), R.exposure);
+    day.hazeD = with(rgb(f.pal[6]) - rgb(f.pal[7]), (f.fog.x * high + f.fog.z * std::min(high, 1.f) / 550) / logf(2));  // the second part is thick near by and grows no more after some hundred metres: here it is stretched over the way one sees in a street
     // Glass: a dark room, and a sixth of what stands opposite, which is half sky. Lamps in a room: warm, and by night never so bright that the window burns out
     const vec3 front = vec3{.28f, .225f, .185f} * (rgb(f.pal[8]) * .42f + rgb(f.pal[9]) * .30f + R.sunCol * .10f);
-    day.pane = with(vec3{.030f, .034f, .044f} * light + lerp(rgb(f.pal[3]), front, .5f) * .16f, 0);
+    day.pane = with(vec3{.030f, .034f, .044f} * light + lerp(rgb(f.pal[3]), front, .5f) * .16f, f.envA.w);
     const vec3 bulb = vec3{.95f, .74f, .50f} * (.34f * gain);
-    day.bulb = with(bulb * std::min(1.f, exp2f(lerp(3.f, -.1f, nt)) / (bulb.x * R.exposure)), 0);
+    day.bulb = with(bulb * std::min(1.f, exp2f(lerp(3.f, -.1f, nt)) / (bulb.x * R.exposure)), f.envB.x);
     for (int k = 0; k < 6; k++) day.sky[k] = with(rgb(f.pal[k]), k == 0 ? f.sky.x : k == 1 ? f.sky.y : k == 2 ? f.sky.z : k == 3 ? f.fog.w : 0);
     glBindBuffer(GL_UNIFORM_BUFFER, ubo);
     glBufferData(GL_UNIFORM_BUFFER, sizeof day, &day, GL_STREAM_DRAW);
@@ -233,13 +234,14 @@ static struct Pocket {
         if (!ready) {
           if (!m.vaoI) {
             m.layout(m.vaoI);
-            for (int a = 5; a < 9; a++) glEnableVertexAttribArray(a), glVertexAttribDivisor(a, 1);
+            for (int a = 5; a < 10; a++) glEnableVertexAttribArray(a), glVertexAttribDivisor(a, 1);
           }
           const size_t at = (size_t)b.at * sizeof(InstP);
           glBindVertexArray(m.vaoI);
           glBindBuffer(GL_ARRAY_BUFFER, R.ivb);
           for (int a = 0; a < 3; a++) glVertexAttribPointer(5 + a, 4, GL_FLOAT, 0, sizeof(InstP), (void *)(at + a * 16));
           glVertexAttribPointer(8, 4, GL_HALF_FLOAT, 0, sizeof(InstP), (void *)(at + offsetof(InstP, tint)));
+          glVertexAttribPointer(9, 4, GL_UNSIGNED_BYTE, 1, sizeof(InstP), (void *)(at + offsetof(InstP, has)));
           origin(p, m.r[0]);
           ready = true;
         }
@@ -249,8 +251,8 @@ static struct Pocket {
     }
   }
   void solids(Group g) {
-    for (int k : {KN_THING, KN_SOLID, KN_LAND, KN_FRONT}) {
-      Shader &p = (k == KN_LAND ? land : k == KN_FRONT ? front : plain)[g == CLOSE ? STEPS : METRES];
+    for (int k : {KN_THING, KN_SOLID, KN_FRONT}) {
+      Shader &p = (k == KN_FRONT ? front : plain)[g == CLOSE ? STEPS : METRES];
       p.use(), cull(closed(k)), play(k, g, p);
     }
   }
@@ -278,26 +280,33 @@ static struct Pocket {
     const int e = (int)(x >> 23) - 112;
     return (uint16_t)(f <= 0 || e <= 0 ? 0 : e > 30 ? 0x7bff : e << 10 | (x >> 13 & 1023));
   }
-  void send() {  // the pieces that R.pick() has found
+  void send(vec3 eye) {  // the pieces that R.pick() has found
     piece.resize(R.iv.size());
+    auto dark = [](vec3 c) {  // how much VS_SCENE darkens a colour, against white
+      const float l = (c.x + c.y + c.z) * .33f;
+      return (.94f - .30f * l * sqrtf(l)) / (.94f - .30f * .985f);
+    };
     for (size_t k = 0; k < piece.size(); k++) {
       const InstV &a = R.iv[k];
       InstP &b = piece[k];
       memcpy(b.m, a.m, sizeof b.m);
-      for (int c = 0; c < 3; c++) b.tint[c] = half(a.tint[3] > 0 ? powf(a.tint[c], 2.2f) : 1);
-      b.tint[3] = half(-a.tint[3]);
+      vec3 t = a.tint[3] > 0 ? vec3{powf(a.tint[0], 2.2f), powf(a.tint[1], 2.2f), powf(a.tint[2], 2.2f)} : vec3{1, 1, 1};
+      t *= dark(t);  // the corner has been darkened by itself already: together that is right wherever it is white, as lacquer is
+      b.tint[0] = half(t.x), b.tint[1] = half(t.y), b.tint[2] = half(t.z), b.tint[3] = half(-a.tint[3]);
+      const float x = a.m[3] - eye.x, z = a.m[11] - eye.z, to = (x * day.side.w + z * day.back.w) / sqrtf(x * x + z * z + 1e-4f) * .5f + .5f;  // toSun() of the programs
+      b.has[0] = (uint8_t)(to * to * to * 255 + .5f), b.has[1] = b.has[2] = b.has[3] = 0;
     }
     glBindBuffer(GL_ARRAY_BUFFER, R.ivb);
     if (!piece.empty()) glBufferData(GL_ARRAY_BUFFER, piece.size() * sizeof(InstP), piece.data(), GL_STREAM_DRAW);
   }
 
-  void draw(const View &v, GLuint outFb, int outW, int outH) {
+  void draw(const View &v, float ground, GLuint outFb, int outW, int outH) {  // ground: how high the land lies below the eye
     // what is to be seen
     const Renderer::Shot s = R.aim(v, (float)outW / outH);  // the shape of the window: that of a rung is rounded to whole points, and would show a little more or less
     R.environment();
     R.lights.clear(), R.bulbs.clear(), R.halos.clear(), R.defN = 0;  // whoever moves asks for them, and nobody here shows them yet
     R.sortInsts();
-    hours(v, s.VP);
+    hours(v, s.VP, ground);
     laps(Laps::LIGHT);
     const Cull view(s.VP, true);
     R.hang(view, s.VP, v.eye);
@@ -305,7 +314,7 @@ static struct Pocket {
     const std::vector<Renderer::Batch> some = R.pick(view, v.eye, px, 0, 1e9f, &R.veil, Renderer::SOLID);
     laps(Laps::CHOICE);
     R.dyn.flow(R.moving, nullptr);
-    send();
+    send(v.eye);
     laps(Laps::SEND);
     R.nearFirst(all, v.eye);
     R.see(view, all, v.eye, px, 0, 1e9f, &R.veil);
@@ -364,4 +373,4 @@ void Renderer::initPhone(const std::function<void(float)> &show) {
   flatShapes();
   people.join();
 }
-void Renderer::drawPhone(const View &v, GLuint outFb, int outW, int outH) { pocket.draw(v, outFb, outW, outH); }
+void Renderer::drawPhone(const View &v, float ground, GLuint outFb, int outW, int outH) { pocket.draw(v, ground, outFb, outW, outH); }

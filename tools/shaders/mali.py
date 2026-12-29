@@ -11,13 +11,16 @@ place  runs for every corner of a triangle, rest: only for corners of triangles 
 import re
 import sys
 
+# what section 3 of docs/reports/phone_renderer.md allows a program of the phone's renderer: steps for a point, steps for a corner. By the first word of its name
+LIMITS = {'plain': (60, 170), 'land': (60, 170), 'front': (170, 170), 'cut': (110, 170), 'sky': (40, 130), 'last': (45, 40)}
 HALF = {'POSITION': 'place', 'VARYING': 'rest', 'FRAGMENT': 'point', 'VERTEX': 'corner'}
 
 
 def main(a):
     only = a[a.index('-k') + 1].split(',') if '-k' in a else ['']
     most = float(a[a.index('-m') + 1]) if '-m' in a else 0
-    name, rows, bad = '', {}, []
+    limits = {} if '-l' not in a else LIMITS
+    name, rows, bad, corner = '', {}, [], {}
     for l in sys.stdin:
         if l.startswith('DRIVER '):
             print('\n' + l[7:].strip())
@@ -33,8 +36,13 @@ def main(a):
                 continue
             line = (half, int(n['instrs']), max(n.get(k, 0) for k in ('fma', 'cvt', 'sfu', 'arith')), n['v'], n['t'], n.get('ls', n.get('ldst')), int(64 / n['threads']), spill.group(0).split()[0] if spill and spill.group(0) != '0:0 spills' else '')
             rows.setdefault(line, []).append(name)
-            if most and half == 'point' and (line[1] > most or line[6] > 32 or line[7]):
+            own = limits.get(re.split(r'[_ ]', name.split('phone/')[1])[0]) if 'phone/' in name else None
+            if (most or own) and half == 'point' and (line[1] > (own[0] if own else most) or line[6] > 32 or line[7]):
                 bad.append('%s: %d steps, %d registers, spills %s' % (name, line[1], line[6], line[7] or 'nothing'))
+            if own and half != 'point':
+                corner[name] = corner.get(name, 0) + line[1]
+                if corner[name] > own[1] or line[6] > 32 or line[7]:
+                    bad.append('%s: %d steps for a corner, %d registers, spills %s' % (name, corner[name], line[6], line[7] or 'nothing'))
     print('%-58s %6s %6s %6s %6s %5s %4s  %s' % ('', 'steps', 'A', 'V', 'T', 'LS', 'reg', 'spill'))
     for half in ('point', 'corner', 'place', 'rest'):
         for line, names in sorted(((r, n) for r, n in rows.items() if r[0] == half), key=lambda q: -q[0][1]):

@@ -1,15 +1,16 @@
 #!/bin/bash
 # What a shader costs on the graphics chips of phones, told by the open compiler for Mali chips (Mesa's panfrost). Needs no phone, no account and no GitHub. The first call fetches its source from
 # Ubuntu's own archive and builds it in work/mali: four minutes on four cores, 2 GB. After that all shaders of the game take a minute, one of them no time at all.
-#   bash tools/shaders/mali.sh             every shader of the game at LOW as the owner's phone gets it, and of the looks of the speed test
+#   bash tools/shaders/mali.sh             every shader of the game at LOW as the owner's phone gets it, those of the phone's renderer, and of the looks of the speed test
 #   bash tools/shaders/mali.sh folder      every pair name.vert, name.frag in there: for trying things out before they are in the game
 #   ... -c g610,g57,g52     for these chips. g610 is asked if nothing is said: nearest relative of the owner's G615 that Mesa knows. g57 is in most weak phones, g52 in older ones
-#   ... -k wall,look        only shaders with one of these words in their name
+#   ... -k wall,look        only shaders with one of these words in their name; phone: those of the phone's renderer
 #   ... -m 120              ends with 1 if a shader for points has more steps than this, needs more than 32 registers, or spills
+#   ... -l                  holds the phone's renderer against the limits of its design, those at the top of mali.py
 # How to read the table: mali.py. Mesa is not Arm's own compiler. It is right about what is long and what is short; malioc.py asks Arm's, where that may be had.
 cd "$(dirname "$0")/../.." || exit 1
 M=${MALI:-$PWD/work/mali} chips=g610 folder= more=()
-while [ $# -gt 0 ]; do case $1 in -c) chips=$2; shift ;; -k | -m) more+=("$1" "$2"); shift ;; *) folder=$1 ;; esac; shift; done
+while [ $# -gt 0 ]; do case $1 in -c) chips=$2; shift ;; -k | -m) more+=("$1" "$2"); shift ;; -l) more+=(-l) ;; *) folder=$1 ;; esac; shift; done
 build() {
   set -e
   . /etc/os-release
@@ -33,7 +34,9 @@ fi
 if [ ! "$M/ask" -nt tools/shaders/mali_ask.c ]; then clang -O1 -Wall tools/shaders/mali_ask.c -o "$M/ask" -I"$M/inst/include" -L"$M/inst/lib" -lEGL -lGLESv2 -Wl,-rpath-link,"$M/inst/lib" || exit 1; fi
 if [ -z "$folder" ]; then
   folder=work/texts; rm -rf work/texts; mkdir -p work
-  LAB_ES=1 LAB_TIER=0 LAB_SIZE=64x64 LIBGL_ALWAYS_SOFTWARE=1 GRIDLOCK_EXT=docs/reports/phone/gl-extensions-of-the-phone.txt bash tools/lab/lab.sh shaders "$folder" > "$M/texts.log" 2>&1 || { tail -5 "$M/texts.log"; exit 1; }
+  for one in "" 1; do
+    LAB_ES=1 LAB_TIER=0 LAB_SIZE=64x64 LIBGL_ALWAYS_SOFTWARE=1 GRIDLOCK_PHONE=$one GRIDLOCK_EXT=docs/reports/phone/gl-extensions-of-the-phone.txt bash tools/lab/lab.sh shaders "$folder" > "$M/texts.log" 2>&1 || { tail -5 "$M/texts.log"; exit 1; }
+  done
 fi
 bad=0
 for c in ${chips//,/ }; do

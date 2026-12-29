@@ -30,12 +30,45 @@ enum Form { STILL, COPIES, BODIES, CROWD, LOOSE };  // LOOSE: the city from afar
 static bool among(int m, std::initializer_list<int> l) { return std::find(l.begin(), l.end(), m) != l.end(); }
 static bool byPlace(int m) { return among(m, {M_ASPHALT, M_PAINT, M_SIDEWALK, M_PAVER, M_GRASS, M_ROCK, M_EARTH, M_WATER, M_RIVER}); }                      // FS_SCENE takes vP.xz and no uv
 static bool byItself(const uint8_t *m) { return among(m[0], {M_SCREEN, M_SKIN, M_FUR, M_LAND, M_TREE}) || (m[0] == M_CLOTH && m[3] % 32); }                // uv is no pattern of metres
-static double colourOff(const GVtx &g, bool land, bool dyed, const uint8_t *c) {  // steps by which the root that is stored misses it. dyed: the colour of its piece comes to it, and only then VS_SCENE darkens it
+static double colourOff(const GVtx &g, const uint8_t *c) {  // steps by which the root that is stored misses it
   double k[3], worst = 0;
-  for (int i = 0; i < 3; i++) k[i] = land ? g.c[i] / 255. : pow(g.c[i] / 255., 2.2);
-  const double dark = land || dyed ? 1 : .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5);
+  for (int i = 0; i < 3; i++) k[i] = pow(g.c[i] / 255., 2.2);
+  const double dark = .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5);
   for (int i = 0; i < 3; i++) worst = std::max(worst, fabs(sqrt(k[i] * dark) * 255 - c[i]));
   return worst;
+}
+static std::vector<double> table(const char *text, const char *begins) {  // the numbers of a table in the text of a shader
+  std::vector<double> o;
+  const char *p = strstr(text, begins);
+  if (!p) return o;
+  for (p += strlen(begins); *p && *p != ';'; p++)
+    if ((isdigit(*p) || *p == '.') && !isalnum(p[-1]) && p[-1] != '.') {
+      char *e;
+      o.push_back(strtod(p, &e)), p = e - 1;
+    }
+  return o;
+}
+// Walls with windows. FS_SCENE has a table of eight styles, and one of six kinds of glass
+static bool fronts(int mat) { return among(mat, {M_FACADE, M_CURTAIN, M_WINDOW}); }
+static std::string frontWrong(const GVtx &g, const Slim::Coat &s, int mat, int par, int wide) {  // wide: the byte of the width of a bay
+  static const auto WR = table(FS_SCENE, "WR[8]=vec4[8]("), TN = table(FS_SCENE, "TN[6]=vec3[6](");
+  if (WR.size() != 32 || TN.size() != 18) return fmt("the tables of FS_SCENE are not where they were (%zu, %zu numbers)", WR.size(), TN.size());
+  const bool lid = mat != M_WINDOW && fabsf(Slim::way(s).y) > .7f;
+  const double half = s.m[0] / 255. * 1.5 - .5, high = s.m[1] / 255., P = mat == M_FACADE ? wide < 255 ? 1 + wide * .016 : 3.2 : mat == M_CURTAIN ? 1.6 : 3.1;
+  auto near_ = [](double a, double b) { return fabs(a - b) < .005; };
+  if (lid) return half > -.4 ? "a flat top with windows" : "";
+  if (mat == M_WINDOW) return half * P < .72 || (high + .243 - high) * 3.3 > .9 || (2 * high + .243) * 3.3 < 2.7 ? "glass that ends before its frame begins" : s.m[2] ? "a home that is an office" : "";
+  if (mat == M_CURTAIN) {
+    const int k = std::min(5, (int)(par / 255. * 8 + .5));
+    for (int i = 0; i < 3; i++)
+      if (fabs(sqrt(TN[k * 3 + i] * .55) * 255 - s.c[i]) > 1) return "the glass of a tower has another colour";
+    return half * P < .7 || high < .3 || s.m[2] != 255 ? "a tower that is not all glass" : "";
+  }
+  const int k = std::min(7, (par + 1) >> 5), old = k == 0 || k == 7;
+  const double w = old && P < 2.65 ? .56 : WR[k * 4] * (old ? 1 : std::min(P / 3.2, 1.2)), lo = old && P < 2.65 ? .85 : WR[k * 4 + 1], up = old && P < 2.65 ? 2.7 : WR[k * 4 + 2];
+  if (!near_(half, w / P) || !near_(high, (up - lo) / 2 / 3.4)) return fmt("windows of style %d, a bay of %.2f m: %.2f by %.2f m, not %.2f by %.2f", k, P, half * P * 2, high * 6.8, w * 2, up - lo);
+  if (s.m[2] != (k > 2 && k < 6 ? 128 : 0)) return "homes and offices mixed up";
+  return colourOff(g, s.c) > .51 ? "the colour of the wall" : "";
 }
 static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byte of the material
   if (among(mat, {M_FACADE, M_TREE})) return false;
@@ -43,7 +76,7 @@ static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byt
   return mat != M_SKIN || par < 128;
 }
 static int byteOfLight(const GVtx &g, int mat, int par) {  // and where another byte has its place in the slim corner
-  return mat == M_FACADE ? g.c[3] : mat == M_LAND ? g.m[1] : mat == M_SHOPWIN ? 56 : mat == M_SCREEN ? 90 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
+  return mat == M_LAND ? 0 : mat == M_SHOPWIN ? 56 : mat == M_SCREEN ? 90 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
 }
 // The three corners of one triangle: uv, and the bytes that hang on the whole triangle. m: its material; vId is flat, so it comes from the last corner
 static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], Held &h, std::map<std::pair<int, int>, int> &turned, const std::string &name) {
@@ -87,6 +120,14 @@ static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], H
       if (const auto q = turned.insert({{(int)unit.x, (int)unit.y}, way}); q.first->second != way) h.wrong(h.bytes, name + ": half of a leaf is mirrored");
     for (int k = 0; k < 3; k++)
       if (s[k]->m[0] != layer(metres * .999f) && s[k]->m[0] != layer(metres * 1.001f)) h.wrong(h.bytes, fmt("%s: picture %d of a leaf of %.2f m, parameter %d", name.c_str(), s[k]->m[0], metres, m[3]));
+  } else if (fronts(m[0])) {  // windows and floors; whole houses and sixteen floors at a time may be missing
+    const double P = m[0] == M_FACADE ? g[2]->c[3] < 255 ? 1 + g[2]->c[3] * .016 : 3.2 : m[0] == M_CURTAIN ? 1.6 : 3.1, H = m[0] == M_FACADE ? 3.4 : m[0] == M_CURTAIN ? 3.9 : 3.3;
+    const double nu = m[0] == M_WINDOW ? 16 * P * round((was[0].x / P - is[0].x) / 16) : 128 * floor(mid.x / 128), nv = 16 * round((was[0].y / H - is[0].y) / 16);
+    auto miss = [](double is, double was) { return std::max(0., fabs(is) - fabs(was) * 2.4e-7); };  // counted in windows the numbers are large, and the sums themselves miss by a part in four million
+    for (int k = 0; k < 3; k++) {
+      off(k, miss((was[k].x - nu) / P - is[k].x, was[k].x / P), miss(was[k].y / H - nv - is[k].y, was[k].y / H));
+      if (const std::string e = frontWrong(*g[k], *s[k], m[0], m[3], g[2]->c[3]); !e.empty()) h.wrong(h.bytes, name + ": " + e);
+    }
   } else if (byItself(m)) {
     for (int k = 0; k < 3; k++) off(k, was[k].x - is[k].x, was[k].y - is[k].y);
   } else {  // a pattern: whole repeats may be missing, for all three alike
@@ -142,9 +183,10 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     const vec3 way = Slim::way(q);
     for (const auto &e : {std::make_pair(way.x, 0), std::make_pair(way.y, 10), std::make_pair(way.z, 20)})
       if (fabsf(e.first - std::max(-1.f, ((int)(g.n >> e.second & 1023) ^ 512) / 511.f - 512 / 511.f)) > 1e-5f) h.wrong(h.way, name + ": the way it faces, unpacked");
-    const bool copies = form == COPIES || form == CROWD, dyed = copies && (among(m, {M_CARPAINT, M_LEAF}) || (g.c[3] < 128 && m != M_FACADE));  // VS_SCENE: who takes the colour of the piece
-    if (!among(m, {M_SHOPWIN, M_SCREEN})) h.colour = std::max(h.colour, colourOff(g, m == M_LAND, dyed, q.c));
-    else if (*std::min_element(q.c, q.c + 3) > 200) h.wrong(h.bytes, fmt("%s: material %d has no colour of its own", name.c_str(), m));  // today FS_SCENE paints what is in there
+    if (fronts(m)) return;  // see holdTriangle
+    const bool copies = form == COPIES || form == CROWD, dyed = copies && (among(m, {M_CARPAINT, M_LEAF}) || g.c[3] < 128);  // VS_SCENE: who takes the colour of the piece
+    if (!among(m, {M_SHOPWIN, M_SCREEN, M_LAND})) h.colour = std::max(h.colour, colourOff(g, q.c));
+    else if (*std::min_element(q.c, q.c + 3) > 200 || *std::max_element(q.c, q.c + 3) < 40) h.wrong(h.bytes, fmt("%s: material %d has no colour of its own", name.c_str(), m));  // today FS_SCENE paints what is in there
     if (q.c[3] != byteOfLight(g, m, par)) h.wrong(h.bytes, fmt("%s: own light %d of material %d, %d, where the byte says %d", name.c_str(), q.c[3], m, par, g.m[2]));
     if (!among(m, {M_SIGN, M_LEAF}) && (m == M_TREE ? q.m[0] != par || q.m[1] != g.m[1] : q.m[0] != m || q.m[1] != par)) h.wrong(h.bytes, fmt("%s: material %d, %d has become %d, %d", name.c_str(), m, par, q.m[0], q.m[1]));
     if (q.m[2] != (dyed || !copies ? 255 : 0) || q.m[3] != 255) h.wrong(h.bytes, fmt("%s: share or shade of material %d", name.c_str(), m));
@@ -362,6 +404,20 @@ static void watchDriver() {
     if (t == GL_INT_2_10_10_10_REV) watched.corners[std::min(63, (int)step)]++;  // the way it faces: every corner of the city has one, and nothing else
     point_(a, n, t, norm, step, at);
   };
+}
+// The ground of the hills has the mean colour of what lies there: what FS_SCENE paints is known by its hue
+static std::string landWrong() {
+  auto at = [](int leaves, int rock, int mud, int par, float track = 9) {
+    GVtx g{};
+    g.uv = {9, track}, g.c[0] = (uint8_t)leaves, g.c[1] = (uint8_t)rock, g.c[2] = (uint8_t)mud, g.m[1] = 128;
+    return Slimmer::land(g, (uint8_t)par);
+  };
+  const vec3 grass = at(0, 0, 0, 0), leaves = at(255, 0, 0, 0), rock = at(0, 255, 0, 0), mud = at(0, 0, 255, 0, -2), maples = at(100, 0, 0, 255), firs = at(100, 255, 0, 255);
+  if (!(grass.y > leaves.y && leaves.x / leaves.y > 1.4f && leaves.x / leaves.y > grass.x / grass.y)) return "leaves are not redder than grass";
+  if (!(rock.z > .8f * rock.x && rock.x < 1.2f * rock.z)) return "rock is not grey";
+  if (!(mud.x < .6f * grass.x && mud.x < .7f * rock.x)) return "mud is not the darkest";
+  if (!(maples.x > 1.5f * maples.y && firs.y > 1.5f * firs.x)) return "maples and firs have each other's colours";
+  return "";
 }
 typedef std::vector<std::string> Wrong;
 static std::string first(const Wrong &w) { return w.empty() ? "" : fmt(": %zu wrong, first: %s", w.size(), w[0].c_str()); }

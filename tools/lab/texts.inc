@@ -1,6 +1,7 @@
 // lab shaders <folder> [game]: the text of every shader as the driver has got it, a file for each, named after what it draws. With LAB_ES=1 LAB_TIER=0 that is what a phone gets, and with
 // GRIDLOCK_EXT=docs/reports/phone/gl-extensions-of-the-phone.txt this very phone. For a second compiler (tools/shaders/es_check.sh) and for the one that knows what a shader costs
-// (tools/shaders/malioc.py). Folders: game, the game's own picture; looks, those of the speed test (bench_looks.inc), unless the second word is "game".
+// (tools/shaders/malioc.py). Folders: game, the game's own picture; looks, those of the speed test (bench_looks.inc), unless the second word is "game"; phone, those of the phone's renderer, and nothing else:
+// with GRIDLOCK_PHONE=1.
 #include <sys/stat.h>
 namespace lab {
 static int writeTexts(const std::string &dir, GLuint prog, const std::string &name) {
@@ -23,7 +24,7 @@ static int writeTexts(const std::string &dir, GLuint prog, const std::string &na
   return (int)n;
 }
 static void shaderTexts(const std::string &dir, bool looks) {
-  const std::string game = dir + "/game", look = dir + "/looks";
+  const std::string game = dir + (R.phone ? "/phone" : "/game"), look = dir + "/looks";
   mkdir(dir.c_str(), 0755), mkdir(game.c_str(), 0755);
   std::map<GLuint, std::string> name;
   static const char *const FAMILY[FM_N] = {"base", "ground", "wall", "rich", "cut", "pane"};
@@ -33,13 +34,13 @@ static void shaderTexts(const std::string &dir, bool looks) {
                                                          {"exposure meter", &R.meter}, {"occlusion", &R.ao}, {"blur", &R.blur}, {"glow down", &R.down}, {"glow up", &R.up}, {"last pass", &R.post}, {"ui", &R.ui},
                                                          {"ink", &ink.prog}, {"plan", &chart.prog}};
   for (auto &q : OTHER) name[q.second->id] = q.first;
-  for (auto &q : pocket.names) name[q.second] = q.first;  // of the phone's renderer, if the game runs with it
+  for (auto &q : pocket.names) name[q.second] = q.first.substr(6);  // each is called "phone ..."
   static const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL("glIsProgram");
   int n = 0;
   for (GLuint id = 1; id < 4000; id++)  // all there are, so that a new one is not forgotten here
     if (is(id)) n += writeTexts(game, id, name.count(id) ? name[id] : fmt("program %u", id));
-  printf("%d texts of the game\n", n);
-  if (!looks) return;
+  printf("%d texts of the %s\n", n, R.phone ? "phone's renderer" : "game");
+  if (!looks || R.phone) return;
   mkdir(look.c_str(), 0755);
   auto &L = trial::looks;
   if (!L.ready()) gwFail("the looks cannot be made");

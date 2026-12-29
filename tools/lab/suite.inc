@@ -1746,6 +1746,7 @@ static void partPhone() {
   tapGl();
   phonePictures();
   nasty(), spoilt();
+  court.must(landWrong().empty(), "the ground of the hills has the colour of what lies there: " + landWrong());
   // Tiles of every kind with their neighbours, for that is where a crack would be
   static const struct { const char *name; vec3 at; float r; } WHERE[] = {{"Midtown", {792, 0, 608}, 1},     {"Hell's Kitchen", {-88, 0, 0}, 1},    {"Times Square", {440, 0, 380}, 1},   {"Park Avenue", {1144, 0, 228}, 1}, {"the quay", {-440, 0, 304}, 1},
                                                                         {"the East River", {1848, 0, 76}, 1}, {"the park", {528, 0, -1039}, 1},      {"the north end", {264, 0, -988}, 1}, {"the south end", {616, 0, 1064}, 1}, {"the bridge", {-598, 0, -760}, 1},

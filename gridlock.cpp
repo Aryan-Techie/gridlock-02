@@ -2382,7 +2382,7 @@ static Fam famOf(uint8_t m) {
   }
 }
 // The same for the phone's picture: what one program draws there. Things show from both sides; what is solid, and fronts, are closed bodies. More of them come with the lines of section 12 of its design.
-enum Kin : uint8_t { KN_THING, KN_SOLID, KN_LAND, KN_FRONT, KN_SIGN, KN_LEAF, KN_FENCE, KN_TREE, KN_PANE, KN_N };
+enum Kin : uint8_t { KN_THING, KN_SOLID, KN_FRONT, KN_SIGN, KN_LEAF, KN_FENCE, KN_TREE, KN_PANE, KN_N };
 static Kin kinOf(uint8_t m) {
   switch (m) {
     case M_BRICK:
@@ -2392,8 +2392,6 @@ static Kin kinOf(uint8_t m) {
     case M_SIDEWALK:
     case M_PAVER:
       return KN_SOLID;
-    case M_LAND:
-      return KN_LAND;
     case M_WINDOW:
     case M_FACADE:
     case M_CURTAIN:
@@ -2756,7 +2754,9 @@ struct InstV {
 struct InstP {
   float m[12];
   uint16_t tint[4];
-};  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats. What dents, crowds (part 2c) and lamps (line 7) need comes behind that
+  uint8_t has[4];
+};  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats; how much of the haze's colour towards the sun lies before it, and three to spare. What dents, crowds
+    // (part 2c) and lamps (line 7) need comes behind that
 struct GpuMesh {
   GLuint vao = 0, vb = 0, ib = 0;
   const GpuMesh *caster = nullptr;  // a simpler mesh of the same outline that casts the shadow in its place; an empty one: it casts none
@@ -5221,9 +5221,9 @@ struct Renderer {
     clockStop();
     laps(Laps::AFTER);
   }
-  void drawPhone(const View &v, GLuint outFb, int outW, int outH);
+  void drawPhone(const View &v, float ground, GLuint outFb, int outW, int outH);
   void render(const View &v, vec3 focus, float ground, GLuint outFb, int outW, int outH) {
-    if (phone) return drawPhone(v, outFb, outW, outH);
+    if (phone) return drawPhone(v, ground, outFb, outW, outH);
     const Shot s = prepare(v, focus, ground);
     shadows(v, s);
     drawPc(v, s, outFb, outW, outH);
@@ -92202,7 +92202,7 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[2][FM_N] = {{M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE}, {M_METAL, M_ASPHALT, M_LAND, M_FACADE, M_SIGN, M_LEAF}};  // one for each program; the phone's renderer has others
+    static const Mat mat[2][FM_N] = {{M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE}, {M_METAL, M_ASPHALT, M_BRICK, M_FACADE, M_SIGN, M_LEAF}};  // one for each program; the phone's renderer has others
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
