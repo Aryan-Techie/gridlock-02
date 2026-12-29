@@ -158,6 +158,7 @@ void Window::run() {
     }
     picture();
   }
+  choice.through();  // whoever leaves by himself has nothing against the picture
   saves.quit();
   snd.stop();
   gwClose();

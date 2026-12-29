@@ -1,10 +1,11 @@
 #!/bin/bash
 # The Android app on Linux: builds android/app.cpp and the game as for a phone, then tools/phone/phone.cpp treats it like Android does (start upright, turn, tap, pause, take the screen away, another size, headphones
-# out, gamepad, close) and says what went wrong: five starts of one app, six minutes. The first has the old picture, and in it he chooses the new one; the second has the new picture and goes through all of it again; the third
-# dies while it loads; the fourth has the old one again and says so; from the fifth the graphics chip is taken away. Pictures go to work/lab-pics. Needs clang, Mesa's EGL and an X server without a screen:
+# out, gamepad, close) and says what went wrong: six starts of one app, six minutes. The first has the old picture, and in it he chooses the new one; the second has the new picture and goes through all of it again; the third
+# dies while it loads; the fourth has the old one again and says so; in the fifth he leaves from the title at once; from the sixth the graphics chip is taken away. Pictures go to work/lab-pics. Needs clang, Mesa's EGL and an X
+# server without a screen:
 #   sudo apt install clang libegl1 libgl1-mesa-dri libx11-dev xvfb fonts-liberation fonts-dejavu && Xvfb :9 -screen 0 1700x1000x24 &
 #   DISPLAY=:9 bash tools/phone/phone.sh           PHONE_SIZE=960x432 the screen   PHONE_O=1 optimisation   PHONE_F="-fsanitize=thread"   PHONE_B=1 build only
-#   bash tools/phone/phone.sh new                  one of these starts (old, new, refused, after, lost) with what the ones before it have left; "old" begins with nothing
+#   bash tools/phone/phone.sh new                  one of these starts (old, new, refused, after, quits, lost) with what the ones before it have left; "old" begins with nothing
 #   bash tools/phone/phone.sh govern               how the resolution settles on eight made-up phones
 set -e -o pipefail; cd "$(dirname "$0")/../.."; O="${PHONE_O:-1}"; D="$PWD/work/phone"; B="$D/o$O${PHONE_F:+-x}"; mkdir -p "$B" "$D/assets" work/lab-pics; export DISPLAY="${DISPLAY:-:9}"
 # Android's own headers, as Ubuntu packs them (they are not part of this repository)
@@ -27,7 +28,7 @@ if old "$B/phone" "$B"/*.o; then rm -f "$B/phone"; clang++ $F "$B/phone.o" "$B/p
 ln -sf "$PWD/voices/voices.pak" "$PWD/sounds/sounds.pak" "$D/assets/"
 [ "$1" != govern ] || exec "$B/phone" govern
 wrong=; S="$D/data/Library/Application Support/GRIDLOCK 02"
-for one in ${*:-old new refused after lost}; do
+for one in ${*:-old new refused after quits lost}; do
   [ $one != old ] || rm -rf "$D/data"
   echo "--- the start \"$one\""; r=0; "$B/phone" $one 2>&1 | tee "$D/$one.txt" || r=${PIPESTATUS[0]}
   case $one in
