@@ -36,15 +36,16 @@ speed() {
   grep -oE "BENCH (offers|begin|lost|place|weight|pass|memory|copied|end).*" "$L" | cut -c7-420 > "$O/speed_$N.txt"
   say "speed test: $(grep -c "BENCH place" "$L") place measured, $(grep -c "BENCH lost" "$L") words or shaders lost, $(grep -oE "BENCH copied=.*" "$L" | tail -1 || true)$(grep -q "BENCH end" "$L" || echo " IT DID NOT GET TO ITS END")"
 }
-# OPTIONS, and there the line "Picture", until the log says that the new one is kept: every tap changes it, so the last word counts. Then back to the title
+# OPTIONS, and there the line "Picture", until the log says that the new one is kept. Every tap changes it, and on a slow day one of them comes only after the next has been sent, or a window of the system swallows it: so what counts
+# is the word that still stands there half a minute later. Then back to the title
 choose() {
-  local i k n; at 144 456; sleep 20
+  local i k; at 144 456; sleep 20
+  isnew() { grep "chosen for the next start" "$L" | tail -1 | grep -q "the new picture"; }
   for i in 1 2 3 4 5; do
-    n=$(grep -c "chosen for the next start" "$L"); at 842 634
-    for k in $(seq 1 15); do [ "$(grep -c "chosen for the next start" "$L")" -gt "$n" ] && break; sleep 3; done
-    grep "chosen for the next start" "$L" | tail -1 | grep -q "the new picture" && { : > "$O/chosen"; break; }
+    at 842 634; for k in $(seq 1 15); do isnew && break; sleep 3; done
+    sleep 30; isnew && { : > "$O/chosen"; break; }
   done
-  sleep 8; shot options; [ -f "$O/chosen" ] && say "NEW PICTURE was chosen by thumb, with $i taps" || say "THE NEW PICTURE COULD NOT BE CHOSEN by thumb"
+  shot options; [ -f "$O/chosen" ] && say "NEW PICTURE was chosen by thumb, with $i taps" || say "THE NEW PICTURE COULD NOT BE CHOSEN by thumb"
   sh_ input keyevent 4; sleep 20
 }
 # He quits: BACK, QUIT, and once more, for it asks. $1: how long he waits in between. After the start with the old picture the app has to be gone then, because only a new one takes the picture he has chosen. After the one with the
