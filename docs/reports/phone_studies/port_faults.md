@@ -20,6 +20,7 @@ Order: what a player suffers most comes first.
 - Repair: a cancelled joystick event means everything zero. A finger on the glass zeroes `gwPad`. `gPad` is switched on by a change of the pad, not by a value that stands. Also zero it on AWAY.
 
 ## 3. A shader that a driver refuses, or a lost graphics chip, ends the app without a word
+(Half repaired for the new picture on 29 December: the start after one that ended so takes the old picture and says why, `Choice` in `gridlock.cpp`. `phone.sh` plays both cases. Nothing is saved before the end yet, and the old picture still says nothing.)
 - Where: `gridlock.cpp`, `giveUp`, `compileStage`, `makeProg`; `android/app.cpp`, `gwFail`, `gwSwap`.
 - What happens: `gwFail` writes to the log and calls `_exit(1)`. The player sees the app close during loading, each time again. With a lost context in play it closes in the street, and the game since the last save is gone, because `_exit` runs no `saves.quit()`.
 - How sure: certain. Which chips refuse a shader nobody knows yet: only Mali-G615 and Mesa have seen them.
