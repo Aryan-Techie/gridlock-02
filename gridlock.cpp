@@ -2841,11 +2841,12 @@ struct GpuMesh {
   bool feed(const Cooked &m, size_t &at, size_t &room) {
     if (gPhone) {
       begin();
+      const auto all = loads(*m.slim);
+      if (!at)
+        for (auto &q : all) glBindBuffer(q.to, q.id), glBufferData(q.to, q.n, nullptr, GL_STATIC_DRAW);
       size_t o = 0;
-      for (auto &q : loads(*m.slim)) {
-        glBindBuffer(q.to, q.id);
-        if (!at) glBufferData(q.to, q.n, nullptr, GL_STATIC_DRAW);
-        if (const size_t k = at >= o && at < o + q.n ? std::min(room, o + q.n - at) : 0) glBufferSubData(q.to, at - o, k, (const char *)q.from + (at - o)), at += k, room -= k;
+      for (auto &q : all) {
+        if (const size_t k = at >= o && at < o + q.n ? std::min(room, o + q.n - at) : 0) glBindBuffer(q.to, q.id), glBufferSubData(q.to, at - o, k, (const char *)q.from + (at - o)), at += k, room -= k;
         o += q.n;
       }
       if (at == o) know(m);
@@ -2891,7 +2892,7 @@ struct GpuMesh {
     size_t nv = 0;
     uint32_t ni = 0;
     for (size_t s = 0; s < src.size(); s++)
-      if (there[s] = !(gPhone ? src[s].ch.empty() : src[s].i.empty()); there[s]) to[s]->know(src[s]), nv += src[s].v.size();
+      if (there[s] = !(gPhone ? src[s].ch.empty() : src[s].i.empty()); there[s]) to[s]->know(src[s]), nv += gPhone ? src[s].slim->v.size() : src[s].v.size();
     for (int f = 0; f < SORTS; f++)
       for (int l = 0; l < LODS; l++)
         for (size_t s = 0; s < src.size(); s++)
@@ -2900,7 +2901,7 @@ struct GpuMesh {
     std::vector<GVtx> v;
     Slim all;
     std::vector<uint32_t> idx(ni);
-    v.reserve(gPhone ? 0 : nv);
+    gPhone ? (all.loose.reserve(nv), all.v.reserve(nv)) : v.reserve(nv);
     for (size_t s = 0; s < src.size(); s++) {  // each one is given back as soon as it has been copied
       if (!there[s]) continue;
       const uint32_t base = (uint32_t)(gPhone ? all.v.size() : v.size());

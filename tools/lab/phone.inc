@@ -461,9 +461,15 @@ static Wrong leftOut(const View &v, int *tiles = nullptr, int *things = nullptr)
     }
     return true;
   };
+  auto shows = [](const GpuMesh &m) {  // while a tile changes its look there are two of them, and one is drawn: the one of which there is more
+    for (auto &q : R.fades)
+      if (q.m == &m) return q.rest ? q.k < .5f : q.k >= .5f;
+    return std::find(R.statics.begin(), R.statics.end(), &m) != R.statics.end();
+  };
   int n = 0, k = 0;
   for (auto &t : W.tile) {
-    const bool near_ = std::find(R.statics.begin(), R.statics.end(), &t->mesh) != R.statics.end(), afar = std::find(R.statics.begin(), R.statics.end(), &t->far) != R.statics.end();
+    const bool near_ = shows(t->mesh), afar = shows(t->far);
+    if (near_ && afar) w.push_back(fmt("tile %d is to be drawn twice", t->id));
     if (t->state == Tile::LIVE && t->mesh.n && !near_ && !afar) w.push_back(fmt("tile %d is live and neither of its looks is handed over", t->id));
     if (near_ || afar) n += there(near_ ? t->mesh : t->far, fmt("%s, tile %d%s", KINDS[t->kind], t->id, near_ ? "" : " from afar"));
   }
@@ -552,6 +558,59 @@ static Wrong rungsWrong(const View &v, const std::function<void()> &mistake = {}
   }
   R.scale = 1;
   return w;
+}
+// What lies in the buffers of a mesh, read back, against what should be there. slices: how much crosses the bus at a time, as while he drives; 0: all of it at once
+static std::string sentWrong(const Cooked &c, size_t slice) {
+  static const auto map = (void *(APIENTRY *)(GLenum, GLintptr, GLsizeiptr, GLbitfield))gwGL("glMapBufferRange");
+  static const auto unmap = (GLboolean(APIENTRY *)(GLenum))gwGL("glUnmapBuffer");
+  GpuMesh m;
+  size_t at = 0;
+  int slices = 0;
+  if (!slice) m.commit(c);
+  for (bool done = !slice; !done; slices++) {
+    size_t room = slice;
+    done = m.feed(c, at, room);
+    if (!done && room) return "a slice was not filled";
+    if (slices > 9999) return "it never ends";
+    glBindBuffer(GL_ARRAY_BUFFER, R.ivb);  // much else happens between two pictures
+  }
+  if (slice && slices != (int)((c.bytes() + slice - 1) / slice)) return fmt("%d slices for %zu bytes", slices, c.bytes());
+  std::string o;
+  for (auto &q : m.loads(*c.slim)) {
+    glBindBuffer(GL_ARRAY_BUFFER, q.id);
+    const void *is = map(GL_ARRAY_BUFFER, 0, (GLsizeiptr)q.n, 1);  // GL_MAP_READ_BIT
+    if (!is || memcmp(is, q.from, q.n)) o = fmt("%s are not what was sent", q.to == GL_ELEMENT_ARRAY_BUFFER ? "the indices" : q.id == m.vb ? "the places" : "the second bytes");
+    if (is) unmap(GL_ARRAY_BUFFER);
+  }
+  if (o.empty() && (m.n != std::accumulate(c.ch.begin(), c.ch.end(), 0, [](int n, const Chunk &q) { return n + (int)q.n[0]; }) || m.r.size() != c.slim->r.size())) o = "it does not know its pieces";
+  m.free();
+  return o;
+}
+// lab counts: what a picture asks of a phone at the eight places of the speed test, drawn at 80 % of the lines. By today's way with LAB_ES=1 LAB_TIER=0, with GRIDLOCK_PHONE=1 by that of the phone's renderer.
+// LAB_SIZE=2400x1080 is the owner's phone; how fine the parts are that are drawn hangs on it
+static void phoneCounts() {
+  static int w, h;
+  w = scr.w, h = scr.h;
+  trial::aloud = false, windowed(true);
+  bench.o = trial::Order(), bench.open(w, h, [] { return true; });
+  bench.share = R.scale = .8f;
+  printf("%-8s %8s %8s %6s %7s %9s\n", "", "1000 tri", "of them placed", "calls", "passes", "KB sent");
+  for (const trial::Spot &s : trial::SPOTS) {
+    bench.go(s), bench.settle(s);
+    for (int k = 0; k < 4; k++) game.draw(bench.view, 0, 0, w, h, .8f);  // the wide shadow maps have had their turn
+    const int N = 6;  // they take turns in these too
+    long calls = 0, tris = 0, placed = 0, sent = 0, passes_ = 0;
+    for (int k = 0; k < N; k++) {
+      long c, t;
+      bench.view = game.advance(1 / 60.f);
+      bench.count(c, t), calls += c, tris += t, sent += trial::tap.early;
+      for (auto &p : trial::tap.pass) placed += p.placed, sent += p.sent, passes_ += p.calls > 0;
+    }
+    printf("%-8s %8.1f %8.1f %6.0f %7.1f %9.0f\n", s.name, tris / 1e3 / N, placed / 1e3 / N, (double)calls / N, (double)passes_ / N, sent / 1e3 / N);
+    trial::aloud = true, trial::memory(s.name, &s == trial::SPOTS + 1), trial::aloud = false;
+    fflush(stdout);
+  }
+  if (const GLenum e = scr.error()) printf("OpenGL error %x\n", e);
 }
 // lab phone: every tile, and the table
 static void phoneTable() {

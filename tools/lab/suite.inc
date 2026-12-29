@@ -1710,6 +1710,43 @@ static void phonePictures() {
   good("south", air);
   const Wrong r = rungsWrong(air);
   court.must(r.empty(), "a lower resolution is a smaller picture and nothing else" + first(r));
+  // Down an avenue faster than any car: tiles come, change from one look to the other and go, and nothing is ever missing
+  stand({792, 0, 900}, -90, 15, 0);
+  {
+    W.whole = false;
+    std::set<int> had, came;
+    for (auto &t : W.tile)
+      if (t->state == Tile::LIVE) had.insert(t->id);
+    Wrong w;
+    int changing = 0;
+    for (int k = 0; k < 220; k++) {
+      player.toFoot({792, W.ground(792, 900 - k * 3.f, 5).y, 900 - k * 3.f}, -PI / 2);
+      play(1 / 60.f), pictureOf(seen);
+      for (auto &t : W.tile)
+        if (t->state == Tile::LIVE && !had.count(t->id)) came.insert(t->id);
+      changing = std::max(changing, (int)R.fades.size());
+      if (k % 5 == 0)
+        for (auto &q : leftOut(seen)) w.push_back(fmt("picture %d: ", k) + q);
+    }
+    court.least("tiles that came while he ran down an avenue", (float)came.size(), 5), court.least("looks that were just changing at once", (float)changing, 2);
+    court.must(w.empty(), "nothing is missing while tiles come and go" + first(w));
+    court.must(!scr.error(), "no OpenGL error on the way");
+    W.whole = true;
+  }
+  // A block that comes while he drives crosses the bus in slices
+  for (auto &t : W.tile)
+    if (t->kind == TK_BLOCK && t->dist({796, 0, 640}) < 5) {
+      Kit k;
+      World::buildNear(*t, k);
+      Cooked c = cook(k.mesh, 16);
+      press(c, [](const Cooked &m) { return slim(m); });
+      for (size_t slice : {(size_t)0, (size_t)200000, c.bytes() / 3, c.slim->p.size() * sizeof(Slim::Spot)}) {
+        const std::string w = sentWrong(c, slice);
+        court.must(w.empty(), fmt("a block of %zu bytes in slices of %zu: %s", c.bytes(), slice, w.empty() ? "all of it arrives" : w.c_str()));
+      }
+      break;
+    }
+  court.must(!scr.error(), "no OpenGL error while a block is sent");
   // None of the old corners has stayed in the memory of the processor either
   size_t kept = 0;
   for (auto &t : W.tile) kept += t->cm.v.capacity() + t->cm.i.capacity() + t->cg.v.capacity() + (t->state == Tile::LIVE && t->cm.slim) + t->glass.n;

@@ -672,6 +672,8 @@ static void memory(const char *place, bool each) {
   for (auto &q : T) look(q.first, D2, q.second->tex);
   look("mirrordepth", D2, R.refl.depth);
   for (auto &b : R.bloom) look("glow", D2, b.tex);
+  look("phone", D2, pocket.tex), look("wires", DA, pocket.fence), look("grades", GL_TEXTURE_3D, pocket.table);
+  if (pocket.fb) textures += pocket.tw * pocket.th * 4., all.push_back({pocket.tw * pocket.th * 4., fmt("phonedepth size=%dx%dx1 samples=%d", pocket.tw, pocket.th, pocket.samples)});  // a buffer that cannot be asked how large it is
   for (GLuint id = 1, miss = 0; isBuffer && ask && miss < 4000; id++) {
     if (!isBuffer(id)) {
       miss++;
