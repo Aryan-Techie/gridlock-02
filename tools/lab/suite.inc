@@ -1665,22 +1665,24 @@ static void spoilt() {
     court.must(h.good() == (&q == HOW), fmt("the checker looks at a block with %s wrong: %s", q.what, h.say().c_str()));
   }
 }
+static void stand(vec3 at, float yaw, float hour, float rain) {  // on foot in a street that lives, and so long that no tile is changing its look any more
+  quiet();
+  alone = false, traffic.level = 1;
+  gEnv.hour = hour, gEnv.rain = gEnv.wet = gEnv.rate = rain;
+  W.whole = true, W.stream(at, {0, 0, 0}, true);
+  player.toFoot({at.x, W.ground(at.x, at.z, at.y + 5).y, at.z}, yaw * RAD);
+  mcam.init = false, mcam.yaw = yaw * RAD;
+  play(1.6f);
+  gEnv.hour = hour;
+}
+// The checks themselves: a mistake made on purpose has to be found
+static void found(const char *mistake, const Wrong &w) { court.must(!w.empty(), std::string("found when it is wrong: ") + mistake + first(w)); }
 // Whole pictures of the phone's renderer: the way through them, what has to be in them, how bright they are. And each check is tried with a mistake it has to find
 static void phonePictures() {
   court.must(R.phone && R.tier == 0 && pocket.fb == 0, "the game runs with the phone's renderer, and nothing has been drawn yet");
   court.must(watched.corners[sizeof(Slim::Coat)] > 0 && !watched.corners[sizeof(GVtx)], fmt("every corner that was sent is a slim one (%ld meshes; %ld of the old ones)", watched.corners[sizeof(Slim::Coat)], watched.corners[sizeof(GVtx)]));
   static const struct { const char *name; vec3 at; float yaw, hour, rain; } WHERE[] = {
       {"street", {-66, 0, 1}, 0, 15, 0}, {"times", {497, 0, 352}, -96, 22, 0}, {"park", {505, 0, -1040}, -70, 19.2f, 0}, {"river", {-474, 0, 330}, 180, 15, 1}, {"lake", {-2262, 0, 262}, 190, 12, 0}};
-  auto stand = [](vec3 at, float yaw, float hour, float rain) {
-    quiet();
-    alone = false, traffic.level = 1;
-    gEnv.hour = hour, gEnv.rain = gEnv.wet = gEnv.rate = rain;
-    W.whole = true, W.stream(at, {0, 0, 0}, true);
-    player.toFoot({at.x, W.ground(at.x, at.z, at.y + 5).y, at.z}, yaw * RAD);
-    mcam.init = false, mcam.yaw = yaw * RAD;
-    play(1.6f);  // so long that no tile is changing its look any more
-    gEnv.hour = hour;
-  };
   auto good = [](const std::string &name, const View &v) {
     pictureOf(v), readPicture();
     court.must(!shotStats.error, fmt("%s: no OpenGL error (%x)", name.c_str(), shotStats.error));
@@ -1759,8 +1761,7 @@ static void phonePictures() {
   const Tones day = tones(15), night = tones(22);
   court.want("a wall in the sun", day.wall, 90, 235), court.want("a street by day", day.street, 45, 170), court.want("the sky by day", day.sky, 90, 225);
   court.want("the wall at night", night.wall, 8, 100), court.want("the street at night", night.street, 8, 80), court.want("the sky at night", night.sky, 8, 80);
-  // The checks themselves: each of these mistakes has to be found
-  auto found = [](const char *mistake, const Wrong &w) { court.must(!w.empty(), std::string("found when it is wrong: ") + mistake + first(w)); };
+  // Each of these mistakes has to be found
   const auto drop = pocket.drop;
   pocket.drop = nullptr, pictureOf(air), found("the depth is stored and the window fetched", passesWrong()), pocket.drop = drop;
   static auto wipe = gw_glClear;
@@ -1831,12 +1832,67 @@ static void partPhone() {
   court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
   court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
 }
+// A phone that has nothing beyond OpenGL ES 3.1: one sample a point, and no indices that count from a certain corner. Those android/es.cpp makes up, and it must neither ask the driver anything for that nor draw
+// another picture than a driver that has them.
+struct Bases {
+  int pieces = 0, turns = 0, moved = 0;  // calls that count from a corner of their own; how often that is another one than in the call before; and buffers that were made to begin somewhere else for it
+};
+static Wrong basesWrong(const View &v, Bases &sum) {
+  Wrong w;
+  static const auto own = gw_glDrawElementsBaseVertex;
+  static const auto real = (PFNGLDRAWELEMENTSBASEVERTEXPROC)tile::phone("glDrawElementsBaseVertex");
+  pictureOf(v), readPicture();
+  const std::vector<uint8_t> is = drawn;
+  const auto did = tile::did;
+  std::map<GLuint, int> base;  // of every vertex array: from where its corners are counted
+  Bases n;
+  for (auto &d : watched.draw)
+    if (d.type == GL_UNSIGNED_SHORT && d.pieces == 1 && d.vao != pocket.domeVao) n.pieces++, n.turns += base[d.vao] != d.base, base[d.vao] = d.base;
+  pictureOf(v);  // the bases of the last picture have stayed where they were
+  n.moved = tile::did.moved;
+  if (tile::did.asked || did.asked) w.push_back(fmt("%d and %d questions to the driver in two pictures", did.asked, tile::did.asked));
+  if (std::max(did.moved, n.moved) > 5 * (n.turns + (int)base.size())) w.push_back(fmt("%d and %d buffers moved for %d changes of the base", did.moved, n.moved, n.turns));
+  sum.pieces += n.pieces, sum.turns += n.turns, sum.moved += n.moved;
+  gw_glDrawElementsBaseVertex = [](GLenum m, GLsizei n, GLenum t, const void *at, GLint b) { gw_glDrawElements(m, 0, t, nullptr), real(m, n, t, at, b); };  // the first one puts the base back to nought
+  pictureOf(v), readPicture();
+  gw_glDrawElementsBaseVertex = own;
+  size_t off = 0;
+  for (size_t i = 0; i < is.size(); i++) off += is[i] != drawn[i];
+  if (off) w.push_back(fmt("%.2f %% of the picture are not as a driver with ES 3.2 draws them", 100. * off / is.size()));
+  return w;
+}
+static void partBare() {
+  court.must(R.phone && pocket.samples == 1 && gwGL("glDrawElementsBaseVertex") != (void *)gw_glDrawElementsBaseVertex, "it is a phone with one sample a point and without indices that count from a corner");
+  static const struct { const char *name; vec3 at; float yaw, hour, rain; } WHERE[] = {{"street", {-66, 0, 1}, 0, 15, 0}, {"times", {497, 0, 352}, -96, 22, 0}, {"lake", {-2262, 0, 262}, 190, 12, 0}};
+  Bases sum;
+  for (auto &p : WHERE) {
+    stand(p.at, p.yaw, p.hour, p.rain);
+    pictureOf(seen), readPicture();
+    court.must(!shotStats.error, fmt("%s: no OpenGL error (%x)", p.name, shotStats.error));
+    const Wrong a = passesWrong(), b = leftOut(seen), c = basesWrong(seen, sum);
+    court.must(a.empty(), std::string(p.name) + ": the main pass and the window, everything cleared, nothing fetched, nothing stored" + first(a));
+    court.must(b.empty(), std::string(p.name) + ": whatever can be seen is drawn" + first(b));
+    court.must(c.empty(), std::string(p.name) + ": pieces with a base of their own cost a few plain calls and no question, and look as they should" + first(c));
+  }
+  court.least("pieces of the city near by that were looked at", (float)sum.pieces, 300), court.least("and that count from another corner than the one before", (float)sum.turns, 10);
+  court.most("buffers moved for each of these", (float)sum.moved / std::max(1, sum.turns), 10);  // five; and as many again where a vertex array ended the last picture with another base
+  static const auto elements = gw_glDrawElementsBaseVertex;
+  static int nth = 0;
+  gw_glDrawElementsBaseVertex = [](GLenum m, GLsizei n, GLenum t, const void *at, GLint b) { elements(m, n, t, at, b ? b + (nth++ == 7) : 0); };
+  stand({-66, 0, 1}, 0, 15, 0), pictureOf(seen), readPicture();
+  const std::vector<uint8_t> bad = drawn;
+  gw_glDrawElementsBaseVertex = elements;
+  pictureOf(seen), readPicture();
+  court.must(bad != drawn, "found when it is wrong: one piece that counts from the corner beside its own");
+  court.must(!scr.error(), "no OpenGL error at the end");
+}
 static const struct Part {
   const char *name;
   void (*f)();
   bool looks;  // draws pictures: only with LAB_SEE=1
   bool alone;  // holds the whole game against the clock on the wall: nothing may run beside it
   bool phone;  // draws small pictures as a phone does; always, where there is Mesa
+  const char *with = nullptr;  // what else has to be said before the game starts, each to be 1
 } PARTS[] = {
     {"eyes", partEyes, true},  // the longest first, so that they do not come last when the others are done
     {"ground", partGround, true},
@@ -1863,7 +1919,8 @@ static const struct Part {
     {"feet", partFeet},
     {"save", partSave},
     {"models", partModels},
-    {"phone", partPhone, false, false, true},
+    {"phone", partPhone, false, false, true, "GRIDLOCK_PHONE"},
+    {"bare", partBare, false, false, true, "GRIDLOCK_PHONE GRIDLOCK_NO_EXT"},
     {"sound", partSound, false, true},
     {"cost", partCost, false, true},
 };
@@ -1874,9 +1931,13 @@ static bool mesa() {
   return is;
 }
 static void suiteScreen(const char *part) {  // before the game starts: what this part wants to be drawn with
-  for (auto &p : PARTS)
-    if (p.phone && !strcmp(p.name, part))
+  for (auto &p : PARTS) {
+    if (strcmp(p.name, part)) continue;
+    if (p.phone)
       for (auto &q : {std::make_pair("LAB_SEE", "1"), std::make_pair("LAB_ES", "1"), std::make_pair("LAB_TIER", "0"), std::make_pair("LAB_SIZE", "480x216"), std::make_pair("LIBGL_ALWAYS_SOFTWARE", "1")}) setenv(q.first, q.second, 1);
+    std::istringstream words(p.with ? p.with : "");
+    for (std::string w; words >> w;) setenv(w.c_str(), "1", 1);
+  }
 }
 static int suite(int n, char **want) {
   if (n == 1) {

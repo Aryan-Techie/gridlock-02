@@ -5,6 +5,7 @@
 #include <map>
 #include <numeric>
 #include <set>
+#include <sstream>
 #include "screen.inc"
 #include "tests.inc"
 #include "looks.inc"
@@ -48,7 +49,7 @@ static const struct Test {
   std::function<int(const Args &)> run;
 } TESTS[] = {
     // held against limits
-    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map land save sound models phone zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
+    {"suite", "[story road crash kerb feet arms law rules town fair lots cost smooth map land save sound models phone bare zoo fire eyes ground]", false, [](const Args &q) { return suite(q.n - 2, q.a + 2); }},
     // driving
     {"drive", "[kind]", false, [](const Args &q) { const int k = q.whole(2, -1); return drive(k < 0 ? 0 : k, k < 0 ? VK_SPORTBIKE : k + 1), 0; }},
     {"crash", "", false, [](const Args &) { return crash(), 0; }},
@@ -187,7 +188,8 @@ int main(int n, char **a) {
   snd.begun = strncmp(test->name, "hear", 4) != 0;  // sounds are only made for the tests that record them
   if (const char *t = getenv("LAB_TIER")) R.tier = atoi(t);
   lab::cutShaders();
-  if (!strcmp(a[n > 2 && !strcmp(test->name, "suite") ? 2 : 1], "phone")) setenv("GRIDLOCK_PHONE", "1", 1), lab::watchMeshes(), lab::watchDriver();
+  if (!strcmp(a[n > 2 && !strcmp(test->name, "suite") ? 2 : 1], "phone")) setenv("GRIDLOCK_PHONE", "1", 1), lab::watchMeshes();
+  if (const char *w = getenv("GRIDLOCK_PHONE"); w && atoi(w) > 0) lab::watchDriver();
   game.init();
   front.title = false;
   missions.done = missions.told = (1u << DEF_N) - 1;  // nobody rings while something else is being tried. A test of the story, or a new game, begins at the beginning again

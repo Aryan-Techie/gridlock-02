@@ -14,7 +14,7 @@ mkdir -p "$D/inc"; for q in android/android android/jni.h EGL; do [ ! -e "$D/deb
 ln -sfn "$D/deb/usr/include/android/log.h" "$D/deb/usr/include/android/android/log.h"; ln -sfn "$D/deb/usr/include/android/log" "$D/deb/usr/include/android/android/log"
 F="-std=c++17 -O$O -g1 -march=x86-64-v3 -fsigned-char -D__ANDROID__ -D__ANDROID_API_T__=33 -D__RENAME_IF_FILE_OFFSET64(x)= -D__INTRODUCED_IN(x)= -D__DEPRECATED_IN(x)= -Iwindows -Itools/phone/include -isystem $D/inc $PHONE_F"
 old() { local t="$1" f; shift; [ -f "$t" ] || return 0; for f in "$@"; do [ "$f" -nt "$t" ] && return 0; done; return 1; }
-S="shared/platform_api.h android/platform.h windows/gl_names.h"
+S="shared/platform_api.h android/platform.h windows/gl_names.h windows/gl_functions.inc"
 if old "$B/platform.o" android/platform.cpp android/truetype.inc shared/*.inc $S; then clang++ $F -c android/platform.cpp -o "$B/platform.o" & fi
 if old "$B/es.o" android/es.cpp $S; then clang++ $F -c android/es.cpp -o "$B/es.o" & fi
 if old "$B/app.o" android/app.cpp tools/phone/include/*/*.h $S; then clang++ $F -Wall -Wextra -c android/app.cpp -o "$B/app.o" & fi

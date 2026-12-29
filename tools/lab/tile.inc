@@ -2,8 +2,8 @@
 //   GL_EXT_multisampled_render_to_texture2: four samples a point that live in the tile while one draws, and of which one point comes out. Here they lie in a picture of their own, which is merged
 //     into the texture when one turns to another target. The depth may lie in a texture or in a renderbuffer, which no one can read afterwards.
 //   GL_EXT_fragment_shading_rate: one colour for several points. Here only what is asked for is written down, and for which target.
-// It also counts what costs a phone much and shows in no picture: depth that is stored though nobody reads it, and a target one comes back to without clearing it, so that it is fetched again. And it
-// writes down every pass: what was cleared or thrown away before the first thing was drawn, and what after the last one.
+// It also counts what costs a phone much and shows in no picture: depth that is stored though nobody reads it, a target one comes back to without clearing it, so that it is fetched again, and what
+// android/es.cpp asks the driver by itself. And it writes down every pass: what was cleared or thrown away before the first thing was drawn, and what after the last one.
 // LAB_MESA=1 leaves all this out.
 namespace lab {
 namespace tile {
@@ -26,6 +26,7 @@ static std::vector<Turn> turns;
 static std::set<GLuint> tiled;  // renderbuffers whose samples live in the tile
 static struct Did {
   int merged = 0, stored = 0, fetched = 0;  // pictures that came out of the tile, depth that did too, and targets that were not cleared at the start
+  int asked = 0, moved = 0;                 // questions to the driver, each of which may make it wait; and how often a buffer of corners was made to begin somewhere else
   std::map<GLuint, int> coarse;             // how often a target was drawn with less than a colour for every point
 } did;
 static GLuint now = 0, helper = 0;
@@ -123,8 +124,16 @@ static void APIENTRY wipe(GLbitfield b) {
 }
 static void APIENTRY number(GLenum what, GLint *o) {
   REAL(PFNGLGETINTEGERVPROC, glGetIntegerv);
-  glGetIntegerv_(what, o);
+  did.asked++, glGetIntegerv_(what, o);
   if (what == GL_NUM_EXTENSIONS) *o += 3;
+}
+static void APIENTRY numberOf(GLenum what, GLuint i, GLint *o) {
+  REAL(void(APIENTRY *)(GLenum, GLuint, GLint *), glGetIntegeri_v);
+  did.asked++, glGetIntegeri_v_(what, i, o);
+}
+static void APIENTRY begins(GLuint place, GLuint buffer, GLintptr at, GLsizei step) {
+  REAL(void(APIENTRY *)(GLuint, GLuint, GLintptr, GLsizei), glBindVertexBuffer);
+  did.moved++, glBindVertexBuffer_(place, buffer, at, step);
 }
 static const GLubyte *APIENTRY word(GLenum what, GLuint i) {
   REAL(PFNGLGETSTRINGIPROC, glGetStringi);
@@ -165,7 +174,7 @@ static void *phone(const char *n) {
   static const std::pair<const char *, void *> MINE[] = {{"glBindFramebuffer", (void *)bind}, {"glDeleteFramebuffers", (void *)away}, {"glInvalidateFramebuffer", (void *)drop}, {"glClear", (void *)wipe},
                                                          {"glGetIntegerv", (void *)number}, {"glGetStringi", (void *)word}, {"glFramebufferTexture2DMultisampleEXT", (void *)attach}, {"glShadingRateEXT", (void *)share},
                                                          {"glDrawArrays", (void *)arrays}, {"glDrawArraysInstanced", (void *)arraysOf}, {"glDrawElements", (void *)elements}, {"glDrawElementsInstanced", (void *)elementsOf},
-                                                         {"glDrawElementsBaseVertex", (void *)elementsFrom}, {"glRenderbufferStorageMultisampleEXT", (void *)room}, {"glFramebufferRenderbuffer", (void *)attachBuffer}};
+                                                         {"glDrawElementsBaseVertex", (void *)elementsFrom}, {"glGetIntegeri_v", (void *)numberOf}, {"glBindVertexBuffer", (void *)begins}, {"glRenderbufferStorageMultisampleEXT", (void *)room}, {"glFramebufferRenderbuffer", (void *)attachBuffer}};
   for (auto &q : MINE)
     if (!strcmp(n, q.first)) return q.second;
   return get_(n);
