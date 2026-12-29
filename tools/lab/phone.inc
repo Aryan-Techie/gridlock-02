@@ -30,11 +30,12 @@ enum Form { STILL, COPIES, BODIES, CROWD, LOOSE };  // LOOSE: the city from afar
 static bool among(int m, std::initializer_list<int> l) { return std::find(l.begin(), l.end(), m) != l.end(); }
 static bool byPlace(int m) { return among(m, {M_ASPHALT, M_PAINT, M_SIDEWALK, M_PAVER, M_GRASS, M_ROCK, M_EARTH, M_WATER, M_RIVER}); }                      // FS_SCENE takes vP.xz and no uv
 static bool byItself(const uint8_t *m) { return among(m[0], {M_SCREEN, M_SKIN, M_FUR, M_LAND, M_TREE}) || (m[0] == M_CLOTH && m[3] % 32); }                // uv is no pattern of metres
-static double colourOff(const GVtx &g, const uint8_t *c) {  // steps by which the root that is stored misses it
+static double colourOff(const GVtx &g, int mat, const uint8_t *c) {  // steps by which the root that is stored misses it
   double k[3], worst = 0;
   for (int i = 0; i < 3; i++) k[i] = pow(g.c[i] / 255., 2.2);
-  const double dark = .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5);
-  for (int i = 0; i < 3; i++) worst = std::max(worst, fabs(sqrt(k[i] * dark) * 255 - c[i]));
+  const double dark = .94 - .30 * pow((k[0] + k[1] + k[2]) * .33, 1.5), grey = k[0] * .25 + k[1] * .66 + k[2] * .09;
+  const Slimmer::Tone t = Slimmer::toneOf((uint8_t)mat);  // measured, see tones.inc
+  for (int i = 0; i < 3; i++) worst = std::max(worst, fabs(std::min(1., sqrt(std::max(0., grey + (k[i] - grey) * t.hue) * dark * t.times)) * 255 - c[i]));
   return worst;
 }
 static std::vector<double> table(const char *text, const char *begins) {  // the numbers of a table in the text of a shader
@@ -68,7 +69,7 @@ static std::string frontWrong(const GVtx &g, const Slim::Coat &s, int mat, int p
   const double w = old && P < 2.65 ? .56 : WR[k * 4] * (old ? 1 : std::min(P / 3.2, 1.2)), lo = old && P < 2.65 ? .85 : WR[k * 4 + 1], up = old && P < 2.65 ? 2.7 : WR[k * 4 + 2];
   if (!near_(half, w / P) || !near_(high, (up - lo) / 2 / 3.4)) return fmt("windows of style %d, a bay of %.2f m: %.2f by %.2f m, not %.2f by %.2f", k, P, half * P * 2, high * 6.8, w * 2, up - lo);
   if (s.m[2] != (k > 2 && k < 6 ? 128 : 0)) return "homes and offices mixed up";
-  return colourOff(g, s.c) > .51 ? "the colour of the wall" : "";
+  return colourOff(g, mat, s.c) > .51 ? "the colour of the wall" : "";
 }
 static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byte of the material
   if (among(mat, {M_FACADE, M_TREE})) return false;
@@ -185,7 +186,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
       if (fabsf(e.first - std::max(-1.f, ((int)(g.n >> e.second & 1023) ^ 512) / 511.f - 512 / 511.f)) > 1e-5f) h.wrong(h.way, name + ": the way it faces, unpacked");
     if (fronts(m)) return;  // see holdTriangle
     const bool copies = form == COPIES || form == CROWD, dyed = copies && (among(m, {M_CARPAINT, M_LEAF}) || g.c[3] < 128);  // VS_SCENE: who takes the colour of the piece
-    if (!among(m, {M_SHOPWIN, M_SCREEN, M_LAND})) h.colour = std::max(h.colour, colourOff(g, q.c));
+    if (!among(m, {M_SHOPWIN, M_SCREEN, M_LAND})) h.colour = std::max(h.colour, colourOff(g, m, q.c));
     else if (*std::min_element(q.c, q.c + 3) > 200 || *std::max_element(q.c, q.c + 3) < 40) h.wrong(h.bytes, fmt("%s: material %d has no colour of its own", name.c_str(), m));  // today FS_SCENE paints what is in there
     if (q.c[3] != byteOfLight(g, m, par)) h.wrong(h.bytes, fmt("%s: own light %d of material %d, %d, where the byte says %d", name.c_str(), q.c[3], m, par, g.m[2]));
     if (!among(m, {M_SIGN, M_LEAF}) && (m == M_TREE ? q.m[0] != par || q.m[1] != g.m[1] : q.m[0] != m || q.m[1] != par)) h.wrong(h.bytes, fmt("%s: material %d, %d has become %d, %d", name.c_str(), m, par, q.m[0], q.m[1]));

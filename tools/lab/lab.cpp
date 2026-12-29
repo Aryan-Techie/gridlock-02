@@ -30,6 +30,7 @@
 #include "texts.inc"
 #include "phone.inc"
 #include "suite.inc"
+#include "tones.inc"
 
 namespace lab {
 struct Args {
@@ -159,6 +160,7 @@ static const struct Test {
     {"passes", "[place]", true, [](const Args &q) { return cost(q.word(2)), 0; }},
     {"thumbs", "[tests]", true, [](const Args &q) { return byHand(std::max(0, q.n - 2), q.a + 2), 0; }},
     {"looks", "[place] [looks]", true, [](const Args &q) { return lookPictures(q.word(2) ? q.word(2) : "street", std::max(0, q.n - 3), q.a + 3), 0; }},
+    {"tones", "[hour]", true, [](const Args &q) { return showTones(q.num(2, 13)), 0; }},
     {"shaders", "folder [game]", true, [](const Args &q) { return q.n > 2 ? (shaderTexts(q.word(2), !q.word(3)), 0) : 1; }},
 };
 }  // namespace lab

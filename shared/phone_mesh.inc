@@ -183,22 +183,43 @@ struct Slimmer {
     c = lerp(c, {.128f, .098f, .066f}, smooth(.30f, -.25f, g.uv.y));
     return lerp(c, {.052f, .037f, .024f}, g.c[2] / 255.f * smooth(.30f, -.6f, g.uv.y));
   }
+  // What the pattern of a material leaves of the colour of its corners, in the mean: how bright it still is, and how much of its hue. FS_SCENE lays that pattern over it for every point; nobody does so here yet, and
+  // without these numbers streets would be too dark and lawns too green. Measured with "lab tones" and tools/dev/tones.py. The tiles of line 3 are to have a mean that changes nothing, so these stay.
+  struct Tone {
+    float times, hue;
+  };
+  static Tone toneOf(uint8_t mat) {
+    static const std::array<Tone, 256> T = [] {
+      std::array<Tone, 256> t;
+      t.fill({1, 1});
+      t[M_BRICK] = {1.08f, .64f}, t[M_ASPHALT] = {1.31f, 1}, t[M_SIDEWALK] = {.75f, .95f}, t[M_METAL] = {.91f, .82f}, t[M_WOOD] = {.88f, .96f}, t[M_PLY] = {.85f, .80f}, t[M_WATER] = {.44f, .54f}, t[M_CLOTH] = {1.04f, .79f};
+      t[M_STONE] = {.84f, 1}, t[M_PAVER] = {.76f, 1}, t[M_CARPAINT] = {.85f, .56f}, t[M_PAINT] = {.81f, 1}, t[M_ROOF] = {.74f, .87f}, t[M_CORRUGATE] = {.71f, .85f}, t[M_GRASS] = {.76f, .75f}, t[M_ROCK] = {.85f, .73f};
+      t[M_RIVER] = {.40f, .45f}, t[M_LENS] = {.91f, 1}, t[M_HULL] = {1, .87f}, t[M_EARTH] = {.77f, .82f}, t[M_FACADE] = {.95f, .80f};
+      t[M_SKIN] = {.92f, .70f}, t[M_FUR] = {.85f, .80f}, t[M_GRIP] = {.80f, 1}, t[M_SIGN] = {.90f, 1}, t[M_LEAF] = {1, .86f};  // these as they stand in FS_SCENE
+      return t;
+    }();
+    return T[mat];
+  }
+  static vec3 toned(vec3 k, Tone t) {
+    const float l = dot(k, vec3{.25f, .66f, .09f});
+    return (vec3{l, l, l} + (k - vec3{l, l, l}) * t.hue) * t.times;
+  }
   static void root(vec3 k, uint8_t *to) { to[0] = MB::b8(sqrtf(k.x)), to[1] = MB::b8(sqrtf(k.y)), to[2] = MB::b8(sqrtf(k.z)); }
   // The colour as VS_SCENE hands it to the points, linear and the bright ones darkened, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
   uint32_t dyed = 0;
   uint8_t dye[3] = {}, none = 1;
-  void colour(const GVtx &g, uint8_t *to) {
+  void colour(const GVtx &g, uint8_t mat, uint8_t *to) {
     static const std::array<float, 256> LIN = [] {
       std::array<float, 256> t;
       for (int i = 0; i < 256; i++) t[i] = powf(i / 255.f, 2.2f);
       return t;
     }();
-    const uint32_t c = g.c[0] | g.c[1] << 8 | g.c[2] << 16;
+    const uint32_t c = g.c[0] | g.c[1] << 8 | g.c[2] << 16 | (uint32_t)mat << 24;
     if (c != dyed || none) {
       dyed = c, none = 0;
       const vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
       const float l = (k.x + k.y + k.z) * .33f;
-      root(k * (.94f - .30f * l * sqrtf(l)), dye);
+      root(toned(k * (.94f - .30f * l * sqrtf(l)), toneOf(mat)), dye);
     }
     memcpy(to, dye, 3);
   }
@@ -241,7 +262,7 @@ struct Slimmer {
     if (const uint8_t *s = standIn(l.mat, l.par)) memcpy(o.c, s, 4);
     else {
       if (l.mat == M_LAND) root(land(g, l.par), o.c);
-      else colour(g, o.c);
+      else colour(g, l.mat, o.c);
       o.c[3] = own(g, l.mat, l.par);
     }
     o.m[0] = k == SIGN ? (uint8_t)l.u : k == LEAF ? l.picture : tree ? l.par : l.mat;
