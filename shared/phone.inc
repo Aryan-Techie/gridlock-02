@@ -89,14 +89,14 @@ static struct Pocket {
     auto ten = [](float x) { return (uint32_t)lrintf(sat(x) * 1023); };
     return ten(c.x) | ten(c.y) << 10 | ten(c.z) << 20 | 3u << 30;
   }
-  void colours(float nt, float st) {  // it changes as slowly as the evening: a few layers for each picture then. All at once when the hour jumps
+  void colours(float nt, float st) {  // it changes as slowly as the evening: one layer for each picture then. All at once when the hour jumps
     const bool jump = fabsf(nt - night) > .1f || fabsf(st - sat_) > .1f;
     if (jump || (layer == T && (fabsf(nt - night) > 1 / 64.f || fabsf(st - sat_) > 1 / 64.f))) night = nt, sat_ = st, layer = 0;
     if (layer == T) return;
     static std::vector<uint32_t> px(T * T);
     glActiveTexture(GL_TEXTURE0 + TU_B);
     glBindTexture(GL_TEXTURE_3D, table);
-    for (int k = jump ? T : 2; k-- && layer < T; layer++) {
+    for (int k = jump ? T : 1; k-- && layer < T; layer++) {
       for (int i = 0; i < T * T; i++) px[i] = graded(vec3{(float)(i % T), (float)(i / T), (float)layer} * (1.f / (T - 1)), night, sat_);
       glTexSubImage3D(GL_TEXTURE_3D, 0, 0, 0, layer, T, T, 1, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, px.data());
     }

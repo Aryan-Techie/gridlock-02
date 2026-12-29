@@ -34,7 +34,8 @@ struct Slim {
   std::vector<uint16_t> in;  // of bodies: which range each of them has
   size_t bytes() const { return p.size() * sizeof(Spot) + loose.size() * sizeof(vec3) + v.size() * sizeof(Coat) + i.size() * 2 + wide.size() * 4; }
   void room(const std::vector<const Mesh *> &src);
-  void sort(const Mesh &m, const std::vector<uint8_t> &key, int sorts, uint32_t *at, uint32_t v0);
+  void sort(const Mesh &m, const std::vector<uint8_t> &key, uint32_t *at, uint32_t v0);
+  static constexpr uint32_t NOWHERE = ~0u;
 
   // ---- and back. The corner shader has to do the same sums; they stand beside each. aP: GL_SHORT as it is (or three GL_FLOAT), aN: GL_INT_2_10_10_10_REV, aUV: GL_SHORT, aC and aM: GL_UNSIGNED_BYTE,
   // these four normalised. uAt and uStep belong to the range, so they change with its base.
@@ -206,23 +207,16 @@ struct Slimmer {
     return lerp(c, {.052f, .037f, .024f}, g.c[2] / 255.f * smooth(.30f, -.6f, g.uv.y));
   }
   static void root(vec3 k, uint8_t *to) { to[0] = MB::b8(sqrtf(k.x)), to[1] = MB::b8(sqrtf(k.y)), to[2] = MB::b8(sqrtf(k.z)); }
-  // The colour as VS_SCENE hands it to the points, linear and the bright ones darkened, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
-  uint32_t dyed = 0;
-  uint8_t dye[3] = {}, none = 1;
-  void colour(const GVtx &g, uint8_t mat, uint8_t *to) {
+  // The colour as VS_SCENE hands it to the points, linear and the bright ones darkened, and of that the root, for eight bits are too few for the dark ones.
+  static void colour(const GVtx &g, uint8_t mat, uint8_t *to) {
     static const std::array<float, 256> LIN = [] {
       std::array<float, 256> t;
       for (int i = 0; i < 256; i++) t[i] = powf(i / 255.f, 2.2f);
       return t;
     }();
-    const uint32_t c = g.c[0] | g.c[1] << 8 | g.c[2] << 16 | (uint32_t)mat << 24;
-    if (c != dyed || none) {
-      dyed = c, none = 0;
-      const vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
-      const float l = (k.x + k.y + k.z) * .33f;
-      root(toned(k * (.94f - .30f * l * sqrtf(l)), toneOf(mat)), dye);
-    }
-    memcpy(to, dye, 3);
+    const vec3 k{LIN[g.c[0]], LIN[g.c[1]], LIN[g.c[2]]};
+    const float l = (k.x + k.y + k.z) * .33f;
+    root(toned(k * (.94f - .30f * l * sqrtf(l)), toneOf(mat)), to);
   }
   // A wall with windows: how large they are, in shares of a bay and of a floor; whether people live there or work, or whether all of it is glass; a number for the house. What FS_SCENE works out for every point from its
   // table of styles is the same all over a wall. Line 5 puts a tile in the place of that.
@@ -252,13 +246,8 @@ struct Slimmer {
   //            9 put the second ground, the seed of the house, or how much it mirrors here.
   //   share    of a thing in copies: 255 if it takes the colour of the piece. What stands still: how much light of the lamps gets there; all of it until line 7. Of a front line 5 makes home or office of it.
   //   shade    how much of the sky it sees; all of it until line 4.
-  Slim::Coat coat(const GVtx &g, const Lie &l) {
-    const Kind k = kindOf(l.mat, l.par);
-    const vec2 u = uvOf(g, k, l);
-    const float most = std::max(fabsf(u.x), fabsf(u.y)), to = 32767 / (most <= 1 ? 1.f : most <= 32 ? 32.f : 256.f);
-    Slim::Coat o;
-    o.n = (g.n & 0x3fffffff) | (most <= 1 ? 3u : most <= 32 ? 0u : 1u) << 30;
-    o.uv[0] = (int16_t)lrintf(clampf(u.x * to, -32767, 32767)), o.uv[1] = (int16_t)lrintf(clampf(u.y * to, -32767, 32767));
+  // Returns whether the next corner of the same paint would get the same.
+  bool dress(const GVtx &g, const Lie &l, Kind k, Slim::Coat &o) const {
     const bool tree = l.mat == M_TREE, piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // piece: it takes that colour, as VS_SCENE decides it
     static const uint8_t GLASS[4] = {60, 68, 78, 0};  // the few windows that things in copies have: no program for fronts draws those, so they are dark glass
     if (const uint8_t *s = k == FRONT && copies ? GLASS : standIn(l.mat, l.par)) memcpy(o.c, s, 4);
@@ -272,7 +261,24 @@ struct Slimmer {
     o.m[2] = !copies || piece ? 255 : 0;
     o.m[3] = 255;
     if (k == FRONT && !copies) front(g, l, o);
-    return o;
+    return (k != FRONT || copies) && l.mat != M_LAND;  // those two ask for the place too
+  }
+  static void lay(uint32_t n, vec2 u, Slim::Coat &o) {  // and the way it faces, and uv
+    const float most = std::max(fabsf(u.x), fabsf(u.y)), to = most <= 1 ? 32767.f : most <= 32 ? 32767 / 32.f : 32767 / 256.f;
+    auto whole = [&](float f) { return (int16_t)((int)(clampf(f * to, -32767, 32767) + 32768.5f) - 32768); };
+    o.n = (n & 0x3fffffff) | (most <= 1 ? 3u : most <= 32 ? 0u : 1u) << 30, o.uv[0] = whole(u.x), o.uv[1] = whole(u.y);
+  }
+  // The corner itself. Neighbours mostly have the same paint, and that is most of the work: it is kept until it changes.
+  uint64_t paint = 0, owed = 0;  // of the one before: colour, light and material; what it owed to its triangle
+  bool same = false;
+  Kind kind = OWN;
+  Slim::Coat worn;
+  Slim::Coat coat(const GVtx &g, const Lie &l) {
+    uint64_t p;
+    memcpy(&p, g.c, sizeof p);
+    if (const uint64_t w = l.all(); p != paint || w != owed || !same) paint = p, owed = w, kind = kindOf(l.mat, l.par), same = dress(g, l, kind, worn);
+    lay(g.n, uvOf(g, kind, l), worn);
+    return worn;
   }
   static int16_t forward(uint8_t mat) { return mat == M_PAINT || mat == M_SIGN || mat == M_LEAF ? 32767 : 0; }
 
@@ -364,7 +370,7 @@ struct Slimmer {
     }
     if (!open.empty() && (len(fine - step) > 0 || middle || copies)) close();
     if (open.empty()) fresh();
-    step = fine, inv = {1 / fine.x, 1 / fine.y, 1 / fine.z}, zero = middle ? *middle : vec3{0, 0, 0}, copies = middle, mine = open.size();
+    step = fine, inv = {1 / fine.x, 1 / fine.y, 1 / fine.z}, zero = middle ? *middle : vec3{0, 0, 0}, copies = middle, same = false, mine = open.size();
     newest.assign(c.v.size(), NONE);
     const uint32_t i0 = (uint32_t)o.i.size();
     if (o.v.empty()) o.v.reserve(c.v.size() + 64), o.p.reserve(c.v.size() + 64), open.reserve(std::min<size_t>(c.v.size() + 64, Slim::MANY));  // hardly any are made twice
@@ -501,30 +507,50 @@ void Slim::room(const std::vector<const Mesh *> &src) {
   loose.resize(n), v.resize(n);
   if (!small) r.clear(), std::fill(in.begin(), in.end(), (uint16_t)0);  // a single one of more than 65,536 corners: large indices this once
 }
-// The indices of one body, whose first corner has the number v0 in its range, each triangle to where those with its key go: see brew(). at: by key, moves on
-void Slim::sort(const Mesh &m, const std::vector<uint8_t> &key, int sorts, uint32_t *at, uint32_t v0) {
-  for (size_t t = 0; t < key.size(); t++) {
-    if (!drawn((uint8_t)(key[t] % sorts))) continue;
-    uint32_t &k = at[key[t]];
-    for (int j = 0; j < 3; j++, k++)
-      if (wide.empty()) i[k] = (uint16_t)(m.i[t * 3 + j] + v0);
-      else wide[k] = m.i[t * 3 + j] + v0;
-  }
-}
-// The corners of one body. A triangle whose corners name different materials (some 350 a picture, where a sleeve ends at a hand) stays as it is: line 12 of section 12 has to keep them apart.
-static void slimBody(const Mesh &m, vec3 *at, Slim::Coat *to) {
-  static thread_local Slimmer s;
-  auto far_ = [](float u) { return (int16_t)(u > 256 * Slimmer::METRES ? 16 : u < -256 * Slimmer::METRES ? -16 : 0); };  // 256 repeats are all that uv can tell, and some of them count from the middle of the city
-  for (size_t k = 0; k < m.v.size(); k++) {
-    const GVtx g = packed(m.v[k]);
-    Slimmer::Lie l{0, 0, g.m[0], g.m[3], 0, 0};
-    if (const auto kind = Slimmer::kindOf(l.mat, l.par); kind == Slimmer::TILED || kind == Slimmer::GROUND) {
-      const vec2 u = Slimmer::across(g, kind);
-      l.u = far_(u.x), l.v = far_(u.y);
+// The indices of one body, whose first corner has the number v0 in its range, each triangle to where those with its key go: see brew(). at: by key, moves on; NOWHERE: that kind is not drawn
+void Slim::sort(const Mesh &m, const std::vector<uint8_t> &key, uint32_t *at, uint32_t v0) {
+  auto deal = [&](auto *to) {
+    typedef std::remove_reference_t<decltype(*to)> I;
+    const uint32_t *w = m.i.data();
+    for (const uint8_t q : key) {
+      if (const uint32_t k = at[q]; k != NOWHERE) to[k] = (I)(w[0] + v0), to[k + 1] = (I)(w[1] + v0), to[k + 2] = (I)(w[2] + v0), at[q] = k + 3;
+      w += 3;
     }
-    at[k] = g.p, to[k] = s.coat(g, l);
+  };
+  wide.empty() ? deal(i.data()) : deal(wide.data());
+}
+// The corners of one body, and the box round it. A triangle whose corners name different materials (some 350 a picture, where a sleeve ends at a hand) stays as it is: line 12 of section 12 has to keep them apart.
+static void slimBody(const Mesh &m, vec3 *at, Slim::Coat *to, vec3 &lo, vec3 &hi) {
+  static thread_local Slimmer s;
+  const Vtx *v = m.v.data();
+  const size_t n = m.v.size();
+  vec3 a{1e9f, 1e9f, 1e9f}, b = -a;
+  for (size_t k = 0; k < n; k++) {
+    const vec3 p = at[k] = v[k].p;
+    a = {std::min(a.x, p.x), std::min(a.y, p.y), std::min(a.z, p.z)}, b = {std::max(b.x, p.x), std::max(b.y, p.y), std::max(b.z, p.z)};
   }
-  for (size_t t = 0; t + 2 < m.i.size(); t += 3) {
+  lo = a, hi = b;
+  static_assert(offsetof(Vtx, m) == offsetof(Vtx, c) + 4, "colour, light and material are compared as one");
+  bool cards = false;
+  for (size_t k = 0, e; k < n; k = e) {  // corners of the same paint follow each other, mostly a whole limb: what becomes of it is worked out once, for this runs thirty thousand times in every picture of a full street
+    for (e = k + 1; e < n && !memcmp(v[e].c, v[k].c, 8);) e++;
+    const GVtx g = packed(v[k]);
+    const Slimmer::Lie l{0, 0, g.m[0], g.m[3], 0, 0};
+    const Slimmer::Kind kind = Slimmer::kindOf(l.mat, l.par);
+    const bool card = kind == Slimmer::SIGN || kind == Slimmer::LEAF, tiled = kind == Slimmer::TILED, ground = kind == Slimmer::GROUND;
+    Slim::Coat o;
+    cards |= card;
+    if (!s.dress(g, l, kind, o) || card) {
+      for (size_t j = k; j < e; j++) to[j] = s.coat(packed(v[j]), l);
+      continue;
+    }
+    auto near_ = [](float u) { return u *= 1 / Slimmer::METRES, u > 256 ? u - 256 : u < -256 ? u + 256 : u; };  // 256 repeats are all that uv can tell, and some of them count from the middle of the city
+    for (size_t j = k; j < e; j++) {
+      const vec2 u = ground ? vec2{v[j].p.x, v[j].p.z} : v[j].uv;
+      Slimmer::lay(packed(v[j]).n, tiled || ground ? vec2{near_(u.x), near_(u.y)} : u, o), to[j] = o;
+    }
+  }
+  for (size_t t = 0; cards && t + 2 < m.i.size(); t += 3) {
     const uint32_t *w = &m.i[t];
     if (const uint8_t q = m.v[w[2]].m[0]; q != M_SIGN && q != M_LEAF) continue;
     const GVtx g[3] = {packed(m.v[w[0]]), packed(m.v[w[1]]), packed(m.v[w[2]])};  // here the triangle says which page is meant

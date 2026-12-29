@@ -207,7 +207,8 @@ static void cost(const char *only) {
   tapGl();
   R.scale = 1, R.budget = 1e9f;
   if (!scr.w) {
-    printf("%-11s %8s %8s %8s | %7s %8s %9s %7s | people cars\n", "place", "game ms", "draw ms", "worst", "calls", "binds", "triangles", "insts");
+    // draw: the mean, with everything that is made at its first sight. middle: the one in the middle of them all, which is what a picture costs once all is there
+    printf("%-11s %8s %8s %8s %8s | %7s %8s %9s %7s | people cars\n", "place", "game ms", "draw ms", "middle", "worst", "calls", "binds", "triangles", "insts");
     for (auto &p : PLACES) {
       if (only && strcmp(only, p.name)) continue;
       goTo(p);
@@ -215,10 +216,12 @@ static void cost(const char *only) {
       const int N = 90;
       size_t ins = 0;
       if (getenv("LAB_GRIND")) {
+        for (int k = 0; k < 40; k++) seen = game.advance(1 / 60.f, true), game.draw(seen, 1 / 60.f, 0, 1600, 900, 1), clean();  // what is made at its first sight is not what a picture costs
         for (int k = 0; k < 8; k++) measured(), clean();
         continue;
       }
       passes.clear();
+      std::vector<double> one;
       for (int k = 0; k < N; k++) {
         const double a = gwNow();
         seen = game.advance(1 / 60.f, true);
@@ -226,8 +229,10 @@ static void cost(const char *only) {
         game.draw(seen, 1 / 60.f, 0, 1600, 900, 1);
         const double c = gwNow();
         clean();
+        one.push_back(c - b);
         g += b - a, d += c - b, w = std::max(w, c - a);
       }
+      std::nth_element(one.begin(), one.begin() + N / 2, one.end());
       Pass s;
       for (auto &q : passes) s.calls += q.second.calls, s.tris += q.second.tris, s.binds += q.second.binds;
       int men = 0, wheels = 0;
@@ -283,7 +288,7 @@ static void cost(const char *only) {
         printf("   moving mesh %ld triangles, instances in view %ld (full detail) of %zu, tiles %ld\n", (long)R.dyn.n / 3, inst, R.insts.size(), still);
         for (size_t k = 0; k < top.size() && k < 8; k++) printf("     %6ld triangles in %d of one mesh, %.1f x %.1f x %.1f m\n", top[k].first, by[top[k].second].first, top[k].second->h.x * 2, top[k].second->h.y * 2, top[k].second->h.z * 2);
       }
-      printf("%-11s %8.2f %8.2f %8.2f | %7ld %8ld %9ld %7zu | %d %d\n", p.name, g / N * 1000, d / N * 1000, w * 1000, s.calls / N, s.binds / N, s.tris / N, ins, men, wheels);
+      printf("%-11s %8.2f %8.2f %8.2f %8.2f | %7ld %8ld %9ld %7zu | %d %d\n", p.name, g / N * 1000, d / N * 1000, one[N / 2] * 1000, w * 1000, s.calls / N, s.binds / N, s.tris / N, ins, men, wheels);
       fflush(stdout);
     }
     return;
