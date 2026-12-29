@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace es {
@@ -143,20 +144,60 @@ static void disable(GLenum c) {
 }
 static PFNGLDRAWBUFFERSPROC drawBuffers_;
 static void drawBuffer(GLenum b) { drawBuffers_(1, &b); }
-static PFNGLDRAWARRAYSPROC drawArrays_;
-static void multiDrawArrays(GLenum m, const GLint *first, const GLsizei *n, GLsizei k) {
-  for (GLsizei i = 0; i < k; i++) drawArrays_(m, first[i], n[i]);
-}
-// Indices that count from a certain corner came with ES 3.2. Without them the buffers of the corners begin that much further on for this one call: whatever is drawn like this has its corners in the places 0 to 4.
+// Indices that count from a certain corner came with ES 3.2. Without them the buffers of the corners begin that much further on; whatever is drawn like this has its corners in the places 0 to 4. What lies in
+// these places nobody asks the driver, for it may have to finish other work before it answers: it is written down here as the game says it. And the base stays in its vertex array until a call wants
+// another one, so that pieces of one range that follow each other cost no more than on ES 3.2.
+struct Shape {
+  GLuint buffer[5] = {};
+  GLintptr from[5] = {};
+  GLsizei step[5] = {};  // the game always says it, never 0 for "one after the other"
+  GLint base = 0;
+};
+static std::unordered_map<GLuint, Shape> shapes;  // every vertex array by its number
+static Shape *shape = &shapes[0];                 // the one that is bound
+static GLuint shapeId = 0, corners = 0;           // its number; and the buffer that the next glVertexAttribPointer takes
+static PFNGLBINDVERTEXARRAYPROC bindVertexArray_;
+static PFNGLDELETEVERTEXARRAYSPROC deleteVertexArrays_;
+static PFNGLBINDBUFFERPROC bindBuffer_;
+static PFNGLVERTEXATTRIBPOINTERPROC vertexAttribPointer_;
 static PFNGLDRAWELEMENTSPROC drawElements_;
+static PFNGLDRAWELEMENTSINSTANCEDPROC drawElementsInstanced_;
+static PFNGLDRAWARRAYSPROC drawArrays_;
+static PFNGLDRAWARRAYSINSTANCEDPROC drawArraysInstanced_;
 static void(APIENTRY *bindVertexBuffer_)(GLuint, GLuint, GLintptr, GLsizei);
-static void(APIENTRY *getIndexed_)(GLenum, GLuint, GLint *);
-static void drawElementsBaseVertex(GLenum m, GLsizei n, GLenum t, const void *at, GLint base) {
-  GLint buffer[5], from[5], step[5];
-  for (GLuint k = 0; k < 5; k++) getIndexed_(0x8F4F, k, &buffer[k]), getIndexed_(0x82D7, k, &from[k]), getIndexed_(0x82D8, k, &step[k]);  // GL_VERTEX_BINDING_BUFFER, _OFFSET, _STRIDE
-  for (GLuint k = 0; k < 5; k++) bindVertexBuffer_(k, (GLuint)buffer[k], (GLintptr)from[k] + (GLintptr)base * step[k], step[k]);
-  drawElements_(m, n, t, at);
-  for (GLuint k = 0; k < 5; k++) bindVertexBuffer_(k, (GLuint)buffer[k], from[k], step[k]);
+static void countFrom(GLint base) {
+  if (shape->base == base) return;
+  shape->base = base;
+  for (GLuint k = 0; k < 5; k++)
+    if (shape->buffer[k]) bindVertexBuffer_(k, shape->buffer[k], shape->from[k] + (GLintptr)base * shape->step[k], shape->step[k]);
+}
+static void bindVertexArray(GLuint a) {
+  bindVertexArray_(a);
+  if (a != shapeId) shape = &shapes[shapeId = a];
+}
+static void deleteVertexArrays(GLsizei n, const GLuint *a) {
+  deleteVertexArrays_(n, a);
+  for (GLsizei i = 0; i < n; i++) {
+    if (a[i] == shapeId) shape = &shapes[shapeId = 0];
+    if (a[i]) shapes.erase(a[i]);
+  }
+}
+static void bindBuffer(GLenum g, GLuint b) {
+  if (g == GL_ARRAY_BUFFER) corners = b;
+  bindBuffer_(g, b);
+}
+static void vertexAttribPointer(GLuint k, GLint n, GLenum t, GLboolean norm, GLsizei step, const void *at) {
+  if (k < 5) countFrom(0), shape->buffer[k] = corners, shape->from[k] = (GLintptr)at, shape->step[k] = step;
+  vertexAttribPointer_(k, n, t, norm, step, at);
+}
+static void drawElementsBaseVertex(GLenum m, GLsizei n, GLenum t, const void *at, GLint base) { countFrom(base), drawElements_(m, n, t, at); }
+static void drawElements(GLenum m, GLsizei n, GLenum t, const void *at) { countFrom(0), drawElements_(m, n, t, at); }
+static void drawElementsInstanced(GLenum m, GLsizei n, GLenum t, const void *at, GLsizei k) { countFrom(0), drawElementsInstanced_(m, n, t, at, k); }
+static void drawArrays(GLenum m, GLint first, GLsizei n) { countFrom(0), drawArrays_(m, first, n); }
+static void drawArraysInstanced(GLenum m, GLint first, GLsizei n, GLsizei k) { countFrom(0), drawArraysInstanced_(m, first, n, k); }
+static void multiDrawArrays(GLenum m, const GLint *first, const GLsizei *n, GLsizei k) {
+  countFrom(0);
+  for (GLsizei i = 0; i < k; i++) drawArrays_(m, first[i], n[i]);
 }
 
 // ---- time of the graphics chip: only where the driver measures it; elsewhere the answer is zero and the window's own watch has to do ----
@@ -248,6 +289,16 @@ void *esFind(const char *name, void *(*get)(const char *)) {
   MINE("glTexParameteri", parami_, texParameteri)
   MINE("glEnable", enable_, enable)
   MINE("glDisable", disable_, disable)
+  if (!has.v32) {  // see Shape
+    MINE("glBindVertexArray", bindVertexArray_, bindVertexArray)
+    MINE("glDeleteVertexArrays", deleteVertexArrays_, deleteVertexArrays)
+    MINE("glBindBuffer", bindBuffer_, bindBuffer)
+    MINE("glVertexAttribPointer", vertexAttribPointer_, vertexAttribPointer)
+    MINE("glDrawElements", drawElements_, drawElements)
+    MINE("glDrawElementsInstanced", drawElementsInstanced_, drawElementsInstanced)
+    MINE("glDrawArrays", drawArrays_, drawArrays)
+    MINE("glDrawArraysInstanced", drawArraysInstanced_, drawArraysInstanced)
+  }
 #undef MINE
   if (is("glTexImage2DMultisample")) {
     real(storage_, "glTexStorage2DMultisample");
@@ -258,7 +309,7 @@ void *esFind(const char *name, void *(*get)(const char *)) {
     return (void *)drawBuffer;
   }
   if (is("glDrawElementsBaseVertex") && !has.v32) {
-    real(drawElements_, "glDrawElements"), real(bindVertexBuffer_, "glBindVertexBuffer"), real(getIndexed_, "glGetIntegeri_v");
+    real(drawElements_, "glDrawElements"), real(bindVertexBuffer_, "glBindVertexBuffer");
     return (void *)drawElementsBaseVertex;
   }
   if (is("glMultiDrawArrays")) {

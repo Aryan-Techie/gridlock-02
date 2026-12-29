@@ -7,7 +7,7 @@
 set -e -o pipefail; cd "$(dirname "$0")/../.."; O="${LAB_O:-1}"; B="work/lab-$O${LAB_F:+-x}"; mkdir -p "$B"
 C="-O$O -march=x86-64-v3 $LAB_F"; F="-std=c++17 $C -DGRIDLOCK_LAB -Iwindows"; L="$(dirname "$(readlink -f "$(command -v clang++)")")"
 old() { local t="$1" f; shift; [ -f "$t" ] || return 0; for f in "$@"; do [ "$f" -nt "$t" ] && return 0; done; return 1; }
-S="shared/platform_api.h android/platform.h windows/gl_names.h"
+S="shared/platform_api.h android/platform.h windows/gl_names.h windows/gl_functions.inc"
 whole() { clang++ $F -g1 -w -ferror-limit=6 -c tools/lab/lab.cpp -o "$B/lab.o"; clang++ $F "$B/lab.o" "$B/platform.o" "$B/es.o" -o "$B/lab.new" -lpthread -ldl; }
 # One file of 90,000 lines keeps one core busy for four minutes. So its functions are dealt out to eight modules, which all cores make at once; small functions still reach into every one of them (ThinLTO).
 dealt() {
