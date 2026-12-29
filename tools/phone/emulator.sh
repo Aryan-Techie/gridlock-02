@@ -48,14 +48,14 @@ choose() {
   sh_ input keyevent 4; sleep 20
 }
 # He quits: BACK, QUIT, and once more, for it asks. $1: how long he waits in between. After the start with the old picture the app has to be gone then, because only a new one takes the picture he has chosen. After the one with the
-# new picture he starts it again in the same moment, and it has to come up and to have that picture
+# new picture he starts it again in the same moment, that is as soon as something else is in front, for before that nobody sees an icon he could tap; and it has to come up and to have that picture
 leave() {
   local i n q="input tap $((w * 103 / (720 * w / h))) $((h * 452 / 720))"; rm -f "$O/left"; sh_ input keyevent 4; sleep $1; sh_ "$q"; sleep $1
   if [ $N = old ]; then
     sh_ "$q"; for i in $(seq 1 30); do [ -z "$(sh_ pidof $P)" ] && break; sleep 2; done
     [ -z "$(sh_ pidof $P)" ] && : > "$O/left" && say "QUIT has ended it" || say "QUIT DID NOT END IT"
   else
-    sh_ "$q; am start -n $P/android.app.NativeActivity" > /dev/null; for i in $(seq 1 30); do n=$(grep -c "loaded in" "$L"); [ "$n" -gt 1 ] && break; sleep 3; done; sleep 10
+    timeout 60 adb shell "$q; for i in \$(seq 1 60); do dumpsys activity activities | grep -q 'topResumedActivity.*$P' || break; sleep .1; done; am start -n $P/android.app.NativeActivity" > "$O/again.txt" 2>&1; for i in $(seq 1 30); do n=$(grep -c "loaded in" "$L"); [ "$n" -gt 1 ] && break; sleep 3; done; sleep 10
     [ "$n" -gt 1 ] && [ -n "$(sh_ pidof $P)" ] && [ "$(grep -c "): the new picture" "$L")" -gt 1 ] && : > "$O/left" && say "he has quit and started it again at once: it is there, with the new picture" || say "HE HAS QUIT AND STARTED IT AGAIN AT ONCE, AND IT IS NOT THERE, or not with the new picture"
   fi
 }
