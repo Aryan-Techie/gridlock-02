@@ -51,7 +51,7 @@ If a test stops or the game closes, start it again and still tap COPY THE RESULT
 | the river front | 258 | 1.2 | 5.0 (4.0 to 6.9) |
 
 - So the chip alone could make 90 to 200 pictures a second of it, and **the processor is the limit everywhere**: about 80 a second in the street (75 to 95), if its own work is 92 % of today's [counted in the lab] and half the calls save half of what they cost. In play the governor stops at 60.
-- Pieces in the street, ms (Times Square; Mud Bowl), for 6, 10 and 18 cycles a triangle: `twice` +2.0, +3.3, +5.9 (2.1, 3.5, 6.3; 4.7, 7.9, 14.2). `afar` -.5, -.8, -1.4 (.4, .6, 1.1; 4.5, 7.4, 13.4). `copies` -.6, -1.1, -1.9 (1.3, 2.2, 4.0; .2, .3, .6). `lines100` +.5, `lines58` -.5, whatever a triangle costs. `one`: nobody knows, 0 to 1.
+- Pieces in the street, ms (Times Square; Mud Bowl), for 6, 10 and 18 cycles a triangle, with the signs of the phone's page: + is slower. `bench.py` says how much quicker, there they are the other way round. `twice` +2.0, +3.3, +5.9 (2.1, 3.5, 6.3; 4.7, 7.9, 14.2). `afar` -.5, -.8, -1.4 (.4, .6, 1.1; 4.5, 7.4, 13.4). `copies` -.6, -1.1, -1.9 (1.3, 2.2, 4.0; .2, .3, .6). `lines100` +.5, `lines58` -.5, whatever a triangle costs. `one`: nobody knows, 0 to 1.
 - `twice` at the Mud Bowl are 1.8 million triangles. If it is far above its forecast there while the street fits, then the lists of what lies in each tile have outgrown their memory and the chip has drawn the picture in several goes, and that is not the price of a triangle.
 - A bare picture is no promise. The design expects 6.6 Mcycles for the finished street with 130 thousand triangles; the bare one takes 7.0 with 401 thousand. What triangles save, materials, shadows and lamps will use.
 

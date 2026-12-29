@@ -30,11 +30,16 @@ ln -sf "$PWD/voices/voices.pak" "$PWD/sounds/sounds.pak" "$D/assets/"
 wrong=; S="$D/data/Library/Application Support/GRIDLOCK 02"
 for one in ${*:-old new refused after quits lost}; do
   [ $one != old ] || rm -rf "$D/data"
-  echo "--- the start \"$one\""; r=0; "$B/phone" $one 2>&1 | tee "$D/$one.txt" || r=${PIPESTATUS[0]}
+  echo "--- the start \"$one\""; r=0; rm -f "$D/$one.message"; "$B/phone" $one 2>&1 | tee "$D/$one.txt" || r=${PIPESTATUS[0]}
   case $one in
     refused) [ "$r" = 1 ] && grep -q 'log: The shader "phone cut far" does not compile' "$D/$one.txt" && [ -f "$S/picture.trying" ] && echo "        ok    it ended by itself, with a word" || wrong="$wrong $one" ;;
     lost) [ "$r" = 1 ] && grep -q 'log: The graphics chip was taken away' "$D/$one.txt" && [ "$(cat "$S/picture.txt")" = new ] && [ ! -f "$S/picture.trying" ] && echo "        ok    it ended with a word, and the next start will have the new picture as well" || wrong="$wrong $one" ;;
     *) grep -q "  all good$" "$D/$one.txt" || wrong="$wrong $one" ;;
   esac
+  # What he has copied is read as it will be read when it has come in a message. Beside it lies a table that is none of the speed test's
+  if [ -f "$D/$one.message" ]; then
+    echo "place  in some other table" > "$D/other.log"
+    python3 tools/phone/bench.py "$D/$one.message" > "$D/$one.table" 2>&1 && grep -qE "^(1\. )?(NEW|OLD) PICTURE\. " "$D/$one.table" && echo "        ok    the results he has copied can be read" || { tail -2 "$D/$one.table"; wrong="$wrong $one"; }
+  fi
 done
 [ -z "$wrong" ] && echo "phone.sh: all good" || { echo "phone.sh: WRONG in$wrong"; exit 1; }
