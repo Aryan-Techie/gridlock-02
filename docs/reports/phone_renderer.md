@@ -387,7 +387,8 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 
 | Missing in it | Brought by |
 |---|---|
-| patterns: brick, joints, planks, cracks, folds of clothes, faces (one plain colour of skin), dirt | line 3, then 4, 5, 12 |
+| patterns: brick, joints, planks, cracks, folds of clothes, faces (one plain colour of skin), dirt; the lines of the mountain road, which `FS_SCENE` paints without a triangle | line 3, then 4, 5, 12 |
+| the cars that `FS_SCENE` paints on roads beyond 230 m for one who looks from the air, with their lights and those of the street at night: there the avenues are empty | line 13, as marks (section 5) |
 | every shadow, by day and by moonlight; shade in streets, courts and under roofs. So sunlit streets and pavements are lighter than today | line 4 |
 | bars of windows, rooms, shops one can look into, what glass towers mirror. A window is a dark field or a lit one now | line 5 |
 | leaves that stir; trees beyond 52 m, whose cards are left out (`drawn()`), so from the air the woods are bare colour; crowns that have burnt | lines 6 and 12, part 2c |
@@ -446,6 +447,7 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 - **Two passes are a promise the suite holds** (`suite phone`): whatever turns to another target between them is a third. What has to be drawn into a texture goes before the main pass, as one small job.
 - `Slimmer::coat()` keeps the paint of the corner before, and `slimBody()` works it out once for a whole run. What asks for more than the eight bytes of colour, light and material and for its `Lie` (fronts and the ground of the hills do) has to say so where `dress()` returns; `suite phone` makes every corner once more by itself and finds it.
 - Bodies are one box each, and have no rings of shadow maps: line 4 decides whether `brew()` has to sort them by map again.
+- The whole suite with `GRIDLOCK_PHONE=1` keeps every limit but for these: `fair` (the crowd is not made, 2c), `bench` and `looks` (pieces of the PC's renderer, 2d), and one of `zoo` that Low breaks without the switch too, and did before: two cats 36 m from a shot run two metres and stop.
 - `Kin` (`kinOf`, `drawn`, `sortOf`) is the list of what is drawn and by which program; what is not `drawn()` is thrown away when the mesh is cooked, so it costs nothing. The crowd, trees from afar and panes begin there.
 - **Trees from afar:** `Flora::init` skips `sit()`, which draws the old corners (`GVtx`) into the portraits; it has to read `Slim`, or be given the meshes before `press()`. `R.port` is not made.
 - **The crowd:** `slimCrowd` is ready and tested, `Extras::due()` and `make()` do nothing on this path, `folkTex` is not made. A piece has 60 bytes (`InstP`), three of them free; two moments and how much of the second need six.
