@@ -1,10 +1,10 @@
 #!/bin/bash
 # The Android app on Linux: builds android/app.cpp and the game as for a phone, then tools/phone/phone.cpp treats it like Android does (start upright, turn, tap, pause, take the screen away, another size, headphones
-# out, gamepad, close) and says what went wrong: four starts of one app, six minutes. The first has the old picture, and in it he chooses the new one; the second has the new picture and goes through all of it again; the third
-# dies while it loads; the fourth has the old one again and says so. Pictures go to work/lab-pics. Needs clang, Mesa's EGL and an X server without a screen:
+# out, gamepad, close) and says what went wrong: five starts of one app, six minutes. The first has the old picture, and in it he chooses the new one; the second has the new picture and goes through all of it again; the third
+# dies while it loads; the fourth has the old one again and says so; from the fifth the graphics chip is taken away. Pictures go to work/lab-pics. Needs clang, Mesa's EGL and an X server without a screen:
 #   sudo apt install clang libegl1 libgl1-mesa-dri libx11-dev xvfb fonts-liberation fonts-dejavu && Xvfb :9 -screen 0 1700x1000x24 &
 #   DISPLAY=:9 bash tools/phone/phone.sh           PHONE_SIZE=960x432 the screen   PHONE_O=1 optimisation   PHONE_F="-fsanitize=thread"   PHONE_B=1 build only
-#   bash tools/phone/phone.sh new                  one of these starts (old, new, refused, after) with what the ones before it have left; "old" begins with nothing
+#   bash tools/phone/phone.sh new                  one of these starts (old, new, refused, after, lost) with what the ones before it have left; "old" begins with nothing
 #   bash tools/phone/phone.sh govern               how the resolution settles on eight made-up phones
 set -e -o pipefail; cd "$(dirname "$0")/../.."; O="${PHONE_O:-1}"; D="$PWD/work/phone"; B="$D/o$O${PHONE_F:+-x}"; mkdir -p "$B" "$D/assets" work/lab-pics; export DISPLAY="${DISPLAY:-:9}"
 # Android's own headers, as Ubuntu packs them (they are not part of this repository)
@@ -26,11 +26,14 @@ if old "$B/phone" "$B"/*.o; then rm -f "$B/phone"; clang++ $F "$B/phone.o" "$B/p
 [ -z "$PHONE_B" ] || exit 0
 ln -sf "$PWD/voices/voices.pak" "$PWD/sounds/sounds.pak" "$D/assets/"
 [ "$1" != govern ] || exec "$B/phone" govern
-wrong=
-for one in ${*:-old new refused after}; do
+wrong=; S="$D/data/Library/Application Support/GRIDLOCK 02"
+for one in ${*:-old new refused after lost}; do
   [ $one != old ] || rm -rf "$D/data"
   echo "--- the start \"$one\""; r=0; "$B/phone" $one 2>&1 | tee "$D/$one.txt" || r=${PIPESTATUS[0]}
-  if [ $one = refused ]; then [ "$r" = 1 ] && grep -q 'log: The shader "phone cut far" does not compile' "$D/$one.txt" && echo "        ok    it ended by itself, with a word" || wrong="$wrong $one"
-  else grep -q "  all good$" "$D/$one.txt" || wrong="$wrong $one"; fi
+  case $one in
+    refused) [ "$r" = 1 ] && grep -q 'log: The shader "phone cut far" does not compile' "$D/$one.txt" && [ -f "$S/picture.trying" ] && echo "        ok    it ended by itself, with a word" || wrong="$wrong $one" ;;
+    lost) [ "$r" = 1 ] && grep -q 'log: The graphics chip was taken away' "$D/$one.txt" && [ "$(cat "$S/picture.txt")" = new ] && [ ! -f "$S/picture.trying" ] && echo "        ok    it ended with a word, and the next start will have the new picture as well" || wrong="$wrong $one" ;;
+    *) grep -q "  all good$" "$D/$one.txt" || wrong="$wrong $one" ;;
+  esac
 done
 [ -z "$wrong" ] && echo "phone.sh: all good" || { echo "phone.sh: WRONG in$wrong"; exit 1; }

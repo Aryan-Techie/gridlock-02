@@ -1249,7 +1249,7 @@ struct Bench {
     const float wide = ink.text(FN_STEN, 44, 40, 38, C(Ink::CAB), title);
     static const char *Q[] = {"LOW", "MEDIUM", "HIGH"};
     const float r = ink.W - 40;
-    const float room = r - ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), text(GL_RENDERER) + ("    " + Front::built()), 1) - 40 - wide - 50;
+    const float room = r - ink.text(FN_CAPS, 17, r, 26, C(Ink::PAPER), fmt("%.44s    ", text(GL_RENDERER)) + Front::built(), 1) - 40 - wide - 50;
     if (R.phone || choice.offered) ink.fit(FN_STEN, 28, 40 + wide + 26, 40, C(Ink::PAPER), R.phone ? "NEW PICTURE" : "OLD PICTURE", room);  // where there are two, whoever looks at the page has to know which it was
     const int lines = (int)(*ph * share + .5f);
     ink.text(FN_BODY, 16, r, 50, C(Ink::DUST), fmt("%d of %d lines, %s%s%s, %d pictures in each place", lines, *ph, !looks.now.empty() ? looks.now.c_str() : R.phone ? "new picture" : Q[tier], o.lite ? " lite" : "",

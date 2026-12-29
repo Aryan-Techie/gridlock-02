@@ -91396,7 +91396,7 @@ struct Front {
         {"SEE FOR YOURSELF", "A street by day and Times Square at night in all three pictures. Nothing is measured.", "show,only=street+times", IC_WALK}},
                                     OWN = {  // the looks are made of the PC's renderer. The phone's has pieces of its own
         {"THE GAME AS IT IS", "Eight places in the new picture. About a minute.", "short", IC_FLAG},
-        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, each time without one thing. Two to three minutes.", "long,rounds=8,only=street+times+derby", IC_FLAG}};
+        {"WHAT EACH PIECE COSTS", "A street, Times Square and the Mud Bowl, each time without one thing. About two minutes.", "long,rounds=12,only=street+times+derby", IC_FLAG}};
     return R.phone ? OWN : T;
   }
   const char *test = nullptr;  // the words of what he has chosen, or "copy": the window hands them to shared/bench.inc
@@ -91693,8 +91693,8 @@ struct Front {
       chart.big(s, dt);
       return;
     }
+    const float a = title ? smooth(0, .8f, t) : 1;
     if (title) {
-      float a = smooth(0, .8f, t);
       ink.side(0, 0, W_ * .62f, H, C(Ink::NIGHT, .66f * a), C(Ink::NIGHT, 0));
       ink.grad(0, H - 150, W_, 150, C(Ink::NIGHT, 0), C(Ink::NIGHT, .7f * a));
     } else {
@@ -91704,7 +91704,7 @@ struct Front {
     const bool many = title && (page == OPTIONS || page == TEST);  // their lines need all the room there is below the name
     const float bx = 392, bw = std::min(W_ - bx - 44, 900.f), by = many ? 184 : title ? 262 : 160, room = H - by - (many && gTouch ? 24 : 74);
     optH = std::min(40.f, (room - 84) / opts());
-    const float bh = std::min(room, page == OPTIONS ? 84 + opts() * optH : page == STATS ? 404.f : 999.f);
+    const float bh = std::min(room, page == OPTIONS ? 84 + opts() * optH : page == TEST ? 78 + (trials().size() + 1) * 80.f : page == STATS ? 404.f : 999.f);
     if (title) {
       float z = std::min(142.f, W_ * .105f);
       if (page == HOME) {
@@ -91728,7 +91728,7 @@ struct Front {
         Hud::Fx f = Hud::ol(2, 0x101010, 1);
         ink.text(FN_TAPE, 19, W_ - 44, H - 36, C(0xf4f4ee, .8f * smooth(1, 1.5f, t)), "OCT 12 2002", 1, f);
         ink.text(FN_BODY, 14, W_ - 44, H - 62, C(Ink::PAPER, .75f * smooth(1, 1.5f, t)), (choice.offered && R.phone ? "NEW PICTURE, " : "") + built(), 1, Hud::ol(1.6f));
-        if (choice.back) ink.fit(FN_BODY, 19, 74, H - 40, C(Ink::PAPER, smooth(1, 1.5f, t)), "The new picture did not get through its start, so this is the old one. OPTIONS has both.", W_ - 380, -1, Hud::ol(2));
+        if (choice.back) ink.fit(FN_BODY, 19, 74, H - 40, C(Ink::PAPER, a), "The new picture did not get through its start, so this is the old one. OPTIONS has both.", W_ - 380, -1, Hud::ol(2));
       }
       return;
     }
@@ -92679,12 +92679,18 @@ struct Game {
     mix();
     draw(v, dt, fb, pw, ph, scale);
     gWatch.stop();
+    bill(fb, pw, ph);
+  }
+  // What a picture costs, written over it (OPTIONS). On a phone larger, and where nothing of the game is ever written: whoever takes a picture of the screen has the numbers in it
+  void bill(GLuint fb, int pw, int ph) {
     if (!gWatch.on) return;
     static const char *Q[] = {"LOW", "MEDIUM", "HIGH"};
-    const std::string s = fmt("%.1f ms, worst %.0f    graphics %s at %.0f%%    processor %.1f    %s", gWatch.step, gWatch.worst(), R.gpuMs > 0 ? fmt("%.1f", R.gpuMs).c_str() : "?", R.scale * 100, gWatch.cpu, Q[R.tier]);
+    const std::string s = gTouch ? fmt("%.0f a second,  slowest %.0f ms,  processor %.1f ms,  %.0f%% of the lines,  %s", 1000 / std::max(1.f, gWatch.step), gWatch.worst(), gWatch.cpu, R.scale * 100, R.phone ? "NEW PICTURE" : choice.offered ? "OLD PICTURE" : Q[R.tier])
+                                 : fmt("%.1f ms, worst %.0f    graphics %s at %.0f%%    processor %.1f    %s", gWatch.step, gWatch.worst(), R.gpuMs > 0 ? fmt("%.1f", R.gpuMs).c_str() : "?", R.scale * 100, gWatch.cpu, Q[R.tier]);
     ink.begin(fb, pw, ph);
-    ink.box(6, 3, ink.width(FN_BODY, 13, s) + 14, 18, 4, Ink::C(0, .62f));
-    ink.text(FN_BODY, 13, 13, 12, Ink::C(Ink::PAPER), s);
+    const float z = gTouch ? 18 : 13, w = ink.width(FN_BODY, z, s), x = gTouch ? (ink.W - w) / 2 : 13, y = gTouch ? 14 : 12;
+    gTouch ? ink.box(x - 7, y - 12, w + 14, 25, 4, Ink::C(0, .62f)) : ink.box(6, 3, w + 14, 18, 4, Ink::C(0, .62f));
+    ink.text(FN_BODY, z, x, y, Ink::C(Ink::PAPER), s);
     ink.flush();
   }
   // The first start on a machine: some pictures of the title's view say which quality suits it. Without a clock for the graphics chip the whole way is measured.

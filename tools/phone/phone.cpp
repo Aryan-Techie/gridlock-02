@@ -4,7 +4,9 @@
 //   new       the next start has it, and all the same things happen to it
 //   refused   a driver does not take one of its shaders, and the app ends while it loads
 //   after     the start after that has the old picture and says so. He chooses the new one again, and quits
+//   lost      it starts once more, and in the middle of the street the graphics chip is taken away. That ends the app, but it is not held against the new picture
 #include "../../gridlock.cpp"
+#include <dlfcn.h>
 #include <map>
 #include <set>
 namespace lab {
@@ -12,6 +14,16 @@ namespace lab {
 }
 #include "system.inc"
 extern "C" void ANativeActivity_onCreate(ANativeActivity *, void *, size_t);
+// These two go in the place of the driver's own: a chip that has been taken away
+static std::atomic<bool> chipLost{false};
+extern "C" unsigned eglSwapBuffers(void *d, void *s) {
+  static const auto real = (unsigned (*)(void *, void *))dlsym(RTLD_NEXT, "eglSwapBuffers");
+  return chipLost ? 0 : real(d, s);
+}
+extern "C" int eglGetError() {
+  static const auto real = (int (*)())dlsym(RTLD_NEXT, "eglGetError");
+  return chipLost ? 0x300E : real();  // EGL_CONTEXT_LOST
+}
 
 namespace phone {
 static ANativeActivity act;
@@ -176,6 +188,7 @@ static void choose() {
   picture("options");
   ok(spot(line) && !choice.want && kept("picture.txt") == "old\n" && choice.words().empty(), "another one: OLD PICTURE, and nothing more to say");
   ok(spot(line) && choice.want, "and once more NEW PICTURE");
+  ok(spot(200 + front.line(Front::O_COST)) && gWatch.on, "Cost of a picture is shown from here on");
 }
 // The speed test without a cable, as somebody would do it who only has his thumbs: from the title to the results on the clipboard, and back.
 static void speed() {
@@ -335,7 +348,8 @@ static void trouble() {
   frames(3);
   ok(game.mode == Game::PAUSE, "something in front of the game pauses it");
   cb.onWindowFocusChanged(&act, 1);
-  frames(16);  // the menu has come to rest
+  inGame([] { gWatch.on = false; });  // that line changes all the time
+  frames(16);                         // the menu has come to rest
   const std::vector<uint8_t> was = points();
   const float ms = took([] { cb.onPause(&act); });
   ok(ms < 100, "onPause came back after %.0f ms", ms);
@@ -355,6 +369,7 @@ static void trouble() {
   size_t off = 0;
   for (size_t i = 0; i < is.size() && i < was.size(); i++) off += abs(is[i] - was[i]) > (R.phone ? 0 : 3);  // the exposure of the PC's picture is never quite still
   ok(is.size() == was.size() && off <= (R.phone ? 0 : is.size() / 500), "and it is the picture from before (%.3f %% of it differ)", 100. * off / is.size());
+  inGame([] { gWatch.on = true; });
   ok(gSpeaker.samples > s0, "sound again");
   ok(game.mode == Game::PAUSE, "still paused");
   ok(press("RESUME") && until([] { return game.mode == Game::PLAY; }, 10), "a tap on RESUME goes on");
@@ -511,10 +526,19 @@ static void refused() {
   begins();
   say("%d THINGS WRONG", ++bad);  // it should never have come so far
 }
+static void lost() {
+  if (!begins()) return;
+  ok(R.phone, "the new picture is back");
+  press("CONTINUE"), until([] { return game.mode == Game::PLAY; }, 20), frames(10);
+  chipLost = true;
+  gwSleep(20);
+  say("%d THINGS WRONG", ++bad);  // it should not have lived so long
+  _exit(2);
+}
 static void after() {
   if (!begins()) return;
   ok(!R.phone && choice.back && !choice.want && kept("picture.txt").find("old\nfell The shader 'phone cut far' does not compile") == 0, "the old picture is back, and it is known why: %s", choice.fell.c_str());
-  frames(12);
+  frames(4);
   picture("fell");
   test("n=4,only=title");
   ok(java::board.find(" picture=old fell=\"The shader 'phone cut far' does not compile") != std::string::npos, "the copied results say it too");
@@ -574,6 +598,6 @@ int main(int n, char **a) {
   ALooper_prepare(0);  // the system's thread has a queue
   const std::string word = n > 1 ? a[1] : "old";
   phone::which = word + "_";
-  word == "refused" ? phone::refused() : word == "after" ? phone::after() : phone::live();
+  word == "refused" ? phone::refused() : word == "after" ? phone::after() : word == "lost" ? phone::lost() : phone::live();
   return 1;
 }

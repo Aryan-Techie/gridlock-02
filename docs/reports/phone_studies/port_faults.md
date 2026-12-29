@@ -16,6 +16,7 @@ Order: what a player suffers most comes first.
 - What happens: `gwPad.lx` and the rest keep their last value. Nothing sets them to zero, not even `Gamepad::none`. While the sum is above .3 every picture sets `gPad = true, gTouch = false`, and `Window::picture` then switches `touch.on` off. An empty battery of the pad: the hero runs on, touching does not help, only closing the app does.
 - How sure: certain that nothing resets the values. Likely that Android sends no zero position.
 - Test: `stick(0, -1)`, then a joystick event with `ACTION_CANCEL` and the same axes, then a tap. `gTouch` must be true and `hero.p` must rest.
+- Seen on 29 December (`phone.sh`, slow pictures): the same with a button. A finger that lands before the picture after a press of B leaves the key of B held down, and the next BACK does nothing. `Gamepad::frame` returns before it lets go when `gPad` is false. It has to give back what it held, but not what the keyboard holds as well.
 - Repair: a cancelled joystick event means everything zero. A finger on the glass zeroes `gwPad`. `gPad` is switched on by a change of the pad, not by a value that stands. Also zero it on AWAY.
 
 ## 3. A shader that a driver refuses, or a lost graphics chip, ends the app without a word
@@ -26,6 +27,7 @@ Order: what a player suffers most comes first.
 - Repair: write the text to a file in the app's folder and show it at the next start with a plain page (`ANativeWindow_lock`, no OpenGL needed). Save before leaving. A program that is only an ornament (glare, reflections) should be left out when refused, not end the game. After a loss restart the activity instead of ending it.
 
 ## 4. Nobody asks whether a target could be made
+(Repaired for the new picture on 29 December: `Pocket::init` makes a small target first and falls back to one sample, `Game::proof` looks at the first picture. The old picture still asks nobody.)
 - Where: `gridlock.cpp` never calls `glCheckFramebufferStatus` or `glGetError`; `android/es.cpp`, `look`, finds `has.half` and never uses it; `has.samples` is asked for `GL_RGBA16F` alone and used for every format.
 - What happens: on a chip that cannot draw to half floats, or not with four samples to R11F_G11F_B10F or depth, the picture is black or full of rubbish while sound and touch go on. There is no line in the log.
 - How sure: certain that nothing checks. Suspicion which chips are hit.
