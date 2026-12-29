@@ -10,7 +10,7 @@ Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the 
 
 **2. Choose the new picture.** Open **OPTIONS**. Tap *Cost of a picture* until it says **SHOWN**, then *Picture* until it says **NEW PICTURE**. Go back, tap **QUIT**, and open the game again. Now the title page says **NEW PICTURE** at the bottom right. If the game closes by itself, open it once more: it then takes the old picture and says so. In that case leave out steps 3 and 4.
 
-**3. Let the phone measure first, while it is cool.** Charger off, other apps closed. Open **OPTIONS**, **Speed test**, and tap **THE GAME AS IT IS**. When the page with the numbers stands there, tap DONE and then **WHAT EACH PIECE COSTS**. Do not touch the phone meanwhile; both together take about three minutes, and the picture looks odd in between.
+**3. Let the phone measure first, while it is cool.** Charger off, battery saver off, other apps closed. Open **OPTIONS**, **Speed test**, and tap **THE GAME AS IT IS**. When the page with the numbers stands there, tap DONE and then **WHAT EACH PIECE COSTS**. Do not touch the phone meanwhile; both together take about three minutes, and the picture looks odd in between.
 
 **4. Look round,** a minute in the street by day and a minute in Times Square at night. Times Square is marked on the map, the time of day is in OPTIONS. Walk, drive, turn the view quickly. When you stand in Times Square at night, take **one screenshot**; the small line at the top must be in it.
 

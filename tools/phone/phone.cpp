@@ -4,6 +4,7 @@
 //   new       the next start has it, and all the same things happen to it
 //   refused   a driver does not take one of its shaders, and the app ends while it loads
 //   after     the start after that has the old picture and says so. He chooses the new one again, and quits
+//   quits     he starts with the new one again, looks at the title and leaves. Nor is that a start that did not get through
 //   lost      it starts once more, and in the middle of the street the graphics chip is taken away. That ends the app, but it is not held against the new picture
 #include "../../gridlock.cpp"
 #include <dlfcn.h>
@@ -530,15 +531,7 @@ static void refused() {
   begins();
   say("%d THINGS WRONG", ++bad);  // it should never have come so far
 }
-static void lost() {
-  if (!begins()) return;
-  ok(R.phone, "the new picture is back");
-  press("CONTINUE"), until([] { return game.mode == Game::PLAY; }, 20), frames(10);
-  chipLost = true;
-  gwSleep(20);
-  say("%d THINGS WRONG", ++bad);  // it should not have lived so long
-  _exit(2);
-}
+// The start after that one
 static void after() {
   if (!begins()) return;
   ok(!R.phone && choice.back && !choice.want && kept("picture.txt").find("old\nfell The shader 'phone cut far' does not compile") == 0, "the old picture is back, and it is known why: %s", choice.fell.c_str());
@@ -553,6 +546,23 @@ static void after() {
   key(AKEYCODE_BACK), page(Front::HOME), frames(2);
   ok(press("QUIT") && until([] { return finished.load(); }, 20), "QUIT ends the app");
   ends();
+}
+// He looks at the title and leaves again. That says nothing against the new picture: the start after this one has to have it as well
+static void quits() {
+  if (!begins()) return;
+  ok(R.phone, "the new picture is there again");
+  ok(press("QUIT") && until([] { return finished.load(); }, 20) && kept("picture.trying").empty(), "QUIT ends the app at once, and nothing is left of the trial");
+  ends();
+}
+// And from the last one the graphics chip is taken away
+static void lost() {
+  if (!begins()) return;
+  ok(R.phone && !choice.back, "the new picture is still the one he has chosen");
+  press("CONTINUE"), until([] { return game.mode == Game::PLAY; }, 20), frames(10);
+  chipLost = true;
+  gwSleep(20);
+  say("%d THINGS WRONG", ++bad);  // it should not have lived so long
+  _exit(2);
 }
 
 // Phones that do not exist: milliseconds the graphics chip needs for a full picture and for what does not depend on its size, the processor, and how much hotter and
@@ -602,6 +612,9 @@ int main(int n, char **a) {
   ALooper_prepare(0);  // the system's thread has a queue
   const std::string word = n > 1 ? a[1] : "old";
   phone::which = word + "_";
-  word == "refused" ? phone::refused() : word == "after" ? phone::after() : word == "lost" ? phone::lost() : phone::live();
+  static const std::pair<const char *, void (*)()> STARTS[] = {{"refused", phone::refused}, {"after", phone::after}, {"quits", phone::quits}, {"lost", phone::lost}};
+  for (auto &s : STARTS)
+    if (word == s.first) return s.second(), 1;
+  phone::live();  // old, new
   return 1;
 }
