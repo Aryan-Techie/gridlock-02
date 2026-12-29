@@ -62,7 +62,7 @@ mediump vec3 dye(){      // its colour, and that of the piece where it takes it
 }
 // Light from all round, which has a side towards the sun; the sun; and the lamps of the town all together, brightest on the ground: until line 7 brings them one by one
 mediump vec3 light(mediump vec3 n,vec3 p){
-  mediump float a=n.x*uSide.w+n.z*uBack.w; return uMean.rgb+uUp.rgb*n.y+uSide.rgb*a+uBack.rgb*abs(a)+uSunC.rgb*max(dot(n,uSun.xyz),0.)+uGlow.rgb*((.6+.4*n.y)*clamp(uSun.w-p.y*.06,0.,1.));
+  mediump float a=n.x*uSide.w+n.z*uBack.w; return uMean.rgb+uUp.rgb*n.y+uSide.rgb*a+uBack.rgb*abs(a)+uSunC.rgb*max(dot(n,uSun.xyz),0.)+uGlow.rgb*(max(.3+.9*n.y,0.)*clamp(uSun.w-p.y*.06,0.,1.));
 }
 mediump float toSun(vec3 p){      // 1 on the sun's side of the horizon, 0 on the other
 #ifdef COPIES
@@ -104,7 +104,7 @@ static const char *FS_FRONT = R"GLSL(
 in vec4 vL; in highp vec2 vUV; flat in vec4 vW; flat in vec2 vG;
 void main(){ highp vec2 i=floor(vUV); vec2 q=vUV-i,f=fwidth(vUV),b=clamp((vW.xz-abs(q-vec2(.5,vW.y)))/max(f,vec2(.001))+.5,0.,1.); float m=max(f.x,f.y),w=mix(b.x*b.y,max(4.*vW.x*vW.z,0.),clamp(m*1.7-.7,0.,1.));      // what is smaller than a point leaves its mean
   float v=max(log2(m*7.),0.),e=exp2(-floor(v)); highp float x=fract(dot(floor(i*e),vec2(.7548777,.5698403))+vG.x); x=fract(x*(x*97.3+13.7)*7.1);      // the smaller they get, the more of them go on and off together: 2, 4, 8 .. a side. Or they would flicker
-  float y=x*x,l=mix(x<vW.w?.3+y*9.*step(y,.1):0.,vW.w,1.-e/(1.+fract(v))); o=vec4(seen(mix(vL.rgb,vL.rgb*vG.y+uPane.rgb+uBulb.rgb*l,w),vL.a),0.); }
+  float l=mix(x<vW.w?.4+1.2*fract(x*37.):0.,vW.w,1.-e/(1.+fract(v)))*(1.+min(v,3.)*.4); o=vec4(seen(mix(vL.rgb,vL.rgb*vG.y+uPane.rgb+uBulb.rgb*l,w),vL.a),0.); }      // from afar they look brighter against the dark, as they do to the eye
 )GLSL";
 
 // ---- cut: what a picture cuts out of a card: signs, leaves, fences ----

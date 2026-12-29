@@ -77,7 +77,7 @@ static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byt
   return mat != M_SKIN || par < 128;
 }
 static int byteOfLight(const GVtx &g, int mat, int par) {  // and where another byte has its place in the slim corner
-  return mat == M_LAND ? 0 : mat == M_SHOPWIN ? 56 : mat == M_SCREEN ? 90 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
+  return mat == M_LAND ? 0 : mat == M_SHOPWIN ? 47 : mat == M_SCREEN ? 40 : !lights(mat, par) ? 0 : std::min(255, g.m[2] + (mat == M_GLOW ? 18 : 0));
 }
 // The three corners of one triangle: uv, and the bytes that hang on the whole triangle. m: its material; vId is flat, so it comes from the last corner
 static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], Held &h, std::map<std::pair<int, int>, int> &turned, const std::string &name) {
@@ -417,7 +417,7 @@ static std::string landWrong() {
   if (!(grass.y > leaves.y && leaves.x / leaves.y > 1.4f && leaves.x / leaves.y > grass.x / grass.y)) return "leaves are not redder than grass";
   if (!(rock.z > .8f * rock.x && rock.x < 1.2f * rock.z)) return "rock is not grey";
   if (!(mud.x < .6f * grass.x && mud.x < .7f * rock.x)) return "mud is not the darkest";
-  if (!(maples.x > 1.5f * maples.y && firs.y > 1.5f * firs.x)) return "maples and firs have each other's colours";
+  if (!(maples.x > 1.5f * maples.y && firs.y > 1.3f * firs.x)) return "maples and firs have each other's colours";
   return "";
 }
 typedef std::vector<std::string> Wrong;

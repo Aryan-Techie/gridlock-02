@@ -158,30 +158,14 @@ struct Slimmer {
   // Shop windows and boards are white today, for FS_SCENE paints what is to be seen in them and asks no corner. Until lines 5 and 7 of section 12 do that here, they need a colour and a light of their own (its root;
   // own light): a shop is a dim room by day and a lit one at night, and a board has a colour for each of its channels.
   static const uint8_t *standIn(uint8_t mat, uint8_t par) {
-    static const uint8_t SHOP[4] = {88, 84, 74, 56};
+    static const uint8_t SHOP[4] = {73, 65, 57, 47};
     static const std::array<std::array<uint8_t, 4>, 16> BOARD = [] {
       std::array<std::array<uint8_t, 4>, 16> t;
       for (int i = 0; i < 16; i++)
-        for (int k = 0; k < 4; k++) t[i][k] = k == 3 ? 90 : MB::b8(sqrtf(.31f + .19f * cosf(i * 2.4f + k * 2.1f)));
+        for (int k = 0; k < 4; k++) t[i][k] = k == 3 ? 40 : MB::b8(sqrtf(.12f + .10f * cosf(i * 2.4f + k * 2.1f)));
       return t;
     }();
     return mat == M_SHOPWIN ? SHOP : mat == M_SCREEN ? BOARD[(par + 8) >> 4 & 15].data() : nullptr;
-  }
-  // What lies on the ground of the hills. Its corner holds no colour but how many leaves lie there, how much of it is bare rock, how much is mud, and how bright it is; uv: metres to the edge of the asphalt and of the
-  // track. par, from half on: it is the wood as one sees it from above, and then the first two say which colours its trees have and how many of them are firs. Each has the mean colour of what FS_SCENE paints there; line
-  // 4 makes two tiles of it.
-  static vec3 land(const GVtx &g, uint8_t par) {
-    const float a = g.c[0] / 255.f, b = g.c[1] / 255.f, bright = g.m[1] / 255.f;
-    if (par > 127) {
-      static const vec3 K[] = {{.375f, .070f, .019f}, {.458f, .120f, .021f}, {.463f, .200f, .025f}, {.452f, .226f, .028f}, {.263f, .086f, .023f}, {.257f, .180f, .033f}, {.375f, .070f, .019f}, {.458f, .120f, .021f}};
-      const int i = (int)(a * 3.99f + .4f);
-      return lerp((K[i] + K[i + 1] + K[i + 2]) / 3, {.080f, .144f, .050f}, b) * (.40f + .20f * bright);
-    }
-    vec3 c = lerp(vec3{.134f, .115f, .048f}, vec3{.095f, .056f, .021f}, smooth(.30f, .62f, a)) * (.70f + .55f * bright);
-    c = lerp(c, vec3{.130f, .124f, .111f} * (.8f + .4f * bright), smooth(.36f, .60f, b));
-    c = lerp(c, {.165f, .145f, .118f}, smooth(1.75f, .95f, g.uv.x));
-    c = lerp(c, {.128f, .098f, .066f}, smooth(.30f, -.25f, g.uv.y));
-    return lerp(c, {.052f, .037f, .024f}, g.c[2] / 255.f * smooth(.30f, -.6f, g.uv.y));
   }
   // What the pattern of a material leaves of the colour of its corners, in the mean: how bright it still is, and how much of its hue. FS_SCENE lays that pattern over it for every point; nobody does so here yet, and
   // without these numbers streets would be too dark and lawns too green. Measured with "lab tones" and tools/dev/tones.py. The tiles of line 3 are to have a mean that changes nothing, so these stay.
@@ -192,9 +176,10 @@ struct Slimmer {
     static const std::array<Tone, 256> T = [] {
       std::array<Tone, 256> t;
       t.fill({1, 1});
-      t[M_BRICK] = {1.08f, .64f}, t[M_ASPHALT] = {1.31f, 1}, t[M_SIDEWALK] = {.75f, .95f}, t[M_METAL] = {.91f, .82f}, t[M_WOOD] = {.88f, .96f}, t[M_PLY] = {.85f, .80f}, t[M_WATER] = {.44f, .54f}, t[M_CLOTH] = {1.04f, .79f};
+      t[M_BRICK] = {1.08f, .64f}, t[M_ASPHALT] = {1.31f, 1}, t[M_SIDEWALK] = {.75f, .95f}, t[M_METAL] = {.91f, .82f}, t[M_WOOD] = {.88f, .96f}, t[M_PLY] = {.85f, .80f}, t[M_CLOTH] = {1.04f, .79f};
       t[M_STONE] = {.84f, 1}, t[M_PAVER] = {.76f, 1}, t[M_CARPAINT] = {.85f, .56f}, t[M_PAINT] = {.81f, 1}, t[M_ROOF] = {.74f, .87f}, t[M_CORRUGATE] = {.71f, .85f}, t[M_GRASS] = {.76f, .75f}, t[M_ROCK] = {.85f, .73f};
-      t[M_RIVER] = {.40f, .45f}, t[M_LENS] = {.91f, 1}, t[M_HULL] = {1, .87f}, t[M_EARTH] = {.77f, .82f}, t[M_FACADE] = {.95f, .80f};
+      t[M_WATER] = {1.05f, .50f}, t[M_RIVER] = {.95f, .45f};  // from straight above .44 and .40; but mostly one looks along it, and then it has the brightness of the sky. Until line 10 lets it mirror that
+      t[M_LENS] = {.91f, 1}, t[M_HULL] = {1, .87f}, t[M_EARTH] = {.77f, .82f}, t[M_FACADE] = {.95f, .80f};
       t[M_SKIN] = {.92f, .70f}, t[M_FUR] = {.85f, .80f}, t[M_GRIP] = {.80f, 1}, t[M_SIGN] = {.90f, 1}, t[M_LEAF] = {1, .86f};  // these as they stand in FS_SCENE
       return t;
     }();
@@ -203,6 +188,22 @@ struct Slimmer {
   static vec3 toned(vec3 k, Tone t) {
     const float l = dot(k, vec3{.25f, .66f, .09f});
     return (vec3{l, l, l} + (k - vec3{l, l, l}) * t.hue) * t.times;
+  }
+  // What lies on the ground of the hills. Its corner holds no colour but how many leaves lie there, how much of it is bare rock, how much is mud, and how bright it is; uv: metres to the edge of the asphalt and of the
+  // track. par, from half on: it is the wood as one sees it from above, and then the first two say which colours its trees have and how many of them are firs. Each has the mean colour of what FS_SCENE paints there; line
+  // 4 makes two tiles of it.
+  static vec3 land(const GVtx &g, uint8_t par) {
+    const float a = g.c[0] / 255.f, b = g.c[1] / 255.f, bright = g.m[1] / 255.f;
+    if (par > 127) {
+      static const vec3 K[] = {{.375f, .070f, .019f}, {.458f, .120f, .021f}, {.463f, .200f, .025f}, {.452f, .226f, .028f}, {.263f, .086f, .023f}, {.257f, .180f, .033f}, {.375f, .070f, .019f}, {.458f, .120f, .021f}};
+      const int i = (int)(a * 3.99f + .4f);
+      return toned(lerp((K[i] + K[i + 1] + K[i + 2]) / 3, {.075f, .120f, .055f}, b), {.40f + .20f * bright, .85f});
+    }
+    vec3 c = lerp(vec3{.134f, .115f, .048f}, vec3{.095f, .056f, .021f}, smooth(.30f, .62f, a)) * (.70f + .55f * bright);
+    c = lerp(c, vec3{.130f, .124f, .111f} * (.8f + .4f * bright), smooth(.36f, .60f, b));
+    c = lerp(c, {.165f, .145f, .118f}, smooth(1.75f, .95f, g.uv.x));
+    c = lerp(c, {.128f, .098f, .066f}, smooth(.30f, -.25f, g.uv.y));
+    return lerp(c, {.052f, .037f, .024f}, g.c[2] / 255.f * smooth(.30f, -.6f, g.uv.y));
   }
   static void root(vec3 k, uint8_t *to) { to[0] = MB::b8(sqrtf(k.x)), to[1] = MB::b8(sqrtf(k.y)), to[2] = MB::b8(sqrtf(k.z)); }
   // The colour as VS_SCENE hands it to the points, linear and the bright ones darkened, and of that the root, for eight bits are too few for the dark ones. Neighbours mostly have the same: the last one is kept.
