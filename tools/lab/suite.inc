@@ -1485,15 +1485,6 @@ static void partLooks() {
   static int w, h;
   w = scr.w, h = scr.h;
   auto &L = trial::looks;
-  auto things = [] {  // all that lies in the memory of the graphics chip, by kind
-    std::array<int, 4> n{};
-    static const char *const IS[] = {"glIsTexture", "glIsBuffer", "glIsProgram", "glIsFramebuffer"};
-    for (int k = 0; k < 4; k++)
-      if (const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL(IS[k]))
-        for (GLuint id = 1; id < 6000; id++) n[k] += is(id);
-    n[3] -= tile::helper != 0;  // that one is the lab's own
-    return n;
-  };
   struct Drawn {
     std::vector<uint8_t> px;
     long calls = 0, tris = 0, quick = 0;
@@ -1530,7 +1521,7 @@ static void partLooks() {
       if (!strcmp(s.name, place)) bench.go(s), bench.settle(s);
     for (int k = 0; k < 4; k++) game.draw(bench.view, 0, 0, w, h, 1);  // the wide shadow maps have had their turn
     const Drawn own = draw("the game's own picture");
-    const std::array<int, 4> had = things();
+    const std::array<int, 4> had = inMemory();
     court.must(L.ready() && L.set(trial::SIMPLE), "the simple look is there");
     const Drawn simple = draw("simple");
     court.want(fmt("%s, brightness of the simple look", place), shotStats.mean, 20, 190);
@@ -1568,7 +1559,7 @@ static void partLooks() {
     const Drawn again = draw("the game's own picture afterwards");
     court.most(fmt("%s, share of the game's own picture that is not as before", place), again.other(own), 0);
     court.must(again.calls == own.calls && again.tris == own.tris, "it takes as many calls and triangles as before");
-    court.must(things() == had, "nothing of the looks stays in the memory");
+    court.must(inMemory() == had, "nothing of the looks stays in the memory");
   }
   bench.close();
   windowed(false);
@@ -1674,8 +1665,86 @@ static void spoilt() {
     court.must(h.good() == (&q == HOW), fmt("the checker looks at a block with %s wrong: %s", q.what, h.say().c_str()));
   }
 }
+// Whole pictures of the phone's renderer: the way through them, what has to be in them, how bright they are. And each check is tried with a mistake it has to find
+static void phonePictures() {
+  court.must(R.phone && R.tier == 0 && pocket.fb == 0, "the game runs with the phone's renderer, and nothing has been drawn yet");
+  court.must(watched.corners[sizeof(Slim::Coat)] > 0 && !watched.corners[sizeof(GVtx)], fmt("every corner that was sent is a slim one (%ld meshes; %ld of the old ones)", watched.corners[sizeof(Slim::Coat)], watched.corners[sizeof(GVtx)]));
+  static const struct { const char *name; vec3 at; float yaw, hour, rain; } WHERE[] = {
+      {"street", {-66, 0, 1}, 0, 15, 0}, {"times", {497, 0, 352}, -96, 22, 0}, {"park", {505, 0, -1040}, -70, 19.2f, 0}, {"river", {-474, 0, 330}, 180, 15, 1}, {"lake", {-2262, 0, 262}, 190, 12, 0}};
+  auto stand = [](vec3 at, float yaw, float hour, float rain) {
+    quiet();
+    alone = false, traffic.level = 1;
+    gEnv.hour = hour, gEnv.rain = gEnv.wet = gEnv.rate = rain;
+    W.whole = true, W.stream(at, {0, 0, 0}, true);
+    player.toFoot({at.x, W.ground(at.x, at.z, at.y + 5).y, at.z}, yaw * RAD);
+    mcam.init = false, mcam.yaw = yaw * RAD;
+    play(1.6f);  // so long that no tile is changing its look any more
+    gEnv.hour = hour;
+  };
+  auto good = [](const std::string &name, const View &v) {
+    pictureOf(v), readPicture();
+    court.must(!shotStats.error, fmt("%s: no OpenGL error (%x)", name.c_str(), shotStats.error));
+    const Wrong p = passesWrong();
+    court.must(p.empty(), name + ": the main pass and the window, everything cleared, nothing fetched, nothing stored" + first(p));
+    int tiles = 0, things = 0;
+    const Wrong l = leftOut(v, &tiles, &things);
+    court.must(l.empty(), fmt("%s: whatever can be seen is drawn, %d tiles and %d parts of things", name.c_str(), tiles, things) + first(l));
+    return std::make_pair(tiles, things);
+  };
+  std::pair<int, int> sum;
+  for (auto &p : WHERE) {
+    stand(p.at, p.yaw, p.hour, p.rain);
+    const auto n = good(p.name, seen);
+    sum.first += n.first, sum.second += n.second;
+    court.want(fmt("%s: mean brightness", p.name), shotStats.mean, p.hour > 21 ? 12.f : 40.f, 170);
+  }
+  court.least("tiles that were looked for", (float)sum.first, 300), court.least("parts of things that were looked for", (float)sum.second, 300);
+  // Menus and the map are part of the window's pass as well
+  game.mode = Game::PAUSE, front.openPause(), play(.3f);
+  good("pause", seen), front.openMap(false), play(.3f), good("map", seen);
+  game.mode = Game::PLAY;
+  // From the air, where all looks from afar are to be seen
+  stand({616, 0, 1000}, 90, 15, 0);
+  const vec3 up{616, 250, 1000};
+  const View air = from(up, up + vec3{0, -.31f, .95f} * 20.f, 1.1f);
+  good("south", air);
+  const Wrong r = rungsWrong(air);
+  court.must(r.empty(), "a lower resolution is a smaller picture and nothing else" + first(r));
+  // None of the old corners has stayed in the memory of the processor either
+  size_t kept = 0;
+  for (auto &t : W.tile) kept += t->cm.v.capacity() + t->cm.i.capacity() + t->cg.v.capacity() + (t->state == Tile::LIVE && t->cm.slim) + t->glass.n;
+  court.must(!kept, fmt("of what has been sent nothing is kept (%zu)", kept));
+  // How bright: a black picture, or one that burns out, breaks these
+  stand({-66, 0, 1}, 0, 15, 0), alone = true, clean();
+  const Tones day = tones(15), night = tones(22);
+  court.want("a wall in the sun", day.wall, 90, 235), court.want("a street by day", day.street, 45, 170), court.want("the sky by day", day.sky, 90, 225);
+  court.want("the wall at night", night.wall, 8, 100), court.want("the street at night", night.street, 8, 80), court.want("the sky at night", night.sky, 8, 80);
+  // The checks themselves: each of these mistakes has to be found
+  auto found = [](const char *mistake, const Wrong &w) { court.must(!w.empty(), std::string("found when it is wrong: ") + mistake + first(w)); };
+  const auto drop = pocket.drop;
+  pocket.drop = nullptr, pictureOf(air), found("the depth is stored and the window fetched", passesWrong()), pocket.drop = drop;
+  static auto wipe = gw_glClear;
+  gw_glClear = [](GLbitfield b) { wipe(b & ~GL_STENCIL_BUFFER_BIT); };
+  pictureOf(air), found("a stencil that nobody clears", passesWrong()), gw_glClear = wipe;
+  gw_glClear = [](GLbitfield b) { glEnable(GL_SCISSOR_TEST), wipe(b), glDisable(GL_SCISSOR_TEST); };
+  pictureOf(air), found("a clear with a frame round it", passesWrong()), gw_glClear = wipe;
+  watched.lose = [](const Watched::Draw &d) { return d.type == GL_UNSIGNED_INT && d.vao != R.dyn.vao; };
+  pictureOf(air), found("no city from afar", leftOut(air));
+  int nth = 0;
+  watched.lose = [&](const Watched::Draw &d) { return d.base && nth++ == 20; };
+  pictureOf(seen), found("one piece of a tile", leftOut(seen));
+  watched.lose = [](const Watched::Draw &d) { return d.pieces == 1 && d.vao != R.dyn.vao && d.type == GL_UNSIGNED_SHORT && d.first && d.vao % 7 == 3; };
+  pictureOf(seen), found("one tile in seven", leftOut(seen));
+  watched.lose = {};
+  const float black = tones(15, 0).wall;
+  court.must(black < 90, fmt("found when it is wrong: a black picture, %.0f", black));
+  found("a rung that makes a target of its own", rungsWrong(air, [] { pocket.fit(64, 64); }));
+  R.scale = 1, W.whole = false;
+  court.must(!scr.error(), "no OpenGL error at the end");
+}
 static void partPhone() {
   tapGl();
+  phonePictures();
   nasty(), spoilt();
   // Tiles of every kind with their neighbours, for that is where a crack would be
   static const struct { const char *name; vec3 at; float r; } WHERE[] = {{"Midtown", {792, 0, 608}, 1},     {"Hell's Kitchen", {-88, 0, 0}, 1},    {"Times Square", {440, 0, 380}, 1},   {"Park Avenue", {1144, 0, 228}, 1}, {"the quay", {-440, 0, 304}, 1},

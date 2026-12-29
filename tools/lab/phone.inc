@@ -327,6 +327,175 @@ static std::vector<const Tile *> tilesAround(vec3 p, float r) {
     if (!World::distant(t->kind) && t->dist(p) < r) o.push_back(t.get());
   return o;
 }
+// ---- whole pictures ----
+// What goes to the driver while a picture is made. Set up before the game starts, for the corners are sent then.
+static struct Watched {
+  struct Draw {
+    GLuint vao;
+    size_t first, n;  // indices
+    int base, pieces;
+    GLenum type;
+  };
+  std::vector<Draw> draw;
+  GLuint vao = 0;
+  long corners[64] = {}, targets = 0;      // how often a corner was described, by the bytes from one to the next: 32 is the old one; how often something to draw into was made
+  std::function<bool(const Draw &)> lose;  // to try the checker: what a mistake would leave out
+  bool take(size_t at, GLsizei n, GLenum t, int base, int k) {
+    const Draw d{vao, at / (t == GL_UNSIGNED_INT ? 4 : 2), (size_t)n, base, k, t};
+    if (lose && lose(d)) return false;
+    return draw.push_back(d), true;
+  }
+} watched;
+static void watchDriver() {
+  static auto vao_ = gw_glBindVertexArray;
+  static auto elements_ = gw_glDrawElements;
+  static auto from_ = gw_glDrawElementsBaseVertex;
+  static auto pieces_ = gw_glDrawElementsInstanced;
+  static auto point_ = gw_glVertexAttribPointer;
+  static auto target_ = gw_glGenFramebuffers;
+  gw_glGenFramebuffers = [](GLsizei n, GLuint *id) { watched.targets += n, target_(n, id); };
+  gw_glBindVertexArray = [](GLuint a) { watched.vao = a, vao_(a); };
+  gw_glDrawElements = [](GLenum m, GLsizei n, GLenum t, const void *at) { if (watched.take((size_t)at, n, t, 0, 1)) elements_(m, n, t, at); };
+  gw_glDrawElementsBaseVertex = [](GLenum m, GLsizei n, GLenum t, const void *at, GLint base) { if (watched.take((size_t)at, n, t, base, 1)) from_(m, n, t, at, base); };
+  gw_glDrawElementsInstanced = [](GLenum m, GLsizei n, GLenum t, const void *at, GLsizei k) { if (watched.take((size_t)at, n, t, 0, k)) pieces_(m, n, t, at, k); };
+  gw_glVertexAttribPointer = [](GLuint a, GLint n, GLenum t, GLboolean norm, GLsizei step, const void *at) {
+    if (t == GL_INT_2_10_10_10_REV) watched.corners[std::min(63, (int)step)]++;  // the way it faces: every corner of the city has one, and nothing else
+    point_(a, n, t, norm, step, at);
+  };
+}
+typedef std::vector<std::string> Wrong;
+static std::string first(const Wrong &w) { return w.empty() ? "" : fmt(": %zu wrong, first: %s", w.size(), w[0].c_str()); }
+static void pictureOf(const View &v, float scale = 1) {
+  tile::turns.clear(), tile::did = {}, watched.draw.clear();
+  R.scale = scale;
+  game.draw(v, 0, scr.fb, scr.w, scr.h, scale);
+}
+// Two passes, one after the other: section 2 of docs/reports/phone_renderer.md
+static Wrong passesWrong() {
+  Wrong w;
+  auto must = [&](bool ok, const char *what) { if (!ok) w.push_back(what); };
+  const auto &t = tile::turns;
+  if (t.size() != 2 || t[0].fb != pocket.fb || t[1].fb != scr.fb) return {fmt("%zu passes, not the main one and then the window", t.size())};
+  const GLbitfield all = GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT;
+  must(t[0].wiped == all, "colour, depth and stencil of the main pass are not all cleared from edge to edge before anything is drawn");
+  must(t[0].draws > 9, "hardly anything is drawn in the main pass");
+  must(t[0].gone.count(GL_DEPTH_ATTACHMENT) && t[0].gone.count(GL_STENCIL_ATTACHMENT), "depth and stencil are not thrown away after the last thing was drawn");
+  must(!t[0].gone.count(GL_COLOR_ATTACHMENT0) && t[0].fresh.empty(), "the picture itself is thrown away");
+  must(t[1].fresh.count(GL_COLOR_ATTACHMENT0), "the old content of the window is fetched back");
+  must(t[1].gone.empty() && !t[1].wiped, "the window is cleared or thrown away after it has been drawn");
+  must(tile::did.merged == (pocket.samples > 1) && !tile::did.stored && !tile::did.fetched, "something else leaves the tile than one finished picture, or something is fetched into it");
+  return w;
+}
+// Is everything there that can be seen? What the city has handed over is held against what the driver has got: each piece of a tile in one of its levels, and each thing in copies as often as there are of it
+static Wrong leftOut(const View &v, int *tiles = nullptr, int *things = nullptr) {
+  Wrong w;
+  const Cull view(R.aim(v, (float)scr.w / scr.h).VP, true);
+  const float px = 2 * tanf(v.fov * .5f) / (.8f * scr.h) * R.q().small * R.coarse;
+  auto covered = [&](GLuint vao, uint32_t first, uint32_t n, int base, int pieces) {
+    return std::any_of(watched.draw.begin(), watched.draw.end(), [&](const Watched::Draw &d) { return d.vao == vao && d.base == base && d.pieces == pieces && d.first <= first && d.first + d.n >= first + n; });
+  };
+  auto there = [&](const GpuMesh &m, const std::string &name) {
+    if (view.out(m.c, m.h) || R.veil.hides(m.c, m.h)) return false;
+    for (const Chunk &q : m.ch) {
+      if (view.out(q.c, q.h) || R.veil.hides(q.c, q.h)) continue;
+      const vec3 gap{std::max(0.f, fabsf(q.c.x - v.eye.x) - q.h.x), std::max(0.f, fabsf(q.c.y - v.eye.y) - q.h.y), std::max(0.f, fabsf(q.c.z - v.eye.z) - q.h.z)};
+      const int l = Renderer::level(px * len(gap));
+      if (q.n[l] && !covered(m.vao, q.first[l], q.n[l], m.r.empty() ? 0 : (int)m.r[q.of[l]].base, 1)) w.push_back(fmt("%s: a piece of kind %d at %.0f %.0f %.0f", name.c_str(), q.fam, q.c.x, q.c.y, q.c.z));
+    }
+    return true;
+  };
+  int n = 0, k = 0;
+  for (auto &t : W.tile) {
+    const bool near_ = std::find(R.statics.begin(), R.statics.end(), &t->mesh) != R.statics.end(), afar = std::find(R.statics.begin(), R.statics.end(), &t->far) != R.statics.end();
+    if (t->state == Tile::LIVE && t->mesh.n && !near_ && !afar) w.push_back(fmt("tile %d is live and neither of its looks is handed over", t->id));
+    if (near_ || afar) n += there(near_ ? t->mesh : t->far, fmt("%s, tile %d%s", KINDS[t->kind], t->id, near_ ? "" : " from afar"));
+  }
+  for (auto &b : R.pick(view, v.eye, px, 0, 1e9f, &R.veil, Renderer::SOLID))
+    for (const Chunk &q : b.m->ch)
+      if (q.n[b.lod]) {
+        k += b.n;
+        if (!covered(b.m->vaoI, q.first[b.lod], q.n[b.lod], 0, b.n)) w.push_back(fmt("%d things of a kind, %d corners, part of kind %d", b.n, b.m->n, q.fam));
+      }
+  if (tiles) *tiles = n;
+  if (things) *things = k;
+  return w;
+}
+// Brightness of a wall in the sun, of a street and of the sky away from it, 0 .. 255, each filling the middle of a picture
+struct Tones {
+  float wall = 0, street = 0, sky = 0;
+};
+static Tones tones(float hour, float fade = 1) {
+  gEnv.hour = hour;
+  auto middle = [&](View v) {
+    v.fade = fade;
+    game.plain = true;
+    pictureOf(v), readPicture();
+    game.plain = false;
+    double sum = 0;
+    int n = 0;
+    for (int y = scr.h * 3 / 8; y < scr.h * 5 / 8; y++)
+      for (int x = scr.w * 3 / 8; x < scr.w * 5 / 8; x++, n++) sum += drawn[(y * scr.w + x) * 3] * .3 + drawn[(y * scr.w + x) * 3 + 1] * .59 + drawn[(y * scr.w + x) * 3 + 2] * .11;
+    return (float)(sum / n);
+  };
+  Tones o;
+  const vec3 here{-66, 1.7f, 1}, to = norm(vec3{Env::orb(15, 15).x, 0, Env::orb(15, 15).z});
+  float best = 0;
+  View wall;
+  for (auto &t : W.tile)  // the largest wall near by that looks at the afternoon's sun, from twelve metres before it
+    for (size_t i = 0; t->state == Tile::LIVE && i + 2 < t->mesh.wall.size(); i += 3) {
+      const vec3 *p = &t->mesh.wall[i], n = cross(p[1] - p[0], p[2] - p[0]), c = (p[0] + p[1] + p[2]) / 3;
+      if (const float a = len(n); a > best && dot(n, to) > .6f * a && len(c - here) < 90 && c.y < 40) best = a, wall = from(c + n * (12 / a), c, .5f);
+    }
+  o.wall = middle(wall);
+  o.street = middle(from(here, here + vec3{4, -2.4f, .5f}, .5f));
+  o.sky = middle(from({-474, 3, 330}, vec3{-474, 3, 330} + vec3{-to.x, .7f, -to.z}, .5f));
+  return o;
+}
+static std::array<int, 4> inMemory() {  // all that lies in the memory of the graphics chip: textures, buffers, programs, targets
+  std::array<int, 4> n{};
+  static const char *const IS[] = {"glIsTexture", "glIsBuffer", "glIsProgram", "glIsFramebuffer"};
+  for (int k = 0; k < 4; k++)
+    if (const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL(IS[k]))
+      for (GLuint id = 1; id < 6000; id++) n[k] += is(id);
+  n[3] -= tile::helper != 0;  // that one is the lab's own
+  return n;
+}
+// The rungs of the resolution: nothing but the size of the picture may change. mistake: called before each picture, to try the checker
+static Wrong rungsWrong(const View &v, const std::function<void()> &mistake = {}) {
+  Wrong w;
+  auto shape = [] {
+    std::vector<std::array<size_t, 5>> o;
+    for (auto &d : watched.draw) o.push_back({d.vao, d.first, d.n, (size_t)d.base, (size_t)d.pieces});
+    return o;
+  };
+  auto small = [] {  // the picture in blocks of eight by eight points
+    std::vector<float> o((size_t)(scr.w / 8) * (scr.h / 8) * 3);
+    for (int y = 0; y < scr.h / 8 * 8; y++)
+      for (int x = 0; x < scr.w / 8 * 8; x++)
+        for (int c = 0; c < 3; c++) o[(size_t)(y / 8 * (scr.w / 8) + x / 8) * 3 + c] += drawn[(size_t)(y * scr.w + x) * 3 + c] / 64.f;
+    return o;
+  };
+  pictureOf(v), readPicture();
+  const auto sent = shape();
+  const auto had = inMemory();
+  const auto is = small();
+  const long made = watched.targets;
+  for (float scale : {.8f, .64f, .55f, 1.f}) {
+    if (mistake) mistake();
+    pictureOf(v, scale), readPicture();
+    const std::string at = fmt("at %.0f %%: ", scale * 100);
+    if (R.W != (int)(scr.w * scale) || R.H != (int)(scr.h * scale)) w.push_back(at + fmt("the picture is %d x %d", R.W, R.H));
+    if (shape() != sent) w.push_back(at + "other triangles");
+    if (inMemory() != had || watched.targets != made) w.push_back(at + "something has been made anew");
+    const auto now = small();
+    float off = 0;
+    for (size_t k = 0; k < now.size(); k++) off += fabsf(now[k] - is[k]) / now.size();
+    if (off > (scale < 1 ? 4.5f : 0)) w.push_back(at + fmt("the picture has moved or changed, by %.2f of 255 in the mean", off));
+    for (auto &q : passesWrong()) w.push_back(at + q);
+  }
+  R.scale = 1;
+  return w;
+}
 // lab phone: every tile, and the table
 static void phoneTable() {
   tapGl();

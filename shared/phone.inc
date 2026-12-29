@@ -293,7 +293,7 @@ static struct Pocket {
 
   void draw(const View &v, GLuint outFb, int outW, int outH) {
     // what is to be seen
-    const Renderer::Shot s = R.aim(v);
+    const Renderer::Shot s = R.aim(v, (float)outW / outH);  // the shape of the window: that of a rung is rounded to whole points, and would show a little more or less
     R.environment();
     R.lights.clear(), R.bulbs.clear(), R.halos.clear(), R.defN = 0;  // whoever moves asks for them, and nobody here shows them yet
     R.sortInsts();
