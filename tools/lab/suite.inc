@@ -1753,7 +1753,7 @@ static const struct Part {
     {"feet", partFeet},
     {"save", partSave},
     {"models", partModels},
-    {"phone", partPhone},
+    {"phone", partPhone, false, false, true},
     {"sound", partSound, false, true},
     {"cost", partCost, false, true},
 };

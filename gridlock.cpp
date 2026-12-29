@@ -2343,6 +2343,9 @@ struct Veil {
   }
 };
 
+// A phone gets its picture from a renderer of its own (shared/phone.inc, docs/reports/phone_renderer.md) with other corners, programs and passes. Which of the two it is holds for the whole run, for whatever goes
+// to the graphics card is made for one of them only. R.phone is another name for it.
+static bool gPhone = false;
 // Families of materials, one shader each. Ground never casts shadows; panes are blended last.
 enum Fam : uint8_t { FM_BASE, FM_GROUND, FM_WALL, FM_RICH, FM_CUT, FM_PANE, FM_N };
 static Fam famOf(uint8_t m) {
@@ -2378,6 +2381,41 @@ static Fam famOf(uint8_t m) {
       return FM_BASE;
   }
 }
+// The same for the phone's picture: what one program draws there. Things show from both sides; what is solid, and fronts, are closed bodies. More of them come with the lines of section 12 of its design.
+enum Kin : uint8_t { KN_THING, KN_SOLID, KN_LAND, KN_FRONT, KN_SIGN, KN_LEAF, KN_FENCE, KN_TREE, KN_PANE, KN_N };
+static Kin kinOf(uint8_t m) {
+  switch (m) {
+    case M_BRICK:
+    case M_STONE:
+    case M_ASPHALT:
+    case M_PAINT:
+    case M_SIDEWALK:
+    case M_PAVER:
+      return KN_SOLID;
+    case M_LAND:
+      return KN_LAND;
+    case M_WINDOW:
+    case M_FACADE:
+    case M_CURTAIN:
+      return KN_FRONT;
+    case M_SIGN:
+      return KN_SIGN;
+    case M_LEAF:
+      return KN_LEAF;
+    case M_FENCE:
+      return KN_FENCE;
+    case M_TREE:
+      return KN_TREE;
+    case M_PANE:
+      return KN_PANE;
+    default:
+      return KN_THING;
+  }
+}
+static bool drawn(uint8_t kin) { return kin != KN_TREE && kin != KN_PANE; }  // trees from afar come with part 2c of docs/reports/phone_orders.md, panes with line 9
+static const int SORTS = std::max((int)FM_N, (int)KN_N);
+static uint8_t sortOf(uint8_t m) { return gPhone ? (uint8_t)kinOf(m) : (uint8_t)famOf(m); }  // by which the triangles of a mesh are sorted: Chunk::fam
+static bool cutOut(uint8_t sort) { return gPhone ? sort >= KN_SIGN && sort <= KN_TREE : sort == FM_CUT; }
 struct GVtx {
   vec3 p;
   uint32_t n;
@@ -2391,13 +2429,18 @@ struct Chunk {
   uint32_t first[LODS], n[LODS];
   Fam fam;
   uint8_t ring = 0;
-};  // centre, half size, index range of each level. ring: of what moves, see brew
+  uint16_t of[LODS] = {};
+};  // centre, half size, index range of each level. fam: see sortOf. ring: of what moves, see brew. of: with the phone's corners the range from whose base its indices count, see Slim
+struct Slim;
 struct Cooked {
   std::vector<GVtx> v;
   std::vector<uint32_t> i;
   std::vector<Chunk> ch;
   std::vector<vec3> wall;
   vec3 lo, hi;
+  std::shared_ptr<Slim> slim;  // in place of v and i the corners of the phone, see press()
+  bool none() const { return v.empty() && !slim; }
+  size_t bytes() const;  // that go to the graphics card
 };  // a mesh sorted for the GPU, and the corners of its biggest walls; made on any thread
 // Finds equal keys: same(i, j) compares two items, hash(i) mixes one; returns for each item the first one equal to it.
 template <class H, class E>
@@ -2489,14 +2532,14 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   std::vector<uint64_t> key(nt);
   for (size_t t = 0; t < nt; t++) {
     const Vtx &a = m.v[m.i[t * 3]];
-    key[t] = (uint64_t)((uint32_t)famOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
+    key[t] = (uint64_t)((uint32_t)sortOf(a.m[0]) << 20 | (grain > 0 ? cell(a.p.x) << 10 | cell(a.p.z) : 0)) << 32 | (uint32_t)t;
   }
   if (grain > 0)
     std::sort(key.begin(), key.end());
   else {
-    size_t at[FM_N + 1] = {};
+    size_t at[SORTS + 1] = {};
     for (uint64_t k : key) at[(k >> 52) + 1]++;
-    for (int f = 0; f < FM_N; f++) at[f + 1] += at[f];
+    for (int f = 0; f < SORTS; f++) at[f + 1] += at[f];
     std::vector<uint64_t> t(nt);
     for (uint64_t k : key) t[at[k >> 52]++] = k;
     key.swap(t);
@@ -2573,7 +2616,7 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
       for (uint32_t k = c.first[0], e = k + c.n[0]; k < e; k += 3) {
         if (lev[(uint32_t)key[k / 3]] < l) continue;
         uint32_t q[3] = {full[k], full[k + 1], full[k + 2]};
-        if (c.fam != FM_CUT)
+        if (!cutOut(c.fam))
           for (uint32_t &i : q) i = rep[i];
         else if (l > 1 && m.v[q[0]].m[0] == M_LEAF && (uint32_t)key[k / 3] / 2 * 2654435761u >> 24 > (l == 2 ? 190u : 130u))
           continue;
@@ -2598,17 +2641,28 @@ static Cooked cook(const Mesh &m, float grain, bool lod = true) {
   }
   return o;
 }
+static GVtx packed(const Vtx &a) {
+  auto q = [](float f) { return (uint32_t)((int)(clampf(f, -1, 1) * 511 + 512.5f) - 512) & 1023; };
+  GVtx g;
+  g.p = a.p;
+  g.n = q(a.n.x) | q(a.n.y) << 10 | q(a.n.z) << 20;
+  g.uv = a.uv;
+  memcpy(g.c, a.c, 4);
+  memcpy(g.m, a.m, 4);
+  return g;
+}
+#include "shared/phone_mesh.inc"
 // The short form of cook() for the mesh of all that moves, which is made anew for every picture out of parts that were built side by side: sorted by family and
-// by the smallest of the two near shadow maps it falls into, a single level, and the memory is kept.
-static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &o) {
+// by the smallest of the two near shadow maps it falls into (no maps: all of it as if it lay outside), a single level, and the memory is kept. thin: takes corners and indices in the phone's form instead of o.
+static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &o, Slim *thin = nullptr) {
   static const std::array<uint8_t, 256> FAM = [] {
     std::array<uint8_t, 256> t;
-    for (int i = 0; i < 256; i++) t[i] = famOf((uint8_t)i);
+    for (int i = 0; i < 256; i++) t[i] = sortOf((uint8_t)i);
     return t;
   }();
-  const int RINGS = 3, KEYS = RINGS * FM_N;  // in the map around the player, in the next one, outside of both
+  const int RINGS = 3, KEYS = RINGS * SORTS;  // in the map around the player, in the next one, outside of both
   auto ringOf = [&](vec3 p) {
-    for (int c = 0; c < 2; c++) {
+    for (int c = 0; c < 2 && map; c++) {
       const float *m = map[c].m;
       if (std::max(fabsf(m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]), fabsf(m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13])) < (c ? 1.02f : 1.05f)) return c;
     }
@@ -2623,28 +2677,24 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
   if (part.size() < src.size()) part.resize(src.size());
   size_t nv = 0, ni = 0;
   for (size_t p = 0; p < src.size(); p++) part[p].v0 = (uint32_t)nv, nv += src[p]->v.size(), ni += src[p]->i.size();
-  o.v.resize(nv);
-  o.i.resize(ni);
+  if (thin) thin->room(src);
+  else o.v.resize(nv), o.i.resize(ni);
   o.ch.clear();
   crew.share((int)src.size(), [&](int p) {
     const Mesh &m = *src[p];
     Part &w = part[p];
-    GVtx *g = o.v.data() + w.v0;
-    auto q = [](float f) { return (uint32_t)((int)(clampf(f, -1, 1) * 511 + 512.5f) - 512) & 1023; };
-    for (const Vtx &a : m.v) {
-      g->p = a.p;
-      g->n = q(a.n.x) | q(a.n.y) << 10 | q(a.n.z) << 20;
-      g->uv = a.uv;
-      memcpy(g->c, a.c, 4);
-      memcpy(g->m, a.m, 4);
-      g++;
+    if (thin) {
+      slimBody(m, thin->loose.data() + w.v0, thin->v.data() + w.v0);
+    } else {
+      GVtx *g = o.v.data() + w.v0;
+      for (const Vtx &a : m.v) *g++ = packed(a);
     }
     for (int k = 0; k < KEYS; k++) w.n[k] = 0, w.lo[k] = {1e9f, 1e9f, 1e9f}, w.hi[k] = {-1e9f, -1e9f, -1e9f};
     const size_t nt = m.i.size() / 3;
     w.key.resize(nt);
     for (size_t t = 0; t < nt; t++) {
       const Vtx *a[3] = {&m.v[m.i[t * 3]], &m.v[m.i[t * 3 + 1]], &m.v[m.i[t * 3 + 2]]};
-      const int k = ringOf(a[0]->p) * FM_N + FAM[a[0]->m[0]];
+      const int k = ringOf(a[0]->p) * SORTS + FAM[a[0]->m[0]];
       w.key[t] = (uint8_t)k;
       w.n[k] += 3;
       vec3 &lo = w.lo[k], &hi = w.hi[k];
@@ -2657,33 +2707,40 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
   o.lo = {1e9f, 1e9f, 1e9f};
   o.hi = {-1e9f, -1e9f, -1e9f};
   uint32_t all = 0;
-  for (int f = 0; f < FM_N; f++)
-    for (int r = 0; r < RINGS; r++) {
-      const int k = r * FM_N + f;
-      Chunk c{};
-      const uint32_t first = all;
-      vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
-      for (size_t p = 0; p < src.size(); p++) {
-        Part &w = part[p];
-        w.at[k] = all;
-        all += w.n[k];
-        if (!w.n[k]) continue;
-        lo = {std::min(lo.x, w.lo[k].x), std::min(lo.y, w.lo[k].y), std::min(lo.z, w.lo[k].z)};
-        hi = {std::max(hi.x, w.hi[k].x), std::max(hi.y, w.hi[k].y), std::max(hi.z, w.hi[k].z)};
-      }
-      if (all == first) continue;
-      c.c = (lo + hi) * .5f;
-      c.h = (hi - lo) * .5f;
-      c.fam = (Fam)f;
-      c.ring = (uint8_t)r;
-      for (int l = 0; l < LODS; l++) c.first[l] = first, c.n[l] = all - first;
-      o.ch.push_back(c);
-      o.lo = {std::min(lo.x, o.lo.x), std::min(lo.y, o.lo.y), std::min(lo.z, o.lo.z)};
-      o.hi = {std::max(hi.x, o.hi.x), std::max(hi.y, o.hi.y), std::max(hi.z, o.hi.z)};
+  auto gather = [&](int f, int r, size_t from, size_t to) {  // what bodies from .. to have of one family in one ring becomes a piece
+    const int k = r * SORTS + f;
+    Chunk c{};
+    const uint32_t first = all;
+    vec3 lo{1e9f, 1e9f, 1e9f}, hi{-1e9f, -1e9f, -1e9f};
+    for (size_t p = from; p < to; p++) {
+      Part &w = part[p];
+      w.at[k] = all;
+      all += w.n[k];
+      if (!w.n[k]) continue;
+      lo = {std::min(lo.x, w.lo[k].x), std::min(lo.y, w.lo[k].y), std::min(lo.z, w.lo[k].z)};
+      hi = {std::max(hi.x, w.hi[k].x), std::max(hi.y, w.hi[k].y), std::max(hi.z, w.hi[k].z)};
     }
+    if (all == first) return;
+    c.c = (lo + hi) * .5f;
+    c.h = (hi - lo) * .5f;
+    c.fam = (Fam)f;
+    c.ring = (uint8_t)r;
+    for (int l = 0; l < LODS; l++) c.first[l] = first, c.n[l] = all - first, c.of[l] = thin ? thin->in[from] : 0;
+    o.ch.push_back(c);
+    o.lo = {std::min(lo.x, o.lo.x), std::min(lo.y, o.lo.y), std::min(lo.z, o.lo.z)};
+    o.hi = {std::max(hi.x, o.hi.x), std::max(hi.y, o.hi.y), std::max(hi.z, o.hi.z)};
+  };
+  for (int f = 0; f < SORTS; f++)
+    for (int r = 0; r < RINGS && (!thin || drawn((uint8_t)f)); r++)
+      for (size_t p = 0, e; p < src.size(); p = e) {
+        for (e = p + 1; e < src.size() && (!thin || thin->in[e] == thin->in[p]);) e++;  // with small indices a piece has one range
+        gather(f, r, p, e);
+      }
+  if (thin) thin->i.resize(thin->r.empty() ? 0 : all), thin->wide.resize(thin->r.empty() ? all : 0);
   crew.share((int)src.size(), [&](int p) {
     const Mesh &m = *src[p];
     Part &w = part[p];
+    if (thin) return thin->sort(m, w.key, SORTS, w.at, thin->r.empty() ? w.v0 : w.v0 - thin->r[thin->in[p]].base);
     for (size_t t = 0; t < w.key.size(); t++) {
       uint32_t &k = w.at[w.key[t]];
       for (int j = 0; j < 3; j++) o.i[k + j] = m.i[t * 3 + j] + w.v0;
@@ -2691,12 +2748,15 @@ static void brew(const std::vector<const Mesh *> &src, const mat4 *map, Cooked &
     }
   });
 }
-#include "shared/phone_mesh.inc"
 struct InstV {
   float m[12];
   float tint[4];
   float def, pose[3];
 };  // one instance as the vertex shader reads it
+struct InstP {
+  float m[12];
+  uint16_t tint[4];
+};  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats. What dents, crowds (part 2c) and lamps (line 7) need comes behind that
 struct GpuMesh {
   GLuint vao = 0, vb = 0, ib = 0;
   const GpuMesh *caster = nullptr;  // a simpler mesh of the same outline that casts the shadow in its place; an empty one: it casts none
@@ -2708,12 +2768,26 @@ struct GpuMesh {
   std::vector<Chunk> ch;
   std::vector<vec3> wall;
   vec3 c, h;  // vaoI: the same buffers with per-instance attributes; wall: big walls, three corners each; c, h: bounds
+  // With the phone's corners (Slim) vb holds their places alone and vc all else.
+  GLuint vc = 0;
+  bool metres = false;          // the places are metres and not steps: the city from afar, and what moves
+  std::vector<Slim::Range> r;  // from whose base small indices count, see Chunk::of; none: they are large and count from the first corner
   void layout(GLuint &a) const {
     glGenVertexArrays(1, &a);
     glBindVertexArray(a);
     glBindBuffer(GL_ARRAY_BUFFER, vb);
     glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, ib);
     for (int k = 0; k < 5; k++) glEnableVertexAttribArray(k);
+    if (gPhone) {
+      const GLsizei w = sizeof(Slim::Coat);
+      metres ? glVertexAttribPointer(0, 3, GL_FLOAT, 0, sizeof(vec3), nullptr) : glVertexAttribPointer(0, 4, GL_SHORT, 0, sizeof(Slim::Spot), nullptr);
+      glBindBuffer(GL_ARRAY_BUFFER, vc);
+      glVertexAttribPointer(1, 4, GL_INT_2_10_10_10_REV, 1, w, (void *)offsetof(Slim::Coat, n));
+      glVertexAttribPointer(2, 2, GL_SHORT, 1, w, (void *)offsetof(Slim::Coat, uv));
+      glVertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, 1, w, (void *)offsetof(Slim::Coat, c));
+      glVertexAttribPointer(4, 4, GL_UNSIGNED_BYTE, 1, w, (void *)offsetof(Slim::Coat, m));
+      return;
+    }
     glVertexAttribPointer(0, 3, GL_FLOAT, 0, sizeof(GVtx), (void *)offsetof(GVtx, p));
     glVertexAttribPointer(1, 4, GL_INT_2_10_10_10_REV, 1, sizeof(GVtx), (void *)offsetof(GVtx, n));
     glVertexAttribPointer(2, 2, GL_FLOAT, 0, sizeof(GVtx), (void *)offsetof(GVtx, uv));
@@ -2724,6 +2798,7 @@ struct GpuMesh {
     if (!vb) {
       glGenBuffers(1, &vb);
       glGenBuffers(1, &ib);
+      if (gPhone) glGenBuffers(1, &vc);
       layout(vao);
     }
     glBindVertexArray(vao);
@@ -2731,14 +2806,31 @@ struct GpuMesh {
   }
   void know(const Cooked &m) {  // from here on it is drawn
     ch = m.ch;
-    bytes = (uint32_t)(m.v.size() * sizeof(GVtx) + m.i.size() * 4);
+    bytes = (uint32_t)m.bytes();
+    if (m.slim) r = m.slim->r;
     wall = m.wall;
     c = (m.lo + m.hi) * .5f;
     h = (m.hi - m.lo) * .5f;
     n = 0, even = true;
     for (auto &q : ch) n += (GLsizei)q.n[0], even &= q.first[LODS - 1] == q.first[0] && q.n[LODS - 1] == q.n[0];
   }
+  struct Load {
+    GLenum to;
+    GLuint id;
+    const void *from;
+    size_t n;
+  };
+  std::array<Load, 3> loads(const Slim &s) const {  // which of the phone's corners go into which buffer, once begin() has made them
+    return {{{GL_ARRAY_BUFFER, vb, metres ? (const void *)s.loose.data() : s.p.data(), metres ? s.loose.size() * sizeof(vec3) : s.p.size() * sizeof(Slim::Spot)},
+             {GL_ARRAY_BUFFER, vc, s.v.data(), s.v.size() * sizeof(Slim::Coat)},
+             {GL_ELEMENT_ARRAY_BUFFER, ib, s.wide.empty() ? (const void *)s.i.data() : s.wide.data(), s.wide.empty() ? s.i.size() * 2 : s.wide.size() * 4}}};
+  }
   void commit(const Cooked &m, bool dyn = false) {  // GL thread only
+    if (gPhone) {
+      metres = dyn || !m.slim->loose.empty(), begin();
+      for (auto &q : loads(*m.slim)) glBindBuffer(q.to, q.id), glBufferData(q.to, q.n, q.from, dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW);
+      return know(m);
+    }
     begin();
     const GLenum use = dyn ? GL_STREAM_DRAW : GL_STATIC_DRAW;
     glBufferData(GL_ARRAY_BUFFER, m.v.size() * sizeof(GVtx), m.v.data(), use);
@@ -2747,6 +2839,18 @@ struct GpuMesh {
   }
   // The same in slices, so that a whole block does not cross the bus in one picture. at: bytes that are over there. Takes from room what it uses; true once all has arrived.
   bool feed(const Cooked &m, size_t &at, size_t &room) {
+    if (gPhone) {
+      begin();
+      size_t o = 0;
+      for (auto &q : loads(*m.slim)) {
+        glBindBuffer(q.to, q.id);
+        if (!at) glBufferData(q.to, q.n, nullptr, GL_STATIC_DRAW);
+        if (const size_t k = at >= o && at < o + q.n ? std::min(room, o + q.n - at) : 0) glBufferSubData(q.to, at - o, k, (const char *)q.from + (at - o)), at += k, room -= k;
+        o += q.n;
+      }
+      if (at == o) know(m);
+      return at == o;
+    }
     const size_t nv = m.v.size() * sizeof(GVtx), all = nv + m.i.size() * 4;
     begin();
     if (!at) {
@@ -2766,15 +2870,19 @@ struct GpuMesh {
     know(m);
     return true;
   }
+  typedef std::vector<const Mesh *> Bodies;
 #ifdef GRIDLOCK_LAB
-  static inline void (*shown)(const Cooked &, bool) = nullptr;  // the lab looks at every thing that is sent to be drawn in copies, and with true at all that moves
-  static void show(const Cooked &m, bool moves) { if (shown) shown(m, moves); }
+  static inline void (*shown)(const Cooked &, const Bodies *) = nullptr;  // the lab looks at every thing that is sent to be drawn in copies, and at all that moves with what it was made of
+  static void show(const Cooked &m, const Bodies *of = nullptr) { if (shown) shown(m, of); }
 #else
-  static void show(const Cooked &, bool) {}
+  static void show(const Cooked &, const Bodies * = nullptr) {}
 #endif
   void upload(const Mesh &m) {  // small things that repeat; tiles are cooked with a grain
-    const Cooked o = cook(m, 0);
-    show(o, false), commit(o);
+    Cooked o = cook(m, 0);
+    show(o);
+    if (gPhone) press(o, slimCopies);
+    if (gPhone && o.ch.empty()) return know(o);  // glass, and nothing of it is drawn yet
+    commit(o);
   }
   // Puts many meshes that stay for good into one pair of buffers, the parts of one family and one level side by side: neighbours that are seen together are drawn with a single call. Whoever
   // looks at the whole city from the mountain would need thousands of them otherwise.
@@ -2783,36 +2891,46 @@ struct GpuMesh {
     size_t nv = 0;
     uint32_t ni = 0;
     for (size_t s = 0; s < src.size(); s++)
-      if (there[s] = !src[s].i.empty(); there[s]) to[s]->know(src[s]), nv += src[s].v.size();
-    for (int f = 0; f < FM_N; f++)
+      if (there[s] = !(gPhone ? src[s].ch.empty() : src[s].i.empty()); there[s]) to[s]->know(src[s]), nv += src[s].v.size();
+    for (int f = 0; f < SORTS; f++)
       for (int l = 0; l < LODS; l++)
         for (size_t s = 0; s < src.size(); s++)
           for (Chunk &q : to[s]->ch)
             if (there[s] && q.fam == f) q.first[l] = ni, ni += q.n[l];
     std::vector<GVtx> v;
+    Slim all;
     std::vector<uint32_t> idx(ni);
-    v.reserve(nv);
+    v.reserve(gPhone ? 0 : nv);
     for (size_t s = 0; s < src.size(); s++) {  // each one is given back as soon as it has been copied
       if (!there[s]) continue;
-      const uint32_t base = (uint32_t)v.size();
+      const uint32_t base = (uint32_t)(gPhone ? all.v.size() : v.size());
       Cooked m = std::move(src[s]);
       src[s] = Cooked();
+      if (gPhone) all.loose.insert(all.loose.end(), m.slim->loose.begin(), m.slim->loose.end()), all.v.insert(all.v.end(), m.slim->v.begin(), m.slim->v.end());
       v.insert(v.end(), m.v.begin(), m.v.end());
+      const uint32_t *from = gPhone ? m.slim->wide.data() : m.i.data();
       for (size_t c = 0; c < m.ch.size(); c++)
         for (int l = 0; l < LODS; l++)
-          for (uint32_t k = 0; k < m.ch[c].n[l]; k++) idx[to[s]->ch[c].first[l] + k] = m.i[m.ch[c].first[l] + k] + base;
+          for (uint32_t k = 0; k < m.ch[c].n[l]; k++) idx[to[s]->ch[c].first[l] + k] = from[m.ch[c].first[l] + k] + base;
     }
     GpuMesh one;
+    one.metres = gPhone;
     one.begin();
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(GVtx), v.data(), GL_STATIC_DRAW);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * 4, idx.data(), GL_STATIC_DRAW);
+    if (gPhone) {
+      all.wide.swap(idx);
+      for (auto &q : one.loads(all)) glBindBuffer(q.to, q.id), glBufferData(q.to, q.n, q.from, GL_STATIC_DRAW);
+    } else {
+      glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(GVtx), v.data(), GL_STATIC_DRAW);
+      glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * 4, idx.data(), GL_STATIC_DRAW);
+    }
     for (size_t s = 0; s < src.size(); s++)
-      if (GpuMesh *m = to[s]; there[s]) m->vao = one.vao, m->vb = one.vb, m->ib = one.ib, m->shared = true;  // who has nothing yet will get buffers of its own
+      if (GpuMesh *m = to[s]; there[s]) m->vao = one.vao, m->vb = one.vb, m->vc = one.vc, m->ib = one.ib, m->metres = gPhone, m->shared = true;  // who has nothing yet will get buffers of its own
   }
-  void flow(const std::vector<const Mesh *> &parts, const mat4 *map) {  // all that moves
+  void flow(const Bodies &parts, const mat4 *map) {  // all that moves
     static Cooked o;
-    brew(parts, map, o);
-    show(o, true), commit(o, true);
+    if (gPhone && !o.slim) o.slim = std::make_shared<Slim>();
+    brew(parts, map, o, o.slim.get());
+    show(o, &parts), commit(o, true);
   }
   void free() {
     if (vb && !shared) {
@@ -2820,11 +2938,13 @@ struct GpuMesh {
       if (vaoI) glDeleteVertexArrays(1, &vaoI);
       glDeleteBuffers(1, &vb);
       glDeleteBuffers(1, &ib);
+      if (vc) glDeleteBuffers(1, &vc);
     }
-    vao = vaoI = vb = ib = 0;
-    shared = false;
+    vao = vaoI = vb = vc = ib = 0;
+    shared = metres = false;
     n = 0, bytes = 0;
     ch.clear();
+    r.clear();
     wall.clear();
   }
   // Draws k instances of one family, whose data starts at byte `at` of the instance buffer.
@@ -3144,6 +3264,7 @@ struct Renderer {
   static const int CASC = 4, GRID = 96, LMAX = 480, DMAX = 80;
   static constexpr float CELL = 7;  // shadow map size and cascades, light grid cells and their size in metres, lights and bent vehicles per frame
   int tier = 1;                     // see QUALITY
+  const bool &phone = gPhone;       // the picture is made the phone's way, see shared/phone.inc
   inline static int SM = 2048;
   const Quality &q() const { return QUALITY[tier]; }
   Prog scene[FM_N], low[FM_N], depth, depthCut, sky, part, rainP, linz, half, ssr, ssrAvg, ssrMix, air, haloP, resolve, meter, ao, blur, down, up, post, ui;
@@ -3263,15 +3384,17 @@ struct Renderer {
     depthArray(keepTex, keepFb, 2, false);
     for (auto &c : cs) c = Casc();
   }
-  void choose(int t) {  // another quality in the middle of the game: a moment's work
-    if (t == tier) return;
+  void choose(int t) {  // another quality in the middle of the game: a moment's work. The phone's renderer has levels of its own, for the game it is always Low
+    if (t == tier || phone) return;
     const bool other = !t != !tier;
     tier = t;
     for (int f = 0; f < FM_N && other; f++) glDeleteProgram(scene[f].id), scene[f] = material(f, tier ? "" : "#define LOW\n");
     shadowMaps();
     scale = 1, lite = false, gpuMs = 0, calm = 0;
   }
+  void initPhone(const std::function<void(float)> &show);  // this and drawPhone: shared/phone.inc
   void init(const std::function<void(float)> &show) {  // show: told now and then how far it has come, 0 .. 1 of the whole start
+    if (phone) return initPhone(show);
     std::vector<uint8_t> folds;
     std::thread fold([&] {  // while the shaders are made
       clothFolds(folds);
@@ -3342,6 +3465,9 @@ struct Renderer {
       glVertexAttribPointer(a, 4, GL_FLOAT, 0, sizeof(Halo), (void *)(size_t)(a * 16));
       glVertexAttribDivisor(a, 1);
     }
+    flatShapes();
+  }
+  void flatShapes() {  // where UI puts its corners
     glGenVertexArrays(1, &uiVao);
     glGenBuffers(1, &uiVb);
     glBindVertexArray(uiVao);
@@ -3564,15 +3690,16 @@ struct Renderer {
   }
   void makeLeaves() {  // R: light and shade on each leaf  G: its hue  B: how near the front it lies  A: cover. See LEAF_GLSL for the layers
     static const int N = 512, K = 12, RELIEF = 11;  // the last one is no picture of leaves: its four channels have nothing to do with each other
+    const int used = phone ? 10 : K;                // on the phone nothing reads the two that lie on the ground
     std::vector<uint8_t> all[K][10];  // by picture and level
     glGenTextures(1, &leaf);
     glBindTexture(GL_TEXTURE_2D_ARRAY, leaf);
-    for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, K, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    for (int l = 0, n = N; n; l++, n /= 2) glTexImage3D(GL_TEXTURE_2D_ARRAY, l, GL_RGBA8, n, n, used, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameterf(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAX_ANISOTROPY_EXT, 4);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    parallel(K, [&](int k) {
+    parallel(used, [&](int k) {
       std::vector<vec4> px((size_t)N * N, vec4{0, 0, 0, 0});
       Rng r(77 + k);
       auto one = [&](float cx, float cy, float a, float L, float w, float tone, float hue,
@@ -3840,7 +3967,7 @@ struct Renderer {
         }
       }
     });
-    for (int k = 0; k < K; k++)
+    for (int k = 0; k < used; k++)
       for (int l = 0, n = N; n; l++, n /= 2) glTexSubImage3D(GL_TEXTURE_2D_ARRAY, l, 0, 0, k, n, n, 1, GL_RGBA, GL_UNSIGNED_BYTE, all[k][l].data());
   }
   // Folds of clothes, laid down one by one the way cloth takes them: strokes that start where something pulls and run out. Four parts, unrolled (turns round across, metres along
@@ -4068,6 +4195,7 @@ struct Renderer {
     if (w == W && h == H) return;
     W = w;
     H = h;
+    if (phone) return;  // one target for every size, see Pocket::fit
     if (msFb) {
       glDeleteFramebuffers(1, &msFb);
       glDeleteTextures(1, &msCol);
@@ -4299,8 +4427,10 @@ struct Renderer {
   struct Run {
     GLuint vao;
     uint32_t first, n;
+    const Slim::Range *in;  // with the phone's corners from where small indices count, else none
+    bool metres;            // see GpuMesh
   };
-  std::vector<Run> runs[FM_N];
+  std::vector<Run> runs[SORTS];
   // Collects the index ranges of whatever a view can see, one list per family, neighbours joined. Detail finer than fine metres, or than small times its
   // distance from eye, is left out.
   void see(const Cull &cu, const std::vector<const GpuMesh *> &src, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int ring = 9) {
@@ -4319,10 +4449,11 @@ struct Renderer {
         uint32_t n = q.n[l], at = q.first[l];
         if (!n) continue;
         auto &r = runs[q.fam];
-        if (!r.empty() && r.back().vao == m->vao && r.back().first + r.back().n == at)
+        const Slim::Range *in = m->r.empty() ? nullptr : &m->r[q.of[l]];
+        if (!r.empty() && r.back().vao == m->vao && r.back().in == in && r.back().first + r.back().n == at)
           r.back().n += n;
         else
-          r.push_back({m->vao, at, n});
+          r.push_back({m->vao, at, n, in, m->metres});
       }
     }
   }
@@ -4420,6 +4551,7 @@ struct Renderer {
     veil.finish();
   }
   // Instances inside a view, grouped by mesh and detail. small and fine as in see(); whole things below these sizes go as well.
+  enum { SOLID = -2 };  // for only: whatever keeps at least three quarters of its samples
   std::vector<Batch> pick(const Cull &cu, vec3 eye, float small, float fine = 0, float maxD = 1e9f, const Veil *veil = nullptr, int only = -1, int shade = -1) {  // shade: for which shadow map
     std::vector<Batch> o;
     static std::vector<InstV> by[LODS];
@@ -4427,7 +4559,7 @@ struct Renderer {
     for (size_t i = 0; i < insts.size();) {
       const GpuMesh *m = insts[i].m;
       for (; i < insts.size() && insts[i].m == m; i++) {
-        if ((only >= 0 && insts[i].thin != only) || insts[i].casts <= shade) continue;
+        if ((only >= 0 && insts[i].thin != only) || (only == SOLID && insts[i].thin > 1) || insts[i].casts <= shade) continue;
         const vec4 &s = sph[i];
         vec3 c{s.x, s.y, s.z};
         float d = std::max(0.f, len(c - eye) - s.w), sz = std::max(fine, small * d);
@@ -4596,15 +4728,35 @@ struct Renderer {
   };
   static constexpr float REACH[CASC] = {12, 48, 175, 760};  // metres to each side of the middle of a shadow map
   float fine(const Shot &s, int c) const { return REACH[c] / SM * s.crude; }  // how large a detail has to be to throw a shadow there
-  // ground: how high the land lies below the eye
-  Shot prepare(const View &v, vec3 focus, float ground) {
-    clockStart();
+  Shot aim(const View &v) const {  // where the camera stands and looks
     Shot s;
     s.P = mPersp(v.fov, (float)W / H, nearZ, farZ);
     s.fwd = norm(v.at - v.eye), s.up = v.up;
     if (v.roll != 0) s.up = qrot(qaxis(s.fwd, v.roll), s.up);
-    const mat4 Vm = mLook(v.eye, v.at, s.up);
-    s.VP = s.P * Vm;
+    s.VP = s.P * mLook(v.eye, v.at, s.up);
+    return s;
+  }
+  // The still city and what moves, the nearest first, so that what lies behind them is dropped before it gets a colour. Without what is just changing places, for the PC draws that by itself.
+  void nearFirst(std::vector<const GpuMesh *> &all, vec3 eye) const {
+    all = statics;
+    all.push_back(&dyn);
+    for (auto &q : fades) {
+      const auto at = std::find(all.begin(), all.end(), q.m);
+      const bool shows = phone && (q.rest ? q.k < .5f : q.k >= .5f);  // the phone's picture has one of the two and then the other, until line 11 lets them change by their samples
+      if (at != all.end() && !shows) all.erase(at);
+      else if (at == all.end() && shows) all.push_back(q.m);
+    }
+    auto gap = [&](const GpuMesh *m) {
+      const vec3 d{std::max(0.f, fabsf(m->c.x - eye.x) - m->h.x), std::max(0.f, fabsf(m->c.y - eye.y) - m->h.y), std::max(0.f, fabsf(m->c.z - eye.z) - m->h.z)};
+      const float q = m == &dyn ? -1 : dot(d, d);
+      return m->shared && q > 640000 ? 1e12f : q;  // far off they stay in the order of their buffers, so that neighbours join
+    };
+    std::stable_sort(all.begin(), all.end(), [&](const GpuMesh *a, const GpuMesh *b) { return gap(a) < gap(b); });
+  }
+  // ground: how high the land lies below the eye
+  Shot prepare(const View &v, vec3 focus, float ground) {
+    clockStart();
+    Shot s = aim(v);
     const mat4 &VP = s.VP;
     const vec3 fwd = s.fwd;
     environment();
@@ -4656,7 +4808,7 @@ struct Renderer {
     mat4 M;
     M.m[5] = -1;
     M.m[13] = 2 * plane;
-    s.RVP = s.P * Vm * M;
+    s.RVP = VP * M;
     s.rcam = {v.eye.x, 2 * plane - v.eye.y, v.eye.z};
     const float px = s.px = 2 * tanf(v.fov * .5f) / H * std::max(q().small, lite ? 2.8f : 0.f) * (lite && !tier ? 1.3f : 1) * coarse;
     s.crude = std::max(q().crude, lite ? 6.f : 0.f), s.reach = q().wood[1];
@@ -4695,19 +4847,7 @@ struct Renderer {
       glBindBuffer(GL_ARRAY_BUFFER, partVb);
       glBufferData(GL_ARRAY_BUFFER, parts.size() * sizeof(PartV), parts.data(), GL_STREAM_DRAW);
     }
-    std::vector<const GpuMesh *> &all = s.all;
-    all = statics;
-    all.push_back(&dyn);
-    for (auto &q : fades)
-      if (auto at = std::find(all.begin(), all.end(), q.m); at != all.end()) all.erase(at);
-    {  // the nearest first, so that what lies behind them is dropped before it gets a colour
-      auto gap = [&](const GpuMesh *m) {
-        const vec3 d{std::max(0.f, fabsf(m->c.x - v.eye.x) - m->h.x), std::max(0.f, fabsf(m->c.y - v.eye.y) - m->h.y), std::max(0.f, fabsf(m->c.z - v.eye.z) - m->h.z)};
-        const float q = m == &dyn ? -1 : dot(d, d);
-        return m->shared && q > 640000 ? 1e12f : q;  // far off they stay in the order of their buffers, so that neighbours join
-      };
-      std::stable_sort(all.begin(), all.end(), [&](const GpuMesh *a, const GpuMesh *b) { return gap(a) < gap(b); });
-    }
+    nearFirst(s.all, v.eye);
     laps(Laps::SEND);
     return s;
   }
@@ -5081,7 +5221,9 @@ struct Renderer {
     clockStop();
     laps(Laps::AFTER);
   }
+  void drawPhone(const View &v, GLuint outFb, int outW, int outH);
   void render(const View &v, vec3 focus, float ground, GLuint outFb, int outW, int outH) {
+    if (phone) return drawPhone(v, outFb, outW, outH);
     const Shot s = prepare(v, focus, ground);
     shadows(v, s);
     drawPc(v, s, outFb, outW, outH);
@@ -5091,6 +5233,7 @@ struct Renderer {
   int roofVer = -1;
 };
 static Renderer R;
+#include "shared/phone.inc"
 // ============================================================================
 //  3. SIGNAGE + TEXT
 //     Core Graphics paints every shop sign, poster and tag into one atlas at
@@ -5348,7 +5491,7 @@ struct UI {
       }
       CFRelease(ft);
     }
-    words();
+    if (!R.phone) words();  // until line 7 of its design makes the boards move
     CGContextRelease(g);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     R.font = makeTex(N, N, GL_R8, GL_RED, GL_UNSIGNED_BYTE, px.data());
@@ -7998,7 +8141,7 @@ struct Flora {
         if (k < GR_TREES) tree[k][v].v.swap(o[k][v][0].v);
         for (Mesh &q : o[k][v]) q = Mesh();
       }
-    sit(tree);
+    if (!R.phone) sit(tree);  // the phone's trees from afar come with part 2c. Then the corners that sheet() draws are Slim
     for (auto &q : tree)
       for (Mesh &w : q) w = Mesh();
   }
@@ -33022,8 +33165,8 @@ struct World {
     addTile(TK_RIDGE, 0, 1, 3400, 8540, -3000, 3000);
   }
   static bool distant(TileKind k) { return k == TK_WATER || k == TK_RIDGE || k == TK_MASSIF || k == TK_OUTER; }  // only ever seen from afar
-  // Metres to a step of the phone's corner (Slim) along each axis, as a tile looks from afar: along the ground so coarse that a range holds a whole tile or several, in height as fine as near by, or a hairline would
-  // open where such a tile lies beside one near by. Tiles that touch have the same
+  // Metres to a step of the phone's corner (Slim) along each axis, as a tile looks from afar: along the ground so coarse that a range holds a whole tile, in height as fine as near by, or a hairline would open where
+  // such a tile lies beside one near by. Tiles that touch have the same
   static vec3 steps(TileKind k) {
     const float s = k == TK_WATER ? 1 / 4.f : k == TK_RIDGE ? 1 / 8.f : 1 / 64.f;
     return {s, k == TK_RIDGE ? 1 / 64.f : Slim::FINE, s};
@@ -33125,7 +33268,8 @@ struct World {
   void prepare(Tile &t) const {
     Kit *k = assemble(t);
     t.cm = cook(k->mesh, t.kind == TK_HILL ? 40 : 16);
-    t.cg = cook(k->glass, 32);
+    if (gPhone) press(t.cm, [](const Cooked &m) { return slim(m); });  // its panes come with line 9 of docs/reports/phone_renderer.md, 12
+    else t.cg = cook(k->glass, 32);
     k->mesh = Mesh();
     k->glass = Mesh();
     t.kit = k;
@@ -33179,7 +33323,7 @@ struct World {
     if (len(vec3{k.fountain.x, 0, k.fountain.z}) > 0) {
     }
     if (!t.sent[0]) t.mesh.commit(t.cm);  // else it has come in slices
-    if (!t.sent[1]) t.glass.commit(t.cg);
+    if (!t.sent[1] && !gPhone) t.glass.commit(t.cg);
     t.sent[0] = t.sent[1] = 0;
     t.cm = Cooked();
     t.cg = Cooked();
@@ -33270,7 +33414,7 @@ struct World {
             t->farState = Tile::QUEUED;
             jobs.push_back({t, true});
           } else if (t->farState == Tile::BUILT && (block || room)) {
-            const size_t n = t->cf.v.size() * sizeof(GVtx) + t->cf.i.size() * 4;
+            const size_t n = t->cf.bytes();
             t->far.commit(t->cf);
             t->cf = Cooked();
             t->farState = Tile::LIVE;
@@ -33315,6 +33459,7 @@ struct World {
         Kit k;
         buildFar(*j.t, k);
         j.t->cf = cook(k.mesh, 960);
+        if (gPhone) press(j.t->cf, [&](const Cooked &m) { return slim(m, steps(j.t->kind)); });
         j.t->farState = Tile::BUILT;
       } else
         prepare(*j.t);
@@ -33368,6 +33513,7 @@ struct World {
         Kit k;
         buildFar(*tile[a + i], k);
         far[i] = cook(k.mesh, kind == TK_RIDGE || kind == TK_MASSIF || kind == TK_OUTER ? 960 : 128);
+        if (gPhone) press(far[i], [&](const Cooked &m) { return loosened(m, steps(kind)); });
       });
       std::vector<GpuMesh *> to;
       for (size_t i = 0; i < far.size(); i++) to.push_back(&tile[a + i]->far);
@@ -33424,8 +33570,8 @@ struct World {
         if (t->state != Tile::BUILT) break;  // whoever waits gets them nearest first, not as the workers happen to finish, for the numbers of walls and things follow from it, and from those what comes of a crash
         if (!block && done && t->d > 12) break;
         if (!block && t->d > 12) {
-          if (!t->cm.v.empty() && !t->mesh.feed(t->cm, t->sent[0], room)) break;
-          if (!t->cg.v.empty() && !t->glass.feed(t->cg, t->sent[1], room)) break;
+          if (!t->cm.none() && !t->mesh.feed(t->cm, t->sent[0], room)) break;
+          if (!t->cg.none() && !t->glass.feed(t->cg, t->sent[1], room)) break;
         } else
           t->sent[0] = t->sent[1] = 0;
         commit(*t);
@@ -42603,6 +42749,7 @@ struct Fx {
     for (const Torch &t : torches) sheet(t.p, t.tall, 1, t.k, t.seed, false, .7f);
     torches.clear();
   }
+  void none() { shades.clear(), torches.clear(), R.parts.clear(), R.holes.clear(); }  // what others have asked for in this picture, and nobody shows
   void emitQuads(const View &v, const Snap &s) {  // everything translucent, sorted back to front
     R.parts.clear();
     qs.clear();
@@ -81232,9 +81379,10 @@ struct Extras {
     for (auto &r : at) r.resize(layer), o.at.insert(o.at.end(), r.begin(), r.end());
     return o;
   }
-  bool due() const { return sent < MOMENTS; }
+  bool due() const { return sent < MOMENTS && !R.phone; }
   // Has them made while the game goes on, and then hands them over to the card bit by bit. The picture that needs them is some way off when this begins.
   void make() {
+    if (R.phone) return;  // the phone's picture gets its crowd with part 2c, from slimCrowd()
     if (rich != (R.tier > 0) || (sent < 0 && !job.valid())) {
       if (job.valid()) job.wait();
       rich = R.tier > 0, sent = -1, dress();
@@ -92001,7 +92149,11 @@ struct Game {
     voices.open();
     effects.open();
     crew.begin();
-    if (front.look >= 0) R.tier = front.look;  // chosen at some earlier time
+#ifndef __ANDROID__
+    if (const char *w = getenv("GRIDLOCK_PHONE")) gPhone = atoi(w) > 0;  // the app keeps the old picture until part 2d gives it an entry in OPTIONS
+#endif
+    if (R.phone) R.tier = 0;
+    else if (front.look >= 0) R.tier = front.look;  // chosen at some earlier time
     ink.init();
     R.makeNoise();
     show(.1f);
@@ -92050,13 +92202,13 @@ struct Game {
     View v;
     v.eye = {at.x - 5, 1.6f, at.z};
     v.at = {at.x, 1.4f, at.z};
-    static const Mat mat[FM_N] = {M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE};
+    static const Mat mat[2][FM_N] = {{M_METAL, M_ASPHALT, M_BRICK, M_SHOPWIN, M_SIGN, M_PANE}, {M_METAL, M_ASPHALT, M_LAND, M_FACADE, M_SIGN, M_LEAF}};  // one for each program; the phone's renderer has others
     GpuMesh one[FM_N];
     for (int k = 0; k < 2 * FM_N; k++) {
       const int f = k % FM_N;
       Mesh m;
       MB b(&m);
-      b.st = S(0x808080, mat[f]);
+      b.st = S(0x808080, mat[R.phone][f]);
       b.quad({at.x, .3f, at.z - 1}, {at.x, .3f, at.z + 1}, {at.x, 2, at.z + 1}, {at.x, 2, at.z - 1});
       if (!one[f].vb) one[f].upload(m);
       show((k + 1.f) / (2 * FM_N));
@@ -92435,7 +92587,7 @@ struct Game {
   }
   // The first start on a machine: some pictures of the title's view say which quality suits it. Without a clock for the graphics chip the whole way is measured.
   void judge(GLuint fb, int pw, int ph, float scale) {
-    if (front.look >= 0) return;
+    if (front.look >= 0 || R.phone) return;
     float ms = 0;
     for (int k = 0; k < 7; k++) {
       const auto t0 = std::chrono::steady_clock::now();
@@ -92484,7 +92636,8 @@ struct Game {
     crunch.draw(s, v);
     stands.draw(s, v);
     if (also) also();
-    fx.emitQuads(v, s);
+    if (R.phone) fx.none();  // marks and smoke come with line 13
+    else fx.emitQuads(v, s);
     laps(Laps::THINGS);
     R.render(v, s.pos + vec3{0, .8f, 0}, terrainY(v.eye.x, v.eye.z), fb, pw, ph);
     if (!plain) front.paint(mode == PLAY, mode == REPLAY, s, v, dt, fb, pw, ph);

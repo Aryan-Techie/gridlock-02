@@ -239,7 +239,7 @@ static struct Tap {
     (void)q;
     if constexpr (I == T_glBindFramebuffer) {
       if (std::get<0>(q) != GL_READ_FRAMEBUFFER) turn(std::get<1>(q));
-    } else if constexpr (I == T_glDrawElements)
+    } else if constexpr (I == T_glDrawElements || I == T_glDrawElementsBaseVertex)
       draw(std::get<0>(q), std::get<1>(q), 1);
     else if constexpr (I == T_glDrawElementsInstanced) {
       draw(std::get<0>(q), std::get<1>(q), std::get<4>(q));
@@ -261,6 +261,8 @@ static struct Tap {
       send((long)std::get<2>(q));
     else if constexpr (I == T_glTexSubImage2D)
       send((long)std::get<4>(q) * std::get<5>(q) * texel(std::get<6>(q), std::get<7>(q)));
+    else if constexpr (I == T_glTexSubImage3D)
+      send((long)std::get<5>(q) * std::get<6>(q) * std::get<7>(q) * texel(std::get<8>(q), std::get<9>(q)));
     else if constexpr (I == T_glUseProgram) {
       if (!pass.empty()) pass.back().progs++;
       quick = false;
@@ -359,15 +361,6 @@ static bool reword(const Words &w, const std::function<void()> &make) {  // fals
   for (size_t k = 0; k < w.size(); k++)
     if (!found[k]) ok = false, say(fmt("lost words=\"%.60s\"", w[k].first));
   return ok;
-}
-static bool offers(const char *extension) {
-  static const auto stri = (const GLubyte *(APIENTRY *)(GLenum, GLuint))gwGL("glGetStringi");
-  static const auto geti = (void(APIENTRY *)(GLenum, GLint *))gwGL("glGetIntegerv");
-  GLint n = 0;
-  if (stri && geti) geti(GL_NUM_EXTENSIONS, &n);
-  for (GLint i = 0; i < n; i++)
-    if (const GLubyte *e = stri(GL_EXTENSIONS, (GLuint)i); e && !strcmp((const char *)e, extension)) return true;
-  return false;
 }
 
 // The main pass with other targets. Four samples a point cost a chip that draws in tiles little as long as they stay in the tile; here all of them are written to

@@ -66,6 +66,8 @@ extern PFNGLDRAWBUFFERPROC gw_glDrawBuffer;
 #define glDrawBuffer gw_glDrawBuffer
 extern PFNGLDRAWELEMENTSPROC gw_glDrawElements;
 #define glDrawElements gw_glDrawElements
+extern PFNGLDRAWELEMENTSBASEVERTEXPROC gw_glDrawElementsBaseVertex;
+#define glDrawElementsBaseVertex gw_glDrawElementsBaseVertex
 extern PFNGLDRAWELEMENTSINSTANCEDPROC gw_glDrawElementsInstanced;
 #define glDrawElementsInstanced gw_glDrawElementsInstanced
 extern PFNGLENABLEPROC gw_glEnable;
