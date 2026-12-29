@@ -4728,9 +4728,9 @@ struct Renderer {
   };
   static constexpr float REACH[CASC] = {12, 48, 175, 760};  // metres to each side of the middle of a shadow map
   float fine(const Shot &s, int c) const { return REACH[c] / SM * s.crude; }  // how large a detail has to be to throw a shadow there
-  Shot aim(const View &v) const {  // where the camera stands and looks
+  Shot aim(const View &v, float wide) const {  // where the camera stands and looks. wide: how many times as wide as high the picture is
     Shot s;
-    s.P = mPersp(v.fov, (float)W / H, nearZ, farZ);
+    s.P = mPersp(v.fov, wide, nearZ, farZ);
     s.fwd = norm(v.at - v.eye), s.up = v.up;
     if (v.roll != 0) s.up = qrot(qaxis(s.fwd, v.roll), s.up);
     s.VP = s.P * mLook(v.eye, v.at, s.up);
@@ -4756,7 +4756,7 @@ struct Renderer {
   // ground: how high the land lies below the eye
   Shot prepare(const View &v, vec3 focus, float ground) {
     clockStart();
-    Shot s = aim(v);
+    Shot s = aim(v, (float)W / H);
     const mat4 &VP = s.VP;
     const vec3 fwd = s.fwd;
     environment();
