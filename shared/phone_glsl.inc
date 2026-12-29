@@ -20,7 +20,7 @@ static const char *CORNER_GLSL = R"GLSL(
 layout(location=0) in vec4 aP;
 layout(location=1) in mediump vec4 aN; layout(location=2) in vec2 aUV; layout(location=3) in mediump vec4 aC; layout(location=4) in mediump vec4 aM;
 #ifdef COPIES
-layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in mediump vec4 aTint; layout(location=9) in mediump vec4 aHas;      // rows of the matrix; the colour of the piece, w: how burnt it is; x: toSun() of its middle, the rest is free
+layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=7) in vec4 aI2; layout(location=8) in mediump vec4 aTint; layout(location=9) in mediump vec4 aHas;      // rows of the matrix; the colour of the piece, w: how burnt it is; x: toSun() of its middle; yzw: of somebody in a crowd two moments of what he does and how much of the second
 #endif
 #ifndef METRES
 uniform vec3 uAt,uStep;
@@ -94,6 +94,15 @@ void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=ahead()*
 static const char *FS_PLAIN = R"GLSL(
 in vec4 vL;
 void main(){ o=vec4(seen(vL.rgb,vL.a),0.); }
+)GLSL";
+
+// ---- crowd: whoever sits in the stands and on the rides ----
+// Where a corner is follows from its number: uFolk holds its place and the way it faces, folded into a square, for every moment of what somebody does (Extras). Two of them blended, as act() in VS_SCENE has it.
+static const char *VS_CROWD = R"GLSL(
+uniform highp isampler2DArray uFolk; out mediump vec4 vL;
+mediump vec3 open(int w){ mediump vec2 e=vec2(w>>8&255,w&255)*(1./127.5)-1.; mediump float z=1.-abs(e.x)-abs(e.y); return normalize(vec3(e-sign(e)*max(-z,0.),z)); }
+void main(){ ivec3 at=ivec3(gl_VertexID&1023,gl_VertexID>>10,int(aHas.y*255.+.5)-1); ivec4 a=texelFetch(uFolk,at,0),b=texelFetch(uFolk,ivec3(at.xy,int(aHas.z*255.+.5)-1),0); vec4 q=vec4(mix(vec3(a.xyz),vec3(b.xyz),aHas.w)*(1./8192.),1.);
+  vec3 p=vec3(dot(aI0,q),dot(aI1,q),dot(aI2,q)); gl_Position=uVP*vec4(p,1.); mediump vec3 m=mix(open(a.w),open(b.w),aHas.w),n=normalize(vec3(dot(aI0.xyz,m),dot(aI1.xyz,m),dot(aI2.xyz,m))); vL=vec4(dye()*(light(n,p,vec2(1.,0.))+aC.a*uSunC.w),toSun(p)); }
 )GLSL";
 
 // ---- land: the ground of the hills, and from afar the roof of the wood ----

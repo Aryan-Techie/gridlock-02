@@ -639,6 +639,7 @@ static std::vector<Cut> pieces() {
   leave("copies", "NO CARS, TREES, LAMP POSTS", Pocket::L_COPIES);
   leave("cuts", "NO LEAVES, SIGNS, FENCES", Pocket::L_CUTS);
   leave("trees", "NO TREES FROM AFAR", Pocket::L_TREES);
+  leave("crowd", "NO CROWD IN THE STANDS", Pocket::L_CROWD);
   leave("sky", "NO SKY", Pocket::L_SKY);
   add("corners", "CORNERS WITHOUT THEIR POINTS", [] { pocket.corners = true; }, [] { pocket.corners = false; });
   add("twice", "EVERY SOLID TRIANGLE TWICE", [] { pocket.twice = true; }, [] { pocket.twice = false; });

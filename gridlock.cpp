@@ -2764,8 +2764,8 @@ struct InstP {
   float m[12];
   uint16_t tint[4];
   uint8_t has[4];
-};  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats; how much of the haze's colour towards the sun lies before it, and three to spare. What dents, crowds
-    // (part 2c) and lamps (line 7) need comes behind that
+};  // and as that of the phone reads it: rows of the matrix; colour, linear, and how burnt it is, as half floats; how much of the haze's colour towards the sun lies before it, and of somebody in a crowd 1 + two moments
+    // and how much of the second. What lamps (line 7) need comes behind that
 struct GpuMesh {
   GLuint vao = 0, vb = 0, ib = 0;
   const GpuMesh *caster = nullptr;  // a simpler mesh of the same outline that casts the shadow in its place; an empty one: it casts none
@@ -81410,10 +81410,9 @@ struct Extras {
     for (auto &r : at) r.resize(layer), o.at.insert(o.at.end(), r.begin(), r.end());
     return o;
   }
-  bool due() const { return sent < MOMENTS && !R.phone; }
+  bool due() const { return sent < MOMENTS; }
   // Has them made while the game goes on, and then hands them over to the card bit by bit. The picture that needs them is some way off when this begins.
   void make() {
-    if (R.phone) return;  // the phone's picture gets its crowd with part 2c, from slimCrowd()
     if (rich != (R.tier > 0) || (sent < 0 && !job.valid())) {
       if (job.valid()) job.wait();
       rich = R.tier > 0, sent = -1, dress();
@@ -81434,23 +81433,34 @@ struct Extras {
     GpuMesh &one = mesh[0][0];
     std::vector<GVtx> v;
     std::vector<uint32_t> idx;
-    v.reserve(cast.n);
+    Slim slim;  // with the phone's corners all of them in one range, and none has another number than in the texture
+    if (R.phone) slim = slimCrowd(cast.body);
+    else v.reserve(cast.n);
+    size_t piece = 0;
     for (int b = 0; b < BODIES; b++)
       for (int d = 0; d < LODS; d++) {
         Cooked &m = cast.body[b * LODS + d];
-        for (Chunk &c : m.ch)
-          for (int l = 0; l < ::LODS; l++) c.first[l] = c.first[0] + (l ? 0 : (uint32_t)idx.size());
-        for (uint32_t i : m.i) idx.push_back(i + (uint32_t)v.size());
-        v.insert(v.end(), m.v.begin(), m.v.end());
         GpuMesh &g = mesh[b][d];
-        g.know(m), g.c = {.15f, .45f, 0}, g.h = {.75f, 1.05f, .75f};  // in every moment
+        if (R.phone) {
+          for (Chunk &c : m.ch) c = slim.ch[piece++];
+        } else {
+          for (Chunk &c : m.ch)
+            for (int l = 0; l < ::LODS; l++) c.first[l] = c.first[0] + (l ? 0 : (uint32_t)idx.size());
+          for (uint32_t i : m.i) idx.push_back(i + (uint32_t)v.size());
+          v.insert(v.end(), m.v.begin(), m.v.end());
+        }
+        g.know(m), g.r = slim.r, g.c = {.15f, .45f, 0}, g.h = {.75f, 1.05f, .75f};  // in every moment
       }
     one.begin();
-    glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(GVtx), v.data(), GL_STATIC_DRAW);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * 4, idx.data(), GL_STATIC_DRAW);
+    if (R.phone) {
+      for (auto &q : one.loads(slim)) glBindBuffer(q.to, q.id), glBufferData(q.to, q.n, q.from, GL_STATIC_DRAW);
+    } else {
+      glBufferData(GL_ARRAY_BUFFER, v.size() * sizeof(GVtx), v.data(), GL_STATIC_DRAW);
+      glBufferData(GL_ELEMENT_ARRAY_BUFFER, idx.size() * 4, idx.data(), GL_STATIC_DRAW);
+    }
     for (auto &q : mesh)
       for (GpuMesh &g : q)
-        if (&g != &one) g.vao = one.vao, g.vb = one.vb, g.ib = one.ib, g.shared = true;
+        if (&g != &one) g.vao = one.vao, g.vb = one.vb, g.vc = one.vc, g.ib = one.ib, g.shared = true;
     if (R.folkTex) glDeleteTextures(1, &R.folkTex);
     glGenTextures(1, &R.folkTex);
     Renderer::tex(TU_FOLK, GL_TEXTURE_2D_ARRAY, R.folkTex);

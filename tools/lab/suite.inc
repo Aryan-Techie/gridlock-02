@@ -1879,9 +1879,70 @@ static void phonePictures() {
   R.scale = 1, W.whole = false;
   court.must(!scr.error(), "no OpenGL error at the end");
 }
+// The stands on an evening of Crunch Night: everybody whom Extras shows is drawn, and they stir
+static int asked() { return (int)std::count_if(R.insts.begin(), R.insts.end(), [](const Renderer::Inst &q) { return q.pose.x > .5f; }); }
+static int seated_() {  // how many of a crowd the driver has got
+  int n = 0;
+  for (auto &d : watched.draw)
+    for (auto &body : extras.mesh)
+      for (auto &m : body) n += d.vao == m.vaoI && m.vaoI ? d.pieces : 0;
+  return n;
+}
+static Wrong crowdWrong(const View &v) {
+  Wrong w;
+  pictureOf(v);
+  const int want = asked(), got = seated_();
+  if (want < 300) w.push_back(fmt("only %d people are shown on a full evening", want));
+  if (want != got) w.push_back(fmt("%d people are shown and %d of them drawn", want, got));
+  for (auto &q : leftOut(v)) w.push_back(q);
+  for (auto &q : passesWrong()) w.push_back(q);
+  readPicture();
+  const Points a = drawn;
+  play(.4f), pictureOf(v), readPicture();
+  size_t off = 0;
+  for (size_t i = 0; i < a.size(); i++) off += abs(a[i] - drawn[i]) > 12;
+  if (off * 400 < a.size()) w.push_back("in half a second nobody stirs");
+  return w;
+}
+static void crowdPictures() {
+  watch(bench_(), 0, 21), people_(), play(3);
+  const vec3 mid{fair::AX, fair::Y + 1, fair::AZ};
+  const View v = from(mid + vec3{70, 60, 130}, mid + vec3{-6, 0, 0}, .75f);  // so far away that nobody is outside
+  const Wrong w = crowdWrong(v);
+  court.must(w.empty(), fmt("the stands: %d people, all of them drawn and none of them still", asked()) + first(w));
+  const Wrong near_ = leftOut(from(mid + vec3{-20, 1.6f, 14}, mid + vec3{-32, 3.6f, -2}, .8f));
+  int n = 0;
+  watched.lose = [&](const Watched::Draw &d) { return d.pieces > 1 && d.vao == extras.mesh[2][Extras::AWAY].vaoI && !n++; };
+  found("one of the six bodies is missing", crowdWrong(v)), watched.lose = {};
+}
+// What today's picture and the phone's have to have in common: see beside.inc
+static void besides(Today &today) {
+  everything();
+  const Beside is = today.is();
+  court.least("scenes that both renderers have drawn", (float)is.n.size(), 40);
+  court.must(is.n.size() == mineIs.n.size(), fmt("each of them has drawn all of them, %zu and %zu", is.n.size(), mineIs.n.size()));
+  auto light = [](double l) { return pow(l, 1 / 2.2); };  // as the eye sees it
+  for (auto &q : mineIs.n) {
+    const auto o = is.n.find(q.first);
+    if (o == is.n.end() || o->second.size() != q.second.size()) {
+      court.must(false, "today's renderer has nothing to say about " + q.first);
+      continue;
+    }
+    const auto &a = q.second, &b = o->second;
+    if (!q.first.compare(0, 6, "a wood")) {
+      court.want(q.first + ": it covers, by today's picture", (float)(a[0] / b[0]), .9f, 1.1f);
+    } else if (a.size() == 6) {
+      const float room = q.first.compare(0, 4, "snag") ? .1f : .15f;  // that one is dead and has no crown
+      court.want(q.first + ": light of a crown from afar by that near by", (float)(light(a[3]) / light(a[1])), 1 - room, 1 + room);
+      court.want(q.first + ": cover of the card by today's", (float)(a[2] / b[2]), .9f, 1.12f);
+    }
+  }
+  for (auto &q : mineIs.outline) court.most(q.first + ": points of its outline that are not today's", 100 * apart(is.other(q.first), q.second), 4, " %");
+}
 static void partPhone() {
   tapGl();
-  phonePictures();
+  Today today;
+  phonePictures(), crowdPictures();
   nasty(), spoilt();
   court.must(landWrong().empty(), "the ground of the hills has the colour of what lies there: " + landWrong());
   // Tiles of every kind with their neighbours, for that is where a crack would be
@@ -1927,10 +1988,11 @@ static void partPhone() {
   court.most("slim() takes of the time of cook()", (float)(all.slim / all.cook), .8f);  // .4 to .5; no more than twice that, or something foolish has got in
   court.most("corners that are there twice, of a hundred", 100.f * (all.corners - all.given) / all.given, 2);
   court.most("bytes of a tile, of a hundred", 100.f * (all.is[0] + all.is[1]) / (all.was[0] + all.was[1]), 70);
+  besides(today);
 }
 // ---- the speed test with the phone's own picture ----
-// Every piece of it does what it says, and leaves nothing behind. To try the checker: only this one, and mistake is called when it has been set (true) and when it has been taken back
-static Wrong piecesWrong(const std::string &only = "", const std::function<void(bool)> &mistake = {}) {
+// Every piece of it does what it says, and leaves nothing behind. there: those of which this place has something. To try the checker: only this one, and mistake is called when it has been set (true) and when it has been taken back
+static Wrong piecesWrong(const std::vector<const char *> &there, const std::string &only = "", const std::function<void(bool)> &mistake = {}) {
   Wrong w;
   struct Drawn {
     std::vector<uint8_t> px;
@@ -1976,10 +2038,10 @@ static Wrong piecesWrong(const std::string &only = "", const std::function<void(
   must(inMemory() == had, "something of the pieces stays in the memory");
   auto spared = [&](const char *n) { return whole.tris - is[n].tris; };
   auto calls = [&](const char *n) { return whole.calls - is[n].calls; };
-  for (const char *n : {"near", "afar", "bodies", "copies", "cuts", "sky"}) must((!only.empty() && n != only) || (spared(n) > 0 && calls(n) > 0 && other(is[n], whole) > 0), std::string(n) + " spares nothing");
+  for (const char *n : there) must((!only.empty() && n != only) || (spared(n) > 0 && calls(n) > 0 && other(is[n], whole) > 0), std::string(n) + " spares nothing");
   if (!only.empty()) return w;
-  static const char *const ALL[] = {"near", "afar", "bodies", "copies", "trees", "sky"};
-  must(std::accumulate(ALL, std::end(ALL), 0L, [&](long n, const char *q) { return n + spared(q); }) == whole.tris, "the city near by, from afar, bodies, things in copies, trees from afar and the sky are not all of it");
+  static const char *const ALL[] = {"near", "afar", "bodies", "copies", "trees", "crowd", "sky"};
+  must(std::accumulate(ALL, std::end(ALL), 0L, [&](long n, const char *q) { return n + spared(q); }) == whole.tris, "the city near by, from afar, bodies, things in copies, trees from afar, the crowd and the sky are not all of it");
   must(std::accumulate(ALL, std::end(ALL), 0L, [&](long n, const char *q) { return n + calls(q); }) == whole.calls, "nor are their calls");
   must(!is["nothing"].calls && is["nothing"].turns.size() == 2 && is["nothing"].turns[0].wiped == whole.turns[0].wiped, "there is something in the main pass, or it is cleared in another way");
   must(is["twice"].tris - whole.tris == whole.tris - spared("cuts") - spared("trees") - spared("sky") && other(is["twice"], whole) == 0, "not every solid triangle is there twice, or the second one shows");
@@ -1987,7 +2049,7 @@ static Wrong piecesWrong(const std::string &only = "", const std::function<void(
   must(is["one"].tris == whole.tris && is["one"].calls == whole.calls && other(is["one"], whole) > .005f && other(is["one"], whole) < .5f, "one sample is another picture, or the same");
   must(is["lines58"].tris == whole.tris && is["lines58"].calls == whole.calls && is["lines58"].w == (int)(scr.w * .58f) && is["lines58"].h == (int)(scr.h * .58f) && is["lines100"].w == scr.w, fmt("58 %% of the lines are %d x %d", is["lines58"].w, is["lines58"].h));
   must(is["menus"].calls == whole.calls && is["menus"].all[0] == whole.calls + 1, "without writing the window has more than one triangle");
-  must(is.size() == 14, fmt("there are %zu pieces", is.size()));
+  must(is.size() == 15, fmt("there are %zu pieces", is.size()));
   return w;
 }
 static void partPieces() {
@@ -1998,12 +2060,19 @@ static void partPieces() {
   windowed(true);
   bench.o = trial::Order();
   bench.open(w, h, [] { return true; });
-  for (const trial::Spot &s : trial::SPOTS)
-    if (!strcmp(s.name, "street")) bench.go(s), bench.settle(s);
-  const Wrong p = piecesWrong();
-  court.must(p.empty(), "every piece does what it says and leaves nothing behind" + first(p));
-  found("a sky that does not come back", piecesWrong("sky", [](bool on) { if (!on) pocket.less = Pocket::L_SKY; }));
-  found("a piece that is not left out", piecesWrong("afar", [](bool on) { if (on) pocket.less = 0; }));
+  auto go = [](const char *name) {
+    for (const trial::Spot &s : trial::SPOTS)
+      if (!strcmp(s.name, name)) bench.go(s), bench.settle(s);
+  };
+  go("derby"), people_(), play(.1f);
+  const Wrong d = piecesWrong({"near", "afar", "bodies", "copies", "cuts", "trees", "crowd", "sky"});
+  court.must(d.empty(), "in the Mud Bowl every piece does what it says and leaves nothing behind" + first(d));
+  go("street");
+  const std::vector<const char *> street{"near", "afar", "bodies", "copies", "cuts", "sky"};
+  const Wrong p = piecesWrong(street);
+  court.must(p.empty(), "and in the street" + first(p));
+  found("a sky that does not come back", piecesWrong(street, "sky", [](bool on) { if (!on) pocket.less = Pocket::L_SKY; }));
+  found("a piece that is not left out", piecesWrong(street, "afar", [](bool on) { if (on) pocket.less = 0; }));
   bench.close();
   windowed(false);
   // the whole way through it, as a phone goes

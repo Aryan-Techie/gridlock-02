@@ -34,7 +34,7 @@ static struct Pocket {
   struct Shader : Prog {
     GLint at = -1, step = -1;  // where the origin and the step of a range go
   };
-  Shader plain[HOWS], front[2], land[2], cut[HOWS], tree[2], sky, last;
+  Shader plain[HOWS], front[2], land[2], cut[HOWS], tree[2], crowd, sky, last;
   std::vector<std::pair<std::string, GLuint>> names;  // of all of them, for whoever counts what they do
   struct Day {  // the block of this name in phone_glsl.inc, which says what everything is
     mat4 vp;
@@ -136,6 +136,7 @@ static struct Pocket {
       if (k < COPIES) tree[k] = made(std::string("phone tree") + NAME[k], VS_TREE, FS_TREE, HOW[k] + one + "#define ALONE\n");
       show(.1f + .1f * (k + 1));
     }
+    crowd = made("phone crowd", VS_CROWD, FS_PLAIN, std::string(HOW[COPIES]) + "#define ALONE\n");
     sky = made("phone sky", VS_SKY, FS_DOME, HOW[METRES]), last = made("phone last", VS_LAST, FS_LAST, HOW[METRES]);
     last.use(), last.i("uPic", TU_A), last.i("uTable", TU_B);
     glGenBuffers(1, &ubo);
@@ -189,8 +190,8 @@ static struct Pocket {
   }
 
   // ---- what a picture can do without for once, or do twice, to see what that costs. Only the speed test sets these (pieces() in bench.inc) ----
-  // the still city near by; from afar; all that is made anew in every picture; things in copies; what a picture cuts out of any of them; the trees from afar, which belong to none of these
-  enum Less : uint16_t { L_NEAR = 1, L_AFAR = 2, L_BODIES = 4, L_COPIES = 8, L_CUTS = 16, L_SKY = 32, L_TREES = 64, L_ALL = 127 };
+  // the still city near by; from afar; all that is made anew in every picture; things in copies; what a picture cuts out of any of them. And what belongs to none of these: the trees from afar, the crowd in the stands
+  enum Less : uint16_t { L_NEAR = 1, L_AFAR = 2, L_BODIES = 4, L_COPIES = 8, L_CUTS = 16, L_SKY = 32, L_TREES = 64, L_CROWD = 128, L_ALL = 255 };
   uint16_t less = 0;
   bool twice = false;     // every solid triangle once more, behind itself: it goes the whole way, and only its points are thrown away before they get a colour
   bool corners = false;   // into eight by eight points, so that hardly a triangle meets one
@@ -264,9 +265,11 @@ static struct Pocket {
       put(sort < KN_SIGN, [&] { glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_SHORT, (void *)(size_t)(r.first * 2), (GLint)in->base); });
     }
   }
-  // Things in copies: the pieces of the kinds from .. to, neighbours in one call. Each of them is a single range.
-  void copies(const std::vector<Renderer::Batch> &some, int from, int to, const Shader &p) const {
+  static bool folk(const Renderer::Batch &b) { return R.iv[(size_t)b.at].pose[0] > .5f; }  // of a crowd that moves: such a mesh has no other pieces
+  // Things in copies, or people: the crowd: the pieces of the kinds from .. to, neighbours in one call. Each of them is a single range.
+  void copies(const std::vector<Renderer::Batch> &some, int from, int to, const Shader &p, bool people = false) const {
     for (auto &b : some) {
+      if (folk(b) != people) continue;
       const GpuMesh &m = *b.m;
       bool ready = false;
       for (size_t c = 0; c < m.ch.size();) {
@@ -357,7 +360,7 @@ static struct Pocket {
       const vec3 t = a.tint[3] > 0 ? Slimmer::dyed({a.tint[0], a.tint[1], a.tint[2]}) : vec3{1, 1, 1};
       b.tint[0] = half(t.x), b.tint[1] = half(t.y), b.tint[2] = half(t.z), b.tint[3] = half(-a.tint[3]);
       const float x = a.m[3] - eye.x, z = a.m[11] - eye.z, to = (x * day.side.w + z * day.back.w) / sqrtf(x * x + z * z + 1e-4f) * .5f + .5f;  // toSun() of the programs
-      b.has[0] = (uint8_t)(to * to * to * 255 + .5f), b.has[1] = b.has[2] = b.has[3] = 0;
+      b.has[0] = (uint8_t)(to * to * to * 255 + .5f), b.has[1] = (uint8_t)a.pose[0], b.has[2] = (uint8_t)a.pose[1], b.has[3] = (uint8_t)(a.pose[2] * 255 + .5f);
     }
     glBindBuffer(GL_ARRAY_BUFFER, R.ivb);
     if (!piece.empty()) glBufferData(GL_ARRAY_BUFFER, piece.size() * sizeof(InstP), piece.data(), GL_STREAM_DRAW);
@@ -395,9 +398,10 @@ static struct Pocket {
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_FRAMEBUFFER_SRGB);  // on a phone it cannot be otherwise
-    Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas), Renderer::tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, R.leaf), Renderer::tex(TU_WEAR, GL_TEXTURE_2D_ARRAY, fence), Renderer::tex(TU_WOOD, GL_TEXTURE_2D_ARRAY, R.port);
+    Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas), Renderer::tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, R.leaf), Renderer::tex(TU_WEAR, GL_TEXTURE_2D_ARRAY, fence), Renderer::tex(TU_WOOD, GL_TEXTURE_2D_ARRAY, R.port), Renderer::tex(TU_FOLK, GL_TEXTURE_2D_ARRAY, R.folkTex);
     if (!(less & L_BODIES)) solids(BODIES);
     if (!(less & L_COPIES)) plain[COPIES].use(), copies(some, KN_THING, KN_FRONT, plain[COPIES]);
+    if (!(less & L_CROWD)) crowd.use(), copies(some, KN_THING, KN_FRONT, crowd, true);
     if (!(less & L_NEAR)) solids(CLOSE);
     if (!(less & L_AFAR)) solids(AFAR);
     if (!(less & L_CUTS)) cutOuts(some);

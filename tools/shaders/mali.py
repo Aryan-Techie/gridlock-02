@@ -13,7 +13,7 @@ import sys
 
 # what a program of the phone's renderer may take: steps for a point as section 3 of docs/reports/phone_renderer.md has it, steps for a corner, both halves together. There is far less to a corner than to all the points of
 # its triangle, so the second are only a little above what the programs of part 2b need; the end of section 13 holds them against the design. By the first word of the name
-LIMITS = {'plain': (60, 195), 'land': (60, 200), 'front': (170, 200), 'cut': (110, 255), 'tree': (110, 400), 'sitting': (60, 95), 'sky': (40, 195), 'last': (45, 40)}
+LIMITS = {'plain': (60, 195), 'land': (60, 200), 'front': (170, 200), 'cut': (110, 255), 'tree': (110, 400), 'sitting': (60, 95), 'crowd': (60, 310), 'sky': (40, 195), 'last': (45, 40)}
 HALF = {'POSITION': 'place', 'VARYING': 'rest', 'FRAGMENT': 'point', 'VERTEX': 'corner'}
 
 
