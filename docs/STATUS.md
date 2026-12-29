@@ -9,7 +9,7 @@ Everything is on `main`, and work goes on in the branch `phone`. On 27 December 
 How to work: `AGENTS.md`. How to test: `tools/README.md`.
 
 ## What only the owner can do
-1. Run the parcels of `PHONE.md` on the phone and send back the screenshots. **Parcel 1 went out on 28 December** (`reports/phone_parcel_1.md`, app of a0e16a9); its answer is awaited, and nothing stands still for it.
+1. Run the parcels of `PHONE.md` on the phone and send back the screenshots. **Parcel 2a went out on 29 December** (`reports/phone_parcel_2a.md`, app of b307057) and holds parcel 1 as well; its answer is awaited, and nothing stands still for it.
 2. Start the newest build. GitHub, *Actions*: the run "windows" holds `gridlock.exe` (one file, nothing to install), the run "android" holds `gridlock02.apk`.
 3. OPTIONS, *Cost of a picture* (SHOWN / OFF) puts the times on the screen, on Windows F3 the pictures a second. On the GTX 1650 at HIGH the limits are 13 ms graphics and 6 ms processor. Good places to look: Times Square at night, 12th Avenue by the river, 5th Avenue at noon, a chase with three stars, a flight over midtown, the wood on Knuckle Mountain.
 4. Listen: guns, engines, crashes, animals, boats. They were judged by spectrum and loudness only, never by ear.

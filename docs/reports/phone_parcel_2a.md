@@ -1,12 +1,12 @@
 # Parcel 2a for the owner's phone
 
-Draft of 29 December 2026. The lead puts in [LINK] and [DATE] and hands out the upper part, word for word. The lower part is for the lead.
+Handed to the owner on 29 December 2026 with the app of commit b307057; the upper part is what he got, word for word. The lower part is for the lead.
 
 ---
 
 **What this is for.** The new way of drawing has its first picture. It is bare, and that is on purpose: there are no shadows, no street lamps and headlights, no rain and wet streets, no smoke, no glass and reflections, no bricks and patterns on the walls, no crowd in the stands, no trees far away. All that comes next, one thing after the other. Before we build it on this picture, your phone has to say how quick the bare picture is. Everything else is the whole game, and nothing you have saved is changed. It takes about a quarter of an hour, and it takes the place of parcel 1 if you have not done that yet.
 
-**1. Install the app** over the old one and start it: [LINK]. Sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page it must say **BUILT [DATE]**. If it says something else, or if Android refuses to install it, stop and tell me; do not remove the old app, that would delete what you have saved.
+**1. Install the app** over the old one and start it: https://github.com/RudraO2/gridlock-02/actions/runs/52480558129. Sign in to GitHub, scroll down to *Artifacts*, tap **gridlock02**, open the zip file and tap the APK in it. At the bottom right of the title page it must say **BUILT DEC 29 2026**. If it says something else, or if Android refuses to install it, stop and tell me; do not remove the old app, that would delete what you have saved.
 
 **2. Choose the new picture.** Open **OPTIONS**. Tap *Cost of a picture* until it says **SHOWN**, then *Picture* until it says **NEW PICTURE**. Go back, tap **QUIT**, and open the game again. Now the title page says **NEW PICTURE** at the bottom right. If the game closes by itself, open it once more: it then takes the old picture and says so. In that case leave out steps 3 and 4.
 
