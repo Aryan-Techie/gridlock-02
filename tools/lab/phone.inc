@@ -71,6 +71,21 @@ static std::string frontWrong(const GVtx &g, const Slim::Coat &s, int mat, int p
   if (s.m[2] != (k > 2 && k < 6 ? 128 : 0)) return "homes and offices mixed up";
   return colourOff(g, mat, s.c) > .51 ? "the colour of the wall" : "";
 }
+// A tree from afar. All four corners of its card lie at its foot, and what VS_SCENE works out for each of them of the table uWood is in the corner already: see VS_TREE
+static vec3 footOf(const GVtx &g) { return g.p - vec3{g.uv.x * 5, g.uv.y * 10, 0}; }
+static std::string treeWrong(const GVtx &g, const Slim::Coat &q, int par) {
+  const vec4 D = R.wood[par >> 2];
+  const float s = fabsf(g.uv.x), side = g.uv.x > 0 ? 1.f : -1.f, over = g.uv.y > 0 ? 1.f : -1.f, mirrored = (g.n & 1023) > 511 ? -1.f : 1.f;
+  const vec2 u = Slim::uv(q);
+  const vec3 n = Slim::way(q);
+  auto near_ = [](float a, float b, float most) { return fabsf(a - b) <= most; };
+  if (!near_(u.x, side * D.x * s, .001f) || !near_(u.y, over * D.y * s, .001f)) return fmt("a card of %.2f by %.2f m, not %.2f by %.2f", u.x, u.y, side * D.x * s, over * D.y * s);
+  if (!near_(n.x * 32, D.z * s, .033f)) return fmt("its middle is %.2f m high, not %.2f", n.x * 32, D.z * s);
+  if (!near_(n.y, ((par & 3) + (side * mirrored > 0 ? .99f : .01f)) / 4, .0011f) || !near_(n.z * 8, (float)(par >> 2), .01f)) return fmt("its picture begins at %.3f of layer %.2f", n.y, n.z * 8);
+  if (q.c[3] != g.m[1]) return "who is left out first";
+  if (!near_(q.m[0] / 255.f, 1.4f / D.x, .0021f) || q.m[1] != (par >> 1 & 3) * 8 || q.m[2] != (par >> 3) * 8 || q.m[3] != (par & 1 ? 255 : 0)) return fmt("its picture from right above: %d %d %d %d", q.m[0], q.m[1], q.m[2], q.m[3]);
+  return *std::max_element(q.c, q.c + 3) < 40 ? "it has no colour" : "";
+}
 static bool lights(int mat, int par) {  // FS_SCENE makes light of the third byte of the material
   if (among(mat, {M_FACADE, M_TREE})) return false;
   if (mat == M_CLOTH && par % 32) return false;
@@ -130,7 +145,7 @@ static void holdTriangle(const GVtx *const g[3], const Slim::Coat *const s[3], H
       if (const std::string e = copies ? s[k]->c[3] || s[k]->c[1] > 90 ? "glass that shines" : "" : frontWrong(*g[k], *s[k], m[0], m[3], g[2]->c[3]); !e.empty()) h.wrong(h.bytes, name + ": " + e);  // things in copies have no windows with rooms
     }
   } else if (byItself(m)) {
-    for (int k = 0; k < 3; k++) off(k, was[k].x - is[k].x, was[k].y - is[k].y);
+    for (int k = 0; k < 3 && m[0] != M_TREE; k++) off(k, was[k].x - is[k].x, was[k].y - is[k].y);
   } else {  // a pattern: whole repeats may be missing, for all three alike
     const double T = m[0] == M_LEAF ? 1 : 8;
     const double nu = round(was[0].x / T - is[0].x), nv = round(was[0].y / T - is[0].y);
@@ -172,11 +187,15 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     of[n] = w, as[n] = (uint16_t)(m << 8 | par);
     const GVtx &g = c.v[w];
     const Slim::Coat &q = s.v[n];
-    const vec3 at = s.p.empty() ? s.loose[n] : Slim::place(r, s.p[n]), d = at - g.p;
+    const vec3 was = m == M_TREE ? footOf(g) : g.p, at = s.p.empty() ? s.loose[n] : Slim::place(r, s.p[n]), d = at - was;
     // Rounding alone is half a step. The step of a thing in copies is no power of two, so there the sums themselves miss by a part in eight million
-    for (const auto &e : {std::make_pair(d.x, std::make_pair(r.step.x, g.p.x)), std::make_pair(d.y, std::make_pair(r.step.y, g.p.y)), std::make_pair(d.z, std::make_pair(r.step.z, g.p.z))}) {
+    for (const auto &e : {std::make_pair(d.x, std::make_pair(r.step.x, was.x)), std::make_pair(d.y, std::make_pair(r.step.y, was.y)), std::make_pair(d.z, std::make_pair(r.step.z, was.z))}) {
       const double o = std::max(0., fabs((double)e.first) - (form == COPIES ? fabs(e.second.second) * 1.2e-7 : 0));
       h.place = std::max(h.place, form == BODIES ? o * 1e9 : o / e.second.first), h.metres = std::max(h.metres, o);
+    }
+    if (m == M_TREE) {
+      if (const std::string e = treeWrong(g, q, par); !e.empty()) h.wrong(h.bytes, name + ": a tree from afar: " + e);
+      return;
     }
     if (form != CROWD && !spots.put(g.p, at)) h.wrong(h.crack, fmt("%s: a crack at %.3f %.3f %.3f", name.c_str(), g.p.x, g.p.y, g.p.z));
     if (others && shared(g.p) && !others->put(g.p, at)) h.wrong(h.crack, fmt("%s: a crack to its neighbour at %.3f %.3f %.3f", name.c_str(), g.p.x, g.p.y, g.p.z));
@@ -189,7 +208,7 @@ static size_t hold(const Cooked &c, const Slim &s, Form form, Held &h, const std
     if (!among(m, {M_SHOPWIN, M_SCREEN, M_LAND})) h.colour = std::max(h.colour, colourOff(g, m, q.c));
     else if (*std::min_element(q.c, q.c + 3) > 200 || *std::max_element(q.c, q.c + 3) < 40) h.wrong(h.bytes, fmt("%s: material %d has no colour of its own", name.c_str(), m));  // today FS_SCENE paints what is in there
     if (q.c[3] != byteOfLight(g, m, par)) h.wrong(h.bytes, fmt("%s: own light %d of material %d, %d, where the byte says %d", name.c_str(), q.c[3], m, par, g.m[2]));
-    if (!among(m, {M_SIGN, M_LEAF}) && (m == M_TREE ? q.m[0] != par || q.m[1] != g.m[1] : q.m[0] != m || q.m[1] != par)) h.wrong(h.bytes, fmt("%s: material %d, %d has become %d, %d", name.c_str(), m, par, q.m[0], q.m[1]));
+    if (!among(m, {M_SIGN, M_LEAF}) && (q.m[0] != m || q.m[1] != par)) h.wrong(h.bytes, fmt("%s: material %d, %d has become %d, %d", name.c_str(), m, par, q.m[0], q.m[1]));
     if (q.m[2] != (dyed || !copies ? 255 : 0) || q.m[3] != 255) h.wrong(h.bytes, fmt("%s: share or shade of material %d", name.c_str(), m));
     if (!s.p.empty() && Slim::pull(s.p[n]) != (form != CROWD && among(m, {M_PAINT, M_SIGN, M_LEAF}) ? 1.f : 0.f)) h.wrong(h.bytes, fmt("%s: how far material %d comes forward", name.c_str(), m));
   };

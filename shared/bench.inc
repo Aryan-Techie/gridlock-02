@@ -628,7 +628,7 @@ static std::vector<Cut> cuts(bool far) {
 static std::vector<Cut> pieces() {
   std::vector<Cut> o;
   auto add = [&](const char *n, const char *s, std::function<void()> on, std::function<void()> off, float share = 0, bool remakes = false) { o.push_back({n, s, std::move(on), std::move(off), share, remakes, {}, {}}); };
-  auto leave = [&](const char *n, const char *s, uint8_t what) { add(n, s, [what] { pocket.less = what; }, [] { pocket.less = 0; }); };
+  auto leave = [&](const char *n, const char *s, uint16_t what) { add(n, s, [what] { pocket.less = what; }, [] { pocket.less = 0; }); };
   auto nothing = [] {};
   add("lines100", "ALL THE LINES", nothing, nothing, 1);
   add("lines58", "58 % OF THE LINES", nothing, nothing, .58f);
@@ -638,6 +638,7 @@ static std::vector<Cut> pieces() {
   leave("bodies", "NO PEOPLE, NO ANIMALS", Pocket::L_BODIES);
   leave("copies", "NO CARS, TREES, LAMP POSTS", Pocket::L_COPIES);
   leave("cuts", "NO LEAVES, SIGNS, FENCES", Pocket::L_CUTS);
+  leave("trees", "NO TREES FROM AFAR", Pocket::L_TREES);
   leave("sky", "NO SKY", Pocket::L_SKY);
   add("corners", "CORNERS WITHOUT THEIR POINTS", [] { pocket.corners = true; }, [] { pocket.corners = false; });
   add("twice", "EVERY SOLID TRIANGLE TWICE", [] { pocket.twice = true; }, [] { pocket.twice = false; });

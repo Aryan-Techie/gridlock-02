@@ -209,7 +209,7 @@ static void portraits() {
     printf(" triangles: both shapes near by, both farther off\n");
   }
   const char *d = getenv("LAB_PICS");
-  const int S = 512, L = GR_TREES + 3, W = S * 3, H = S * ((L + 2) / 3);
+  const int S = 512, L = GR_TREES + (R.phone ? 1 : 3), W = S * 3, H = S * ((L + 2) / 3);
   GLuint fb;
   glGenFramebuffers(1, &fb);
   glBindFramebuffer(GL_FRAMEBUFFER, fb);

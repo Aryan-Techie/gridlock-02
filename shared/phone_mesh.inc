@@ -96,7 +96,7 @@ struct Slimmer {
       k[M_SIGN] = SIGN, k[M_LEAF] = LEAF, k[M_FACADE] = k[M_CURTAIN] = k[M_WINDOW] = FRONT;
       for (Mat m : {M_SCREEN, M_SKIN, M_FUR}) k[m] = OWN;
       k[M_LAND] = OWN;  // how far the road and the track are
-      k[M_TREE] = OWN;  // how large it is, with the signs of its corner
+      k[M_TREE] = OWN;  // see tree()
       return k;
     }();
     return mat == M_CLOTH && par & 31 ? OWN : K[mat];  // cloth: round and along somebody's body, or something that hangs in the street
@@ -190,6 +190,35 @@ struct Slimmer {
     const float l = dot(k, vec3{.25f, .66f, .09f});
     return (vec3{l, l, l} + (k - vec3{l, l, l}) * t.hue) * t.times;
   }
+  static vec3 dyed(vec3 tint) {  // what becomes of the colour that a piece brings along: lacquer and leaves both lose some of their hue in FS_SCENE, and what is bright is darkened as VS_SCENE does it, here beside white, for the corner has been darkened by itself
+    const vec3 t = toned(vec3{powf(tint.x, 2.2f), powf(tint.y, 2.2f), powf(tint.z, 2.2f)}, {1, .75f});
+    const float l = (t.x + t.y + t.z) * .33f;
+    return t * ((.94f - .30f * l * sqrtf(l)) / (.94f - .30f * .985f));
+  }
+  // Trees from afar, by kind (Growth), for one of ten metres, as Flora::sit has photographed them: half the width and half the height of the picture and how high its middle lies; what its light is multiplied by to be the
+  // colour of the leaves near by; how much brighter than the plant they are (0: dead wood, which has a colour of its own).
+  struct Sitter {
+    vec3 size, dye;
+    float pale;
+  };
+  static inline Sitter sitter[8] = {};
+  static vec3 spot(const GVtx &g) { return g.m[0] == M_TREE ? g.p - vec3{g.uv.x * 5, g.uv.y * 10, 0} : g.p; }  // where a corner lies: all four of such a card at the foot of its tree, see VS_TREE
+  // The corner of such a card, as VS_TREE reads it. today: aUV how large the tree is, with the signs of the corner; the way it faces: whether it is mirrored; par: kind, shape, turned by a quarter
+  static void tree(const GVtx &g, uint8_t par, Slim::Coat &o) {
+    const Sitter &t = sitter[par >> 2 & 7];
+    const int cell = par >> 1;  // of the picture from right above
+    root(t.pale > 0 ? dyed(vec3{g.c[0] / 255.f, g.c[1] / 255.f, g.c[2] / 255.f} * t.pale) * t.dye : t.dye, o.c);
+    o.c[3] = g.m[1];
+    o.m[0] = MB::b8(1.4f / t.size.x), o.m[1] = (uint8_t)((cell & 3) * 8), o.m[2] = (uint8_t)((cell >> 2) * 8), o.m[3] = par & 1 ? 255 : 0;
+  }
+  static void treeAt(const GVtx &g, uint8_t par, Slim::Coat &o) {  // and what differs from corner to corner
+    const Sitter &t = sitter[par >> 2 & 7];
+    const float s = fabsf(g.uv.x), side = g.uv.x > 0 ? 1.f : -1.f, turn = (int32_t)(g.n << 22) < 0 ? -1.f : 1.f;
+    auto ten = [](float f) { return (uint32_t)((int)(clampf(f, -1, 1) * 511 + 512.5f) - 512) & 1023; };
+    const vec2 u{side * t.size.x * s, (g.uv.y > 0 ? 1.f : -1.f) * t.size.y * s};
+    auto whole = [](float f) { return (int16_t)((int)(clampf(f * (32767 / 32.f), -32767, 32767) + 32768.5f) - 32768); };
+    o.n = ten(t.size.z * s / 32) | ten(((par & 3) + .5f + side * turn * .49f) * .25f) << 10 | ten((par >> 2) / 8.f) << 20, o.uv[0] = whole(u.x), o.uv[1] = whole(u.y);
+  }
   // What lies on the ground of the hills. Its corner holds no colour but how many leaves lie there, how much of it is bare rock, how much is mud, and how bright it is; uv: metres to the edge of the asphalt and of the
   // track. par, from half on: it is the wood as one sees it from above, and then the first two say which colours its trees have and how many of them are firs. Each has the mean colour of what FS_SCENE paints there; line
   // 4 makes two tiles of it.
@@ -237,18 +266,19 @@ struct Slimmer {
   }
   // How much it shines by itself. Of some that byte says something else today: which half of a portrait shows, how many centimetres somebody measures round, what hair he has.
   static uint8_t own(const GVtx &g, uint8_t mat, uint8_t par) {
-    if (mat == M_TREE || mat == M_LAND || (mat == M_CLOTH && par & 31) || (mat == M_SKIN && par & 128)) return 0;
+    if (mat == M_LAND || (mat == M_CLOTH && par & 31) || (mat == M_SKIN && par & 128)) return 0;
     return mat == M_GLOW ? (uint8_t)std::min(255, g.m[2] + 18) : g.m[2];                           // lamps and neon burn even where their byte is nought: with 1.5 in FS_SCENE
   }
   // The four bytes at the end. What they are for stands in section 4 of the design; what is not known yet has a plain value, and the line of section 12 that brings it is named.
-  //   picture  the layer of its array: the page of a sign, one of the pictures of leaves, the portrait of a tree. Of walls with windows see front(). All others: their material, until line 3 has baked the tiles.
-  //   kind     what else a program has to know: of a sign bit 0: it has no holes, bit 1: bare metal behind; of a tree from afar who is left out first. All others: the parameter of today, until lines 4, 5 and
-  //            9 put the second ground, the seed of the house, or how much it mirrors here.
+  //   picture  the layer of its array: the page of a sign, one of the pictures of leaves. Of walls with windows see front(), of trees from afar tree(). All others: their material, until line 3 has baked the tiles.
+  //   kind     what else a program has to know: of a sign bit 0: it has no holes, bit 1: bare metal behind. All others: the parameter of today, until lines 4, 5 and 9 put the second ground, the seed of the house,
+  //            or how much it mirrors here.
   //   share    of a thing in copies: 255 if it takes the colour of the piece. What stands still: how much light of the lamps gets there; all of it until line 7. Of a front line 5 makes home or office of it.
   //   shade    how much of the sky it sees; all of it until line 4.
   // Returns whether the next corner of the same paint would get the same.
   bool dress(const GVtx &g, const Lie &l, Kind k, Slim::Coat &o) const {
-    const bool tree = l.mat == M_TREE, piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // piece: it takes that colour, as VS_SCENE decides it
+    if (l.mat == M_TREE) return tree(g, l.par, o), true;
+    const bool piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // it takes that colour, as VS_SCENE decides it
     static const uint8_t GLASS[4] = {60, 68, 78, 0};  // the few windows that things in copies have: no program for fronts draws those, so they are dark glass
     if (const uint8_t *s = k == FRONT && copies ? GLASS : standIn(l.mat, l.par)) memcpy(o.c, s, 4);
     else {
@@ -256,8 +286,8 @@ struct Slimmer {
       else colour(g, l.mat, o.c);
       o.c[3] = own(g, l.mat, l.par);
     }
-    o.m[0] = k == SIGN ? (uint8_t)l.u : k == LEAF ? l.picture : tree ? l.par : l.mat;
-    o.m[1] = k == SIGN ? (uint8_t)((l.par > 127) + (g.m[1] < 174) * 2) : tree ? g.m[1] : l.par;
+    o.m[0] = k == SIGN ? (uint8_t)l.u : k == LEAF ? l.picture : l.mat;
+    o.m[1] = k == SIGN ? (uint8_t)((l.par > 127) + (g.m[1] < 174) * 2) : l.par;
     o.m[2] = !copies || piece ? 255 : 0;
     o.m[3] = 255;
     if (k == FRONT && !copies) front(g, l, o);
@@ -277,7 +307,7 @@ struct Slimmer {
     uint64_t p;
     memcpy(&p, g.c, sizeof p);
     if (const uint64_t w = l.all(); p != paint || w != owed || !same) paint = p, owed = w, kind = kindOf(l.mat, l.par), same = dress(g, l, kind, worn);
-    lay(g.n, uvOf(g, kind, l), worn);
+    l.mat == M_TREE ? treeAt(g, l.par, worn) : lay(g.n, uvOf(g, kind, l), worn);
     return worn;
   }
   static int16_t forward(uint8_t mat) { return mat == M_PAINT || mat == M_SIGN || mat == M_LEAF ? 32767 : 0; }
@@ -291,7 +321,7 @@ struct Slimmer {
   int make(const Cooked &c, uint32_t w, const Lie &l, uint64_t key) {
     if (open.size() == Slim::MANY && !wide) return -1;
     const GVtx &g = c.v[w];
-    const vec3 p = (g.p - zero) * inv;
+    const vec3 p = (spot(g) - zero) * inv;
     const int q[3] = {(int)lrintf(p.x), (int)lrintf(p.y), (int)lrintf(p.z)};
     int a[3], b[3];
     for (int k = 0; k < 3; k++) a[k] = std::min(lo[k], q[k]), b[k] = std::max(hi[k], q[k]);

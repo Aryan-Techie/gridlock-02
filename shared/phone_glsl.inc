@@ -25,7 +25,9 @@ layout(location=5) in vec4 aI0; layout(location=6) in vec4 aI1; layout(location=
 #ifndef METRES
 uniform vec3 uAt,uStep;
 #endif
-invariant gl_Position;      // one place comes out the same in every program, or a crack would open where two of them meet
+#ifndef ALONE
+invariant gl_Position;      // one place comes out the same in every program, or a crack would open where two of them meet. ALONE: nothing meets it
+#endif
 vec3 place(){
 #ifdef METRES
   return aP.xyz;
@@ -60,9 +62,10 @@ mediump vec3 dye(){      // its colour, and that of the piece where it takes it
   return aC.rgb*aC.rgb;
 #endif
 }
-// Light from all round, which has a side towards the sun; the sun; and the lamps of the town all together, brightest on the ground: until line 7 brings them one by one
-mediump vec3 light(mediump vec3 n,vec3 p){
-  mediump float a=n.x*uSide.w+n.z*uBack.w; return uMean.rgb+uUp.rgb*n.y+uSide.rgb*a+uBack.rgb*abs(a)+uSunC.rgb*max(dot(n,uSun.xyz),0.)+uGlow.rgb*(max(.3+.9*n.y,0.)*clamp(uSun.w-p.y*.06,0.,1.));
+// Light from all round, which has a side towards the sun; the sun, sun: how much of it a side gets that looks at it, and how much every side; and the lamps of the town all together, brightest on the ground: until line 7
+// brings them one by one
+mediump vec3 light(mediump vec3 n,vec3 p,mediump vec2 sun){
+  mediump float a=n.x*uSide.w+n.z*uBack.w; return uMean.rgb+uUp.rgb*n.y+uSide.rgb*a+uBack.rgb*abs(a)+uSunC.rgb*(max(dot(n,uSun.xyz),0.)*sun.x+sun.y)+uGlow.rgb*(max(.3+.9*n.y,0.)*clamp(uSun.w-p.y*.06,0.,1.));
 }
 mediump float toSun(vec3 p){      // 1 on the sun's side of the horizon, 0 on the other
 #ifdef COPIES
@@ -86,11 +89,20 @@ vec3 seen(vec3 k,float s){ highp float d=uHazeD.w/gl_FragCoord.w; float e=exp2(-
 // ---- plain: whatever has no pattern of its own yet ----
 static const char *VS_PLAIN = R"GLSL(
 out mediump vec4 vL;
-void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=ahead()*gl_Position.w; mediump vec3 n=way(); vL=vec4(dye()*(light(n,p)+aC.a*uSunC.w),toSun(p)); }
+void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=ahead()*gl_Position.w; mediump vec3 n=way(); vL=vec4(dye()*(light(n,p,vec2(1.,0.))+aC.a*uSunC.w),toSun(p)); }
 )GLSL";
 static const char *FS_PLAIN = R"GLSL(
 in vec4 vL;
 void main(){ o=vec4(seen(vL.rgb,vL.a),0.); }
+)GLSL";
+
+// ---- land: the ground of the hills, and from afar the roof of the wood ----
+// aM.y: it is that roof, aUV.x: how high it lies there above the ground. Its colour is the mean of the crowns one sees from above; but as long as every tree stands before it for itself it is no more than the dark below
+// them, and near its edge one looks in between the trunks: as FS_SCENE has it. Line 4 lays its tiles over it.
+static const char *VS_LAND = R"GLSL(
+out mediump vec4 vL;
+void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); mediump float dark=1.; if(aM.y>.5){ vec3 e=uEye.xyz-p; float i=inversesqrt(dot(e,e)); mediump float up=across().x;
+  dark=mix(mix(.30,1.,clamp(.00192/i-.346,0.,1.))*clamp(.47+.082*up,.55,1.),clamp(.55+.1125*up,.55,1.),clamp(e.y*i*3.33-.2,0.,1.)); } vL=vec4(dye()*light(way(),p,vec2(1.,0.))*dark,toSun(p)); }
 )GLSL";
 
 // ---- front: walls with windows ----
@@ -98,7 +110,7 @@ void main(){ o=vec4(seen(vL.rgb,vL.a),0.); }
 // of those; 0 homes, a half offices, 1 a wall of glass whose colour that of the corner is. aC.a: tells one house from the next
 static const char *VS_FRONT = R"GLSL(
 out mediump vec4 vL; out vec2 vUV; flat out mediump vec4 vW; flat out mediump vec2 vG;      // vW: half a window, how high its middle is, half its height; share of them that are lit. vG: the house; how much of the wall's colour its glass has
-void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); vL=vec4(dye()*light(way(),p),toSun(p)); vUV=across(); vW=vec4(aM.x*1.5-.5,aM.y+.243,aM.y,aM.z<.25?uPane.w:uBulb.w); vG=vec2(aC.a*61.,aM.z>.75?.8:0.); }
+void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); vL=vec4(dye()*light(way(),p,vec2(1.,0.)),toSun(p)); vUV=across(); vW=vec4(aM.x*1.5-.5,aM.y+.243,aM.y,aM.z<.25?uPane.w:uBulb.w); vG=vec2(aC.a*61.,aM.z>.75?.8:0.); }
 )GLSL";
 static const char *FS_FRONT = R"GLSL(
 in vec4 vL; in highp vec2 vUV; flat in vec4 vW; flat in vec2 vG;
@@ -110,10 +122,10 @@ void main(){ highp vec2 i=floor(vUV); vec2 q=vUV-i,f=fwidth(vUV),b=clamp((vW.xz-
 // ---- cut: what a picture cuts out of a card: signs, leaves, fences ----
 // The four samples of a point take their share of an edge. ONE: there is only one, so a point is there or not.
 static const char *VS_CUT = R"GLSL(
-uniform float uPull; uniform vec2 uTimes; uniform mediump float uWrap; out mediump vec4 vL; out vec3 vUV; out mediump vec2 vF;      // uPull: how far a sign comes forward, nought for all else. uTimes: how often the picture repeats, which layer it is. uWrap: how much light gets through a leaf. vF: how much of the colours of the picture shows, whether it has no holes
+uniform float uPull; uniform vec2 uTimes; uniform mediump vec2 uSunny; out mediump vec4 vL; out vec3 vUV; out mediump vec2 vF;      // uPull: how far a sign comes forward, nought for all else. uTimes: how often the picture repeats, which layer it is. uSunny: see light(). vF: how much of the colours of the picture shows, whether it has no holes
 void main(){ vec3 p=place(); gl_Position=uVP*vec4(p,1.); gl_Position.z-=uPull*gl_Position.w; mediump vec3 n=way(); vUV=vec3(across()*uTimes.x,aM.x*uTimes.y);
-  mediump float k=uPull>0.?floor(aM.y*255.+.5):0.,bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.; vF=vec2(1.-bare,fract(k*.5)*2.);      // the back of a sign is plain sheet metal
-  vL=vec4(mix(dye(),vec3(.08),bare)*(light(n,p)+uSunC.rgb*uWrap+aC.a*uSunC.w*vF.x),toSun(p)); }
+  mediump float s=toSun(p),k=uPull>0.?floor(aM.y*255.+.5):0.,bare=k>1.5&&dot(n,p-uEye.xyz)>0.?1.:0.; vF=vec2(1.-bare,fract(k*.5)*2.);      // the back of a sign is plain sheet metal. toSun first: at the end it takes more registers than there are
+  vL=vec4(mix(dye(),vec3(.08),bare)*(light(n,p,uSunny)+aC.a*uSunC.w*vF.x),s); }
 )GLSL";
 static const char *FS_CUT = R"GLSL(
 in vec4 vL; in highp vec3 vUV; in vec2 vF; uniform sampler2DArray uPage; uniform float uCrown,uEdge;      // uCrown: the picture holds no colours but how light a leaf is and how near the front it lies. uEdge: how soft its edges are at least
@@ -122,6 +134,41 @@ void main(){ vec4 t=texture(uPage,vUV); float a=max(clamp((t.a-.5)/max(fwidth(t.
   if(a<.5) discard;
 #endif
   vec3 c=mix(t.rgb,vec3((t.r*1.35+.10)*(.60+.62*t.b)),uCrown); o=vec4(seen(vL.rgb*mix(vec3(1.),c,vF.x),vL.a),a); }
+)GLSL";
+
+// ---- tree: the trees from afar ----
+// A card of four corners that turns to whoever looks and shows the tree as it was photographed at the start (Flora::sit). It leans back as far as one looks down on it, is as high as the tree looks from there, and comes
+// towards the eye, for what lies before the middle of a tree is its crown, and the roof of the wood must not hide that: all as in VS_SCENE. All four corners lie at the foot of the tree. aUV: half its width and half its
+// height in metres, with the signs of the corner; aN: how high its middle is, in 32 metres; where across its layer this corner has its picture; which layer; aC.a: who is left out first when they are far away; aM: see dress()
+// in phone_mesh.inc. Two pictures at a time are enough: from the side and from above, or from above and from right above. That one stays with the ground while the card turns, so nothing spins below one who flies over it.
+static const char *VS_TREE = R"GLSL(
+uniform float uReach; out vec4 vU; out mediump vec4 vF,vK,vT; out mediump vec3 vL,vH;      // uReach: how near the eye they begin. vU: where in the first picture and in the second. vF: towards the eye along the ground; how far up the upper edge of the card looks, and how far its front. vK: layers of both; share of the second; how much of the tree is there. vT: how the second is turned, and where it begins: beyond its edges lies another one. -9: it has as much room as it needs. vL: its colour, vH: the haze before it
+void main(){ vec2 u=aUV*32.; vec3 foot=place(),e=uEye.xyz-foot; float b=aN.x*32.; e.y-=b; float i=dot(e,e),d=sqrt(i); e*=inversesqrt(i);
+  float t=clamp(e.y,0.,.985),gone=clamp(d*.000833-.583,0.,1.),in_=clamp((d-uReach)*.0909+1.27,0.,1.),l=dot(e.xz,e.xz),cs=e.y>0.?sqrt(l):1.,k=in_>0.?(1.+.34*gone)*clamp(11.2-7.4*gone-10.*aC.a,0.,1.):0.,n=min(k*b*t,d*.3),up=u.y>0.?1.:-1.;      // from 700 m on more and more of them are left out, and the others grow
+  vec2 h=e.xz*inversesqrt(l+1e-5),m=vec2(u.x,u.y*cs+abs(u.x)*(up*t*max(.444+.556*t,.8)))*(k-k*n/d); vec3 p=foot+e*n+vec3(h.y*m.x-h.x*t*m.y,b*k+cs*m.y,-h.x*m.x-h.y*t*m.y); gl_Position=uVP*vec4(p,1.);
+  vU=vec4(aN.y,.25+up*.2475,aN.y,.75+up*.2475); vK=vec4(aN.zz*8.,clamp(t*2.564-.436,0.,1.),in_); vT=vec4(1.,0.,-9.,-9.);
+  if(t>.7){ vT=vec4(aM.w>.5?vec2(-h.x,h.y):h.yx,aM.yz*7.96875+.002); vec2 g=vec2(u.x>0.?1.:-1.,(m.y/max(abs(m.x),1e-4)-aM.x*cs)/t); vU=vec4(vU.zw,vT.zw+.123+.123*vec2(dot(g,vec2(vT.x,-vT.y)),dot(g,vT.yx))); vK.yz=vec2(6.,clamp(t*4.545-3.18,0.,1.)); t=mix(t,1.,vK.z); cs=sqrt(1.-t*t); }
+  vF=vec4(h,cs,t); mediump float f=exp2(-uHazeD.w*gl_Position.w)*uHaze.w,q=.5-.5*dot(h,vec2(uSide.w,uBack.w)); vL=aC.rgb*aC.rgb*f; vH=(uHaze.rgb+uHazeD.rgb*(q*q*q))*(uHaze.w-f); }      // q: as toSun
+)GLSL";
+// What the pictures hold, all of it times how much of the point is covered: RG the way it faces, to the right and up; B how light it is; A cover. uLeafy: light from all round without its sides, and what of the sun every leaf
+// gets. uBeam: towards the sun. The haze and the exposure are in the colour already: a card is too small for them to change on it.
+static const char *FS_TREE = R"GLSL(
+in highp vec4 vU; in vec4 vF,vK,vT; in vec3 vL,vH; uniform sampler2DArray uPort; uniform vec3 uLeafy,uBeam;
+void main(){ vec4 a=texture(uPort,vec3(vU.xy,vK.x)),b=texture(uPort,vec3(clamp(vU.zw,vT.zw,abs(vT.zw)+.246),vK.y)); b.xy-=b.a*.5; b.xy=vec2(dot(b.xy,vT.xy),dot(b.xy,vec2(-vT.y,vT.x)))+b.a*.5; a=mix(a,b,vK.z); float v=clamp(a.a*2.5-.6,0.,1.)*vK.w;
+#ifdef ONE
+  if(v<.5) discard;
+#endif
+  a.rgb/=a.a; vec2 m=a.xy*2.-1.; float z=1.-.5*dot(m,m),f=z*vF.z-m.y*vF.w; vec3 n=vec3(vF.y*m.x+vF.x*f,m.y*vF.z+z*vF.w,vF.y*f-vF.x*m.x);
+  vec3 k=vL*a.b*(uLeafy+uUp.rgb*n.y+uSide.rgb*dot(n.xz,vec2(uSide.w,uBack.w))+uSunC.rgb*max(dot(n,uBeam),0.))+vH; o=vec4(k/(1.+max(k.r,max(k.g,k.b))),v); }
+)GLSL";
+// The camera that takes them. uTake: where it stands; uRight, uOver: what is to the right and up for it; uWood: how light wood is beside the colour of the tree, 0: these are leaves
+static const char *VS_SITTING = R"GLSL(
+uniform mat4 uTake; out vec3 vUV; out mediump vec4 vN; out mediump float vS;      // vS: towards its foot a tree in a wood gets darker
+void main(){ vec3 p=place(); gl_Position=uTake*vec4(p,1.); vUV=vec3(across(),aM.x*255.); vN=vec4(aN.xyz,dot(aC.rgb*aC.rgb,vec3(.3333))); vS=mix(.84,1.,smoothstep(0.,6.,p.y)); }
+)GLSL";
+static const char *FS_SITTING = R"GLSL(
+in highp vec3 vUV; in vec4 vN; in float vS; uniform sampler2DArray uLeaf; uniform vec3 uRight,uOver; uniform float uWood;
+void main(){ float b=uWood; if(b==0.){ vec4 t=texture(uLeaf,vUV); if(t.a<.5) discard; b=vN.w*(t.r*1.35+.10)*(.60+.62*t.b)*(1./.7); } vec3 n=normalize(vN.xyz); o=vec4(dot(n,uRight)*.5+.5,dot(n,uOver)*.5+.5,min(b*vS,1.),1.); }
 )GLSL";
 
 // ---- sky: a dome round the eye, behind everything ----

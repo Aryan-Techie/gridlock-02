@@ -2384,8 +2384,9 @@ static Fam famOf(uint8_t m) {
       return FM_BASE;
   }
 }
-// The same for the phone's picture: what one program draws there. Things show from both sides; what is solid, and fronts, are closed bodies. More of them come with the lines of section 12 of its design.
-enum Kin : uint8_t { KN_THING, KN_SOLID, KN_FRONT, KN_SIGN, KN_LEAF, KN_FENCE, KN_TREE, KN_PANE, KN_N };
+// The same for the phone's picture: what one program draws there. Things and the hills show from both sides; what is solid, and fronts, are closed bodies. From KN_SIGN on a picture cuts them out of cards. More of them
+// come with the lines of section 12 of its design.
+enum Kin : uint8_t { KN_THING, KN_SOLID, KN_FRONT, KN_LAND, KN_SIGN, KN_LEAF, KN_FENCE, KN_TREE, KN_PANE, KN_N };
 static Kin kinOf(uint8_t m) {
   switch (m) {
     case M_BRICK:
@@ -2399,6 +2400,8 @@ static Kin kinOf(uint8_t m) {
     case M_FACADE:
     case M_CURTAIN:
       return KN_FRONT;
+    case M_LAND:
+      return KN_LAND;
     case M_SIGN:
       return KN_SIGN;
     case M_LEAF:
@@ -2413,7 +2416,7 @@ static Kin kinOf(uint8_t m) {
       return KN_THING;
   }
 }
-static bool drawn(uint8_t kin) { return kin != KN_TREE && kin != KN_PANE; }  // trees from afar come with part 2c of docs/reports/phone_orders.md, panes with line 9
+static bool drawn(uint8_t kin) { return kin != KN_PANE; }  // panes come with line 9 of docs/reports/phone_renderer.md, 12
 static const int SORTS = std::max((int)FM_N, (int)KN_N);
 static uint8_t sortOf(uint8_t m) { return gPhone ? (uint8_t)kinOf(m) : (uint8_t)famOf(m); }  // by which the triangles of a mesh are sorted: Chunk::fam
 static bool cutOut(uint8_t sort) { return gPhone ? sort >= KN_SIGN && sort <= KN_TREE : sort == FM_CUT; }
@@ -8046,16 +8049,30 @@ struct Flora {
 
   // ---- their portraits ----
   // What they hold: see WOOD_GLSL and CANOPY_GLSL. The wood from above is put together out of the simpler models; what stands at its edge stands at the opposite one as well.
+  // On the phone they are taken of its slim corners by a camera of its own (VS_SITTING), with the light of a leaf as its program for leaves has it. The wood from above comes there with line 4 of its design.
   void sit(const Mesh src[GR_TREES][VAR]) {
     for (int k = 0; k < GR_TREES; k++) {
-      float w = 0, y1 = 0;
+      float w = 0, y1 = 0, n = 0;
+      vec3 sum{0, 0, 0}, wood;
       for (int v = 0; v < VAR; v++)
-        for (const Vtx &q : src[k][v].v) w = std::max(w, len(flat(q.p))), y1 = std::max(y1, q.p.y);
+        for (const Vtx &q : src[k][v].v) {
+          w = std::max(w, len(flat(q.p))), y1 = std::max(y1, q.p.y);
+          if (!R.phone) continue;
+          uint8_t c[4];
+          Slimmer::colour(packed(q), q.m[0], c);
+          const vec3 l = Slim::colour({0, {}, {c[0], c[1], c[2], 0}, {}});
+          if (q.m[0] == M_LEAF) sum += l, n += (l.x + l.y + l.z) / 3;
+          else wood = l;
+        }
       const float h = (y1 + .4f) * .5f;
       R.wood[k] = {w + .1f, h + .1f, h - .4f, 0};
+      static const float LIKE[GR_TREES] = {1, 1, .95f, .93f, .97f, 1};  // so that a crown is as light on its card as it was in leaves: "lab beside - crowns"
+      Slimmer::sitter[k] = {{R.wood[k].x, R.wood[k].y, R.wood[k].z}, n > 0 ? sum * (LIKE[k] * .7f / n) : wood, n > 0 ? 1 / PALE : 0};
     }
-    Prog p = makeProg("portraits", VS_SIT, FS_SIT, LEAF_GLSL);
-    const int N = 1024, LAYERS = GR_TREES + 3;
+    Pocket::Shader p;
+    if (R.phone) p = pocket.made("phone sitting", VS_SITTING, FS_SITTING, "");
+    else (Prog &)p = makeProg("portraits", VS_SIT, FS_SIT, LEAF_GLSL);
+    const int N = 1024, LAYERS = GR_TREES + (R.phone ? 1 : 3);
     GLuint fb[3], rb[2], half = makeTex(N, N, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glGenFramebuffers(3, fb);
     glGenRenderbuffers(2, rb);
@@ -8085,8 +8102,10 @@ struct Flora {
     glDepthMask(GL_TRUE);
     glDepthFunc(GL_LEQUAL);
     auto sheet = [&](int kind, int var, int lod, const mat4 &VP, vec3 rt, vec3 u) {
-      p.m("uVP", VP), p.v3("uR", rt), p.v3("uU", u);
       const GpuMesh &g = m[kind][var][lod];
+      static const float WOOD[GR_TREES] = {.33f, .22f, 1, .5f, .5f, 1};  // how light it is beside the leaves: brown, and of the birch white
+      if (R.phone) return Pocket::sitting(p, g, VP, rt, u, WOOD[kind]);
+      p.m("uVP", VP), p.v3("uR", rt), p.v3("uU", u);
       glBindVertexArray(g.vao);
       for (const Chunk &q : g.ch) glDrawElements(GL_TRIANGLES, (GLsizei)q.n[0], GL_UNSIGNED_INT, (void *)(size_t)(q.first[0] * 4));
     };
@@ -8095,7 +8114,7 @@ struct Flora {
       k > GR_TREES ? glClearColor(.5f, .5f, .06f, .5f) : glClearColor(0, 0, 0, 0);
       glViewport(0, 0, N, N);
       glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-      p.v2("uTone", 1, 0);
+      if (!R.phone) p.v2("uTone", 1, 0);
       const vec3 X_{1, 0, 0}, U_{0, 0, -1};  // from straight above: east is right, north is up
       for (int c = 0; c < 8 && k < GR_TREES; c++) {
         const vec4 D = R.wood[k];
@@ -8140,6 +8159,7 @@ struct Flora {
     glGenerateMipmap(GL_TEXTURE_2D_ARRAY);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glDeleteFramebuffers(3, fb), glDeleteRenderbuffers(2, rb), glDeleteTextures(1, &half), glDeleteProgram(p.id);
+    if (R.phone) pocket.names.pop_back();  // another program will get its number
   }
   void init() {
     static Mesh o[GR_N][VAR][2];
@@ -8152,7 +8172,7 @@ struct Flora {
         if (k < GR_TREES) tree[k][v].v.swap(o[k][v][0].v);
         for (Mesh &q : o[k][v]) q = Mesh();
       }
-    if (!R.phone) sit(tree);  // the phone's trees from afar come with part 2c. Then the corners that sheet() draws are Slim
+    sit(tree);
     for (auto &q : tree)
       for (Mesh &w : q) w = Mesh();
   }

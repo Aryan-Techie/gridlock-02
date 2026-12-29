@@ -34,6 +34,7 @@ static void shaderTexts(const std::string &dir, bool looks) {
                                                          {"exposure meter", &R.meter}, {"occlusion", &R.ao}, {"blur", &R.blur}, {"glow down", &R.down}, {"glow up", &R.up}, {"last pass", &R.post}, {"ui", &R.ui},
                                                          {"ink", &ink.prog}, {"plan", &chart.prog}};
   for (auto &q : OTHER) name[q.second->id] = q.first;
+  if (R.phone) pocket.made("phone sitting", VS_SITTING, FS_SITTING, "");  // at the start it takes the portraits of the trees and is thrown away
   for (auto &q : pocket.names) name[q.second] = q.first.substr(6);  // each is called "phone ..."
   static const auto is = (GLboolean(APIENTRY *)(GLuint))gwGL("glIsProgram");
   int n = 0;

@@ -34,7 +34,7 @@ static struct Pocket {
   struct Shader : Prog {
     GLint at = -1, step = -1;  // where the origin and the step of a range go
   };
-  Shader plain[HOWS], front[2], cut[HOWS], sky, last;
+  Shader plain[HOWS], front[2], land[2], cut[HOWS], tree[2], sky, last;
   std::vector<std::pair<std::string, GLuint>> names;  // of all of them, for whoever counts what they do
   struct Day {  // the block of this name in phone_glsl.inc, which says what everything is
     mat4 vp;
@@ -132,6 +132,8 @@ static struct Pocket {
       plain[k] = made(std::string("phone plain") + NAME[k], VS_PLAIN, FS_PLAIN, HOW[k]);
       cut[k] = made(std::string("phone cut") + NAME[k], VS_CUT, FS_CUT, HOW[k] + one);
       if (k < COPIES) front[k] = made(std::string("phone front") + NAME[k], VS_FRONT, FS_FRONT, HOW[k]);  // things in copies have hardly a window: theirs are plain
+      if (k < COPIES) land[k] = made(std::string("phone land") + NAME[k], VS_LAND, FS_PLAIN, HOW[k]);
+      if (k < COPIES) tree[k] = made(std::string("phone tree") + NAME[k], VS_TREE, FS_TREE, HOW[k] + one + "#define ALONE\n");
       show(.1f + .1f * (k + 1));
     }
     sky = made("phone sky", VS_SKY, FS_DOME, HOW[METRES]), last = made("phone last", VS_LAST, FS_LAST, HOW[METRES]);
@@ -187,16 +189,18 @@ static struct Pocket {
   }
 
   // ---- what a picture can do without for once, or do twice, to see what that costs. Only the speed test sets these (pieces() in bench.inc) ----
-  enum Less : uint8_t { L_NEAR = 1, L_AFAR = 2, L_BODIES = 4, L_COPIES = 8, L_CUTS = 16, L_SKY = 32, L_ALL = 63 };  // the still city near by; from afar; all that is made anew in every picture; things in copies; what a picture cuts out of any of them
-  uint8_t less = 0;
+  // the still city near by; from afar; all that is made anew in every picture; things in copies; what a picture cuts out of any of them; the trees from afar, which belong to none of these
+  enum Less : uint16_t { L_NEAR = 1, L_AFAR = 2, L_BODIES = 4, L_COPIES = 8, L_CUTS = 16, L_SKY = 32, L_TREES = 64, L_ALL = 127 };
+  uint16_t less = 0;
   bool twice = false;     // every solid triangle once more, behind itself: it goes the whole way, and only its points are thrown away before they get a colour
   bool corners = false;   // into eight by eight points, so that hardly a triangle meets one
-  Shader spare[HOWS];     // what single() needs, and while it is on what it has taken the place of
-  void single(bool on) {  // one sample a point in place of four, and back: what is cut out has other programs then, and the next picture makes the target anew
+  Shader spare[HOWS + 2];  // what single() needs, and while it is on what it has taken the place of
+  void single(bool on) {   // one sample a point in place of four, and back: what is cut out has other programs then, and the next picture makes the target anew
     if (!on && !spare[0].id) return;
-    for (int k = 0; k < HOWS; k++) {
-      if (!spare[k].id) spare[k] = made(std::string("phone cut, one sample") + NAME[k], VS_CUT, FS_CUT, std::string(HOW[k]) + "#define ONE\n"), names.pop_back();
-      std::swap(cut[k], spare[k]);
+    for (int k = 0; k < HOWS + 2; k++) {
+      const int how = k < HOWS ? k : k - HOWS;
+      if (!spare[k].id) spare[k] = k < HOWS ? made("phone cut, one sample", VS_CUT, FS_CUT, std::string(HOW[how]) + "#define ONE\n") : made("phone tree, one sample", VS_TREE, FS_TREE, std::string(HOW[how]) + "#define ONE\n#define ALONE\n"), names.pop_back();
+      std::swap(k < HOWS ? cut[how] : tree[how], spare[k]);
     }
     samples = on ? 1 : 4, unmake();
   }
@@ -252,12 +256,12 @@ static struct Pocket {
       if (group(r) != g) continue;
       if (r.vao != vao) glBindVertexArray(vao = r.vao);
       if (!r.in) {
-        put(sort <= KN_FRONT, [&] { glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4)); });
+        put(sort < KN_SIGN, [&] { glDrawElements(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_INT, (void *)(size_t)(r.first * 4)); });
         continue;
       }
       if (r.in != in && !r.metres) origin(p, *r.in);
       in = r.in;
-      put(sort <= KN_FRONT, [&] { glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_SHORT, (void *)(size_t)(r.first * 2), (GLint)in->base); });
+      put(sort < KN_SIGN, [&] { glDrawElementsBaseVertex(GL_TRIANGLES, (GLsizei)r.n, GL_UNSIGNED_SHORT, (void *)(size_t)(r.first * 2), (GLint)in->base); });
     }
   }
   // Things in copies: the pieces of the kinds from .. to, neighbours in one call. Each of them is a single range.
@@ -285,28 +289,31 @@ static struct Pocket {
           ready = true;
         }
         cull(closed(q.fam));
-        put((int)q.fam <= KN_FRONT, [&] { glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_SHORT, (void *)(size_t)(q.first[b.lod] * 2), b.n); });
+        put((int)q.fam < KN_SIGN, [&] { glDrawElementsInstanced(GL_TRIANGLES, (GLsizei)n, GL_UNSIGNED_SHORT, (void *)(size_t)(q.first[b.lod] * 2), b.n); });
       }
     }
   }
   void solids(Group g) {
-    for (int k : {KN_THING, KN_SOLID, KN_FRONT}) {
-      Shader &p = (k == KN_FRONT ? front : plain)[g == CLOSE ? STEPS : METRES];
+    for (int k : {KN_THING, KN_SOLID, KN_FRONT, KN_LAND}) {
+      Shader &p = (k == KN_FRONT ? front : k == KN_LAND ? land : plain)[g == CLOSE ? STEPS : METRES];
       p.use(), cull(closed(k)), play(k, g, p);
     }
   }
+  // How much of the sun reaches a leaf that looks at it, and how much every leaf: in FS_SCENE 1/1.45 and .45/1.45, and what shines through from behind; but most of them lie in the shadow of others, near by and from
+  // afar. Until line 4 brings shadows this is their mean, fitted to today's pictures of the park and the lake: without it crowns were twice as bright by day, in rain and at night they are right as they are
+  static constexpr float DIRECT = .35f, THROUGH = .16f;
   void cutOuts(const std::vector<Renderer::Batch> &some) {
-    // unit: where its pictures are; pull, times, layers, wrap, leaf, edge: see VS_CUT and FS_CUT
+    // unit: where its pictures are; pull, times, layers, direct, through, leaf, edge: see VS_CUT and FS_CUT
     static const struct {
       int sort, unit;
-      float pull, times, layers, wrap, leaf, edge;
-    } CUT[] = {{KN_SIGN, TU_ATLAS, 5e-7f, 1, 255, 0, 0, .02f}, {KN_LEAF, TU_LEAF, 0, 1, 255, .45f, 1, .02f}, {KN_FENCE, TU_WEAR, 0, Slimmer::METRES / MESH, 0, 0, 0, 1}};
+      float pull, times, layers, direct, through, leaf, edge;
+    } CUT[] = {{KN_SIGN, TU_ATLAS, 5e-7f, 1, 255, 1, 0, 0, .02f}, {KN_LEAF, TU_LEAF, 0, 1, 255, DIRECT, THROUGH, 1, .02f}, {KN_FENCE, TU_WEAR, 0, Slimmer::METRES / MESH, 0, 1, 0, 0, 1}};
     cull(false);
     if (samples > 1) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
     for (auto &q : CUT)
       for (int k = 0; k < HOWS; k++) {
         Shader &p = cut[k];
-        p.use(), p.i("uPage", q.unit), p.f("uPull", q.pull), p.v2("uTimes", q.times, q.layers), p.f("uWrap", q.wrap), p.f("uCrown", q.leaf), p.f("uEdge", q.edge);
+        p.use(), p.i("uPage", q.unit), p.f("uPull", q.pull), p.v2("uTimes", q.times, q.layers), p.v2("uSunny", q.direct, q.through), p.f("uCrown", q.leaf), p.f("uEdge", q.edge);
         if (k == COPIES) {
           if (!(less & L_COPIES)) copies(some, q.sort, q.sort, p);
         } else if (k == STEPS) {
@@ -318,6 +325,23 @@ static struct Pocket {
       }
     glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
   }
+  void woods() {  // the trees from afar: cards that turn to the eye
+    cull(false);
+    if (samples > 1) glEnable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+    const vec3 leafy = vec3{day.mean.x, day.mean.y, day.mean.z} + vec3{day.back.x, day.back.y, day.back.z} * .45f + vec3{day.sunC.x, day.sunC.y, day.sunC.z} * THROUGH;  // what comes from either side has the mean over all leaves
+    for (int k = 0; k < 2; k++) {
+      Shader &p = tree[k];
+      p.use(), p.f("uReach", R.q().wood[1]), p.v3("uLeafy", leafy), p.v3("uBeam", R.sun * DIRECT);
+      play(KN_TREE, k == STEPS ? CLOSE : AFAR, p);
+    }
+    glDisable(GL_SAMPLE_ALPHA_TO_COVERAGE);
+  }
+  // One tree sits for its portrait (Flora::sit), drawn of its slim corners. take: the camera; right, up: what that is for it; wood: how light wood is beside the colour of the leaves
+  static void sitting(Shader &p, const GpuMesh &g, const mat4 &take, vec3 right, vec3 up, float wood) {
+    p.m("uTake", take), p.v3("uRight", right), p.v3("uOver", up), origin(p, g.r[0]);
+    glBindVertexArray(g.vao);
+    for (const Chunk &q : g.ch) p.f("uWood", q.fam == KN_LEAF ? 0 : wood), glDrawElements(GL_TRIANGLES, (GLsizei)q.n[0], GL_UNSIGNED_SHORT, (void *)(size_t)(q.first[0] * 2));
+  }
   static uint16_t half(float f) {  // for colours: neither negative nor huge, and what is below a sixteen thousandth is nought
     uint32_t x;
     memcpy(&x, &f, 4);
@@ -326,16 +350,11 @@ static struct Pocket {
   }
   void send(vec3 eye) {  // the pieces that R.pick() has found
     piece.resize(R.iv.size());
-    auto dark = [](vec3 c) {  // how much VS_SCENE darkens a colour, against white
-      const float l = (c.x + c.y + c.z) * .33f;
-      return (.94f - .30f * l * sqrtf(l)) / (.94f - .30f * .985f);
-    };
     for (size_t k = 0; k < piece.size(); k++) {
       const InstV &a = R.iv[k];
       InstP &b = piece[k];
       memcpy(b.m, a.m, sizeof b.m);
-      vec3 t = a.tint[3] > 0 ? Slimmer::toned(vec3{powf(a.tint[0], 2.2f), powf(a.tint[1], 2.2f), powf(a.tint[2], 2.2f)}, {1, .75f}) : vec3{1, 1, 1};  // lacquer and leaves both lose some of their hue in FS_SCENE
-      t *= dark(t);  // the corner has been darkened by itself already: together that is right wherever it is white, as lacquer is
+      const vec3 t = a.tint[3] > 0 ? Slimmer::dyed({a.tint[0], a.tint[1], a.tint[2]}) : vec3{1, 1, 1};
       b.tint[0] = half(t.x), b.tint[1] = half(t.y), b.tint[2] = half(t.z), b.tint[3] = half(-a.tint[3]);
       const float x = a.m[3] - eye.x, z = a.m[11] - eye.z, to = (x * day.side.w + z * day.back.w) / sqrtf(x * x + z * z + 1e-4f) * .5f + .5f;  // toSun() of the programs
       b.has[0] = (uint8_t)(to * to * to * 255 + .5f), b.has[1] = b.has[2] = b.has[3] = 0;
@@ -376,13 +395,14 @@ static struct Pocket {
     glClearColor(0, 0, 0, 0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_FRAMEBUFFER_SRGB);  // on a phone it cannot be otherwise
-    Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas), Renderer::tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, R.leaf), Renderer::tex(TU_WEAR, GL_TEXTURE_2D_ARRAY, fence);
+    Renderer::tex(TU_ATLAS, GL_TEXTURE_2D_ARRAY, R.atlas), Renderer::tex(TU_LEAF, GL_TEXTURE_2D_ARRAY, R.leaf), Renderer::tex(TU_WEAR, GL_TEXTURE_2D_ARRAY, fence), Renderer::tex(TU_WOOD, GL_TEXTURE_2D_ARRAY, R.port);
     if (!(less & L_BODIES)) solids(BODIES);
     if (!(less & L_COPIES)) plain[COPIES].use(), copies(some, KN_THING, KN_FRONT, plain[COPIES]);
     if (!(less & L_NEAR)) solids(CLOSE);
     if (!(less & L_AFAR)) solids(AFAR);
     if (!(less & L_CUTS)) cutOuts(some);
-    else cull(false);  // the dome shows its inner side
+    if (!(less & L_TREES)) woods();
+    cull(false);  // the dome shows its inner side
     if (!(less & L_SKY)) {
       sky.use();
       glBindVertexArray(domeVao);

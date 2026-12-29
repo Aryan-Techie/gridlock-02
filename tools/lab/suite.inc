@@ -1978,15 +1978,16 @@ static Wrong piecesWrong(const std::string &only = "", const std::function<void(
   auto calls = [&](const char *n) { return whole.calls - is[n].calls; };
   for (const char *n : {"near", "afar", "bodies", "copies", "cuts", "sky"}) must((!only.empty() && n != only) || (spared(n) > 0 && calls(n) > 0 && other(is[n], whole) > 0), std::string(n) + " spares nothing");
   if (!only.empty()) return w;
-  must(spared("near") + spared("afar") + spared("bodies") + spared("copies") + spared("sky") == whole.tris, "the city near by, from afar, bodies, things in copies and the sky are not all of it");
-  must(calls("near") + calls("afar") + calls("bodies") + calls("copies") + calls("sky") == whole.calls, "nor are their calls");
+  static const char *const ALL[] = {"near", "afar", "bodies", "copies", "trees", "sky"};
+  must(std::accumulate(ALL, std::end(ALL), 0L, [&](long n, const char *q) { return n + spared(q); }) == whole.tris, "the city near by, from afar, bodies, things in copies, trees from afar and the sky are not all of it");
+  must(std::accumulate(ALL, std::end(ALL), 0L, [&](long n, const char *q) { return n + calls(q); }) == whole.calls, "nor are their calls");
   must(!is["nothing"].calls && is["nothing"].turns.size() == 2 && is["nothing"].turns[0].wiped == whole.turns[0].wiped, "there is something in the main pass, or it is cleared in another way");
-  must(is["twice"].tris - whole.tris == whole.tris - spared("cuts") - spared("sky") && other(is["twice"], whole) == 0, "not every solid triangle is there twice, or the second one shows");
+  must(is["twice"].tris - whole.tris == whole.tris - spared("cuts") - spared("trees") - spared("sky") && other(is["twice"], whole) == 0, "not every solid triangle is there twice, or the second one shows");
   must(is["corners"].tris == whole.tris && is["corners"].calls == whole.calls && other(is["corners"], whole) > .5f, "the corners without their points are others, or have points");
   must(is["one"].tris == whole.tris && is["one"].calls == whole.calls && other(is["one"], whole) > .005f && other(is["one"], whole) < .5f, "one sample is another picture, or the same");
   must(is["lines58"].tris == whole.tris && is["lines58"].calls == whole.calls && is["lines58"].w == (int)(scr.w * .58f) && is["lines58"].h == (int)(scr.h * .58f) && is["lines100"].w == scr.w, fmt("58 %% of the lines are %d x %d", is["lines58"].w, is["lines58"].h));
   must(is["menus"].calls == whole.calls && is["menus"].all[0] == whole.calls + 1, "without writing the window has more than one triangle");
-  must(is.size() == 13, fmt("there are %zu pieces", is.size()));
+  must(is.size() == 14, fmt("there are %zu pieces", is.size()));
   return w;
 }
 static void partPieces() {

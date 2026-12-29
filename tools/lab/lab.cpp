@@ -31,6 +31,7 @@
 #include "speed.inc"
 #include "texts.inc"
 #include "phone.inc"
+#include "beside.inc"
 #include "suite.inc"
 #include "tones.inc"
 
@@ -164,6 +165,7 @@ static const struct Test {
     {"thumbs", "[tests]", true, [](const Args &q) { return byHand(std::max(0, q.n - 2), q.a + 2), 0; }},
     {"looks", "[place] [looks]", true, [](const Args &q) { return lookPictures(q.word(2) ? q.word(2) : "street", std::max(0, q.n - 3), q.a + 3), 0; }},
     {"tones", "[hour]", true, [](const Args &q) { return showTones(q.num(2, 13)), 0; }},
+    {"beside", "[folder] [what]", true, [](const Args &q) { return beside(q.word(2), q.word(3)); }},
     {"shaders", "folder [game]", true, [](const Args &q) { return q.n > 2 ? (shaderTexts(q.word(2), !q.word(3)), 0) : 1; }},
 };
 }  // namespace lab
