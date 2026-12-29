@@ -1,6 +1,6 @@
 # The phone's own renderer: the design
 
-28 December 2026, for step 2 of `../PHONE.md`. It decides. Where a study in `phone_studies/` says something else, this file wins; the reasons are in section 13. Built are lines 1 and 2 of section 12; "The first picture" in section 13 says what that is. Nobody has timed any of it on a phone.
+28 December 2026, for step 2 of `../PHONE.md`. It decides. Where a study in `phone_studies/` says something else, this file wins; the reasons are in section 13. Built are lines 1 and 2 of section 12; "The first picture" in section 13 says what that is, "The phone's side" below it how the app chooses this picture and measures it. Nobody has timed any of it on a phone.
 **[M]** measured on the owner's phone. **[C]** counted: by the open compiler for Mali chips (`bash tools/shaders/mali.sh`, G610, next of kin to his G615), in the lab, or in the code. **[S]** seen in pictures of the lab. **[E]** estimated or computed from the others.
 Mcycles are millions of cycles of his chip (Mali-G615 MC2, 1047 MHz [M]). A beat of 60 a second has 17.4. LOW may take 11, WEAK 4 to 4.5.
 
@@ -454,7 +454,7 @@ None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over
 | one target for all rungs | it is as large as the window, 1080 lines at most, whatever is drawn first. It used to hang on `R.scale`, which the speed test does not touch, so that every change of the lines there made a new one |
 | governor | as it is; its last resort, `lite`, makes details 1.4 times as coarse here too |
 | OpenGL ES 3.1 | `es.cpp` writes down what lies in every vertex array. A piece with a base of its own costs no question, five buffers moved when the base is another one than before, and nothing when it is not: 570 such pieces in three places, 23 changes, 155 moves [C]. Before it was fifteen questions and ten moves for each |
-| start | on the lab's machine 3.8 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, ten and twelve starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 9.9 s and 87 to 131 [three starts each]. What it is on a phone nobody knows |
+| start | on the lab's machine 3.8 to 7.4 s with the new picture, 11.6 to 30 with the old one [measured there, ten and twelve starts]: 13 programs, not 34, and no pictures to judge the quality by. In GitHub's emulator, whose processor draws, 9.5 to 9.9 s and 85 to 131 [four starts each]. What it is on a phone nobody knows |
 
 | Decided differently from the order | Why |
 |---|---|
