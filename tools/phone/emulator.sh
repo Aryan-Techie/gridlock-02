@@ -1,7 +1,7 @@
 #!/bin/bash
 # Starts the finished app in an emulator (a complete Android 14 whose graphics are done by the processor) and says whether it lives: tools/phone/emulator.sh app.apk
-# Two starts of one app. The first has the old picture: a speed test of one place in the rich look, the title, in OPTIONS he chooses NEW PICTURE by thumb, and the street. The second has the new picture, because he has chosen it:
-# a speed test of the same place, the title, the street.
+# Two starts of one app. The first has the old picture: a speed test of one place in the rich look, the title, in OPTIONS he chooses NEW PICTURE by thumb, the street, QUIT. The second has the new picture, because he has chosen it:
+# a speed test of the same place, the title, the street, QUIT, and in the same moment he starts it once more.
 # SYMBOLS=libgridlock.so with its symbols (build/android/x86_64) turns a crash into lines of the game. For GitHub's Linux machines or any with KVM and the Android SDK. Pictures and the log go to build/emulator. Every step has a
 # time limit, and whatever happens the first start is told about in the notes of this step. What there is to say of the second one comes with a step of its own: tools/phone/emulator.sh notes new
 O=build/emulator; mkdir -p "$O"
@@ -47,6 +47,18 @@ choose() {
   sleep 8; shot options; [ -f "$O/chosen" ] && say "NEW PICTURE was chosen by thumb, with $i taps" || say "THE NEW PICTURE COULD NOT BE CHOSEN by thumb"
   sh_ input keyevent 4; sleep 20
 }
+# He quits: BACK, QUIT, and once more, for it asks. $1: how long he waits in between. After the start with the old picture the app has to be gone then, because only a new one takes the picture he has chosen. After the one with the
+# new picture he starts it again in the same moment, and it has to come up and to have that picture
+leave() {
+  local i n q="input tap $((w * 103 / (720 * w / h))) $((h * 452 / 720))"; rm -f "$O/left"; sh_ input keyevent 4; sleep $1; sh_ "$q"; sleep $1
+  if [ $N = old ]; then
+    sh_ "$q"; for i in $(seq 1 30); do [ -z "$(sh_ pidof $P)" ] && break; sleep 2; done
+    [ -z "$(sh_ pidof $P)" ] && : > "$O/left" && say "QUIT has ended it" || say "QUIT DID NOT END IT"
+  else
+    sh_ "$q; am start -n $P/android.app.NativeActivity" > /dev/null; for i in $(seq 1 30); do n=$(grep -c "loaded in" "$L"); [ "$n" -gt 1 ] && break; sleep 3; done; sleep 10
+    [ "$n" -gt 1 ] && [ -n "$(sh_ pidof $P)" ] && [ "$(grep -c "): the new picture" "$L")" -gt 1 ] && : > "$O/left" && say "he has quit and started it again at once: it is there, with the new picture" || say "HE HAS QUIT AND STARTED IT AGAIN AT ONCE, AND IT IS NOT THERE, or not with the new picture"
+  fi
+}
 # One start of the app. $1: old or new, $2: the words for the speed test
 start() {
   N=$1; L="$O/log_$N.txt"; : > "$O/summary_$N.txt"; timeout 10 adb logcat -c; timeout 1300 adb logcat -v time > "$L" 2>/dev/null & local l=$!
@@ -57,12 +69,13 @@ start() {
   sh_ dumpsys window windows | awk '/Window #/{on=/NativeActivity/} on' | grep -E "Window #|Frames|mAttrs|fl=|utout" | cut -c1-200 | head -8 > "$O/window.txt"; sh_ dumpsys window displays | grep -E "init=|cutout" | cut -c1-240 | head -3 >> "$O/window.txt"
   local live="$(sh_ pidof $P)"; [ -n "$live" ] && say "alive, $(sh_ dumpsys meminfo $P | grep -m1 -E 'TOTAL PSS|TOTAL')" || say "it is gone"
   say "Android found the game too slow $(grep -c "NOT RESPONDING" "$O/monitor.txt") times and was told to wait"
+  [ -z "$live" ] || leave $([ $N = old ] && echo 15 || echo 5)
   kill $l 2>/dev/null; { echo "--- the window"; cat "$O/window.txt"; echo "--- what the app said"; grep -E "gridlock *\(" "$L" | grep -v "BENCH " | cut -c7-19,20- | sed 's/I\/gridlock *( *[0-9]*)//' | head -45; echo "--- what the system said"; n=$(grep -oE "gridlock *\( *[0-9]+" "$L" | tail -1 | grep -oE "[0-9]+$"); grep -E "F/DEBUG|F/libc|AndroidRuntime|/libEGL|/ANGLE|ANR in|ActivityManager.*(Reason|PID|Load|debugged)|Process $P .*died|lowmemorykiller|Zygote.* ${n:-none} |crash_dump|oom" "$L" | grep -vE " (x|r)[0-9a-z]+ +0[0-9a-f]{7}" | cut -c20- | head -50
     echo "--- its last words, whatever the tag"; grep -E "\( *${n:-none}\)" "$L" | tail -25 | cut -c7-; echo "--- the emulator itself"; grep -viE "^INFO.*(boot|snapshot)" "$O/emulator_$gpu.txt" | tail -25; sh_ dmesg 2>/dev/null | grep -iE "killed process|out of memory|segfault|traps:" | tail -5; } | cut -c1-260 >> "$O/summary_$N.txt"
   # where in the game: the crash speaks of places in the library, the symbols that were left out of the package turn them into lines
   if [ -f "$SYMBOLS" ]; then grep -oE "#[0-9]+ pc [0-9a-f]+ .*libgridlock.so" "$L" | awk '{print $3}' | head -24 | while read -r a; do echo "0x$a $("$(ls -d "$SDK"/ndk/*/toolchains/llvm/prebuilt/*/bin/llvm-symbolizer | sort -V | tail -1)" -e "$SYMBOLS" "0x$a" | paste -sd' ' | cut -c1-240)"; done >> "$O/summary_$N.txt"; fi
   sh_ am force-stop $P
-  [ -n "$live" ] && grep -q "loaded in" "$L" && grep -q "the $N picture" "$L" && grep -q "BENCH end" "$L" && [ $N = old -o -f "$O/chosen" ] && : > "$O/lives_$N" && say "the app started with the $N picture and lives"
+  [ -n "$live" ] && [ -f "$O/left" ] && grep -q "loaded in" "$L" && grep -q "the $N picture" "$L" && grep -q "BENCH end" "$L" && [ $N = old -o -f "$O/chosen" ] && : > "$O/lives_$N" && say "the app started with the $N picture and lives"
 }
 # Android takes a chip that needs seconds for a picture for a broken one and lays "isn't responding" over the game. Every tap then hits that window and not the game, all pictures show it, and once
 # the whole system went down over it. Whoever watches as a monitor is asked first: here he always says "wait". A crash goes its usual way ("c"), and so does the early warning, which knows no "wait".

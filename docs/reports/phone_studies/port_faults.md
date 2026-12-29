@@ -63,6 +63,7 @@ Order: what a player suffers most comes first.
 - Repair: set `app.mine = w` in the same locked part that reads `app.win`, or hold the window with `ANativeWindow_acquire`.
 
 ## 9. Leaving with Back and starting again at once: black, then gone
+(Repaired on 29 December, because whoever changes the picture does just that: the process ends in `onPause` once he has quit. `phone.sh` and the emulator press QUIT, and the emulator starts the app again in the same moment.)
 - Where: `android/app.cpp`, `body`, `ANativeActivity_onCreate` (`if (app.running) return`), `onDestroy`.
 - What happens: Back on the title ends the game's thread. If the player taps the icon before the old activity is destroyed, a new one comes up in the same process. No thread draws for it, then `onDestroy` of the old one calls `_exit(0)` and takes the new one along.
 - How sure: certain for the code, seldom.
@@ -72,3 +73,10 @@ Order: what a player suffers most comes first.
 - Where: `.github/workflows/android.yml` (debug key in a cache), `android/build.sh`, manifest `versionCode="1"`.
 - What happens: a cache can vanish and is not shared between side branches. Then a new key is made, the phone refuses the new app over the old one, and the player must remove the old one with its saves.
 - Repair: a key of our own in the secrets of the repository (`KEY`, `KEYPASS` exist already), `versionCode` counted up by the build.
+
+## 11. On a phone whose graphics chip has a clock the old picture gets sharper in the pause and on the title
+(Found and repaired on 29 December.)
+- Where: `Renderer::pace` in `gridlock.cpp`, `R.budget` in `android/window.inc`.
+- What happened: the PC's own governor was to be off and had only got a huge budget. So it never went down, but every 240 pictures it went up one step and switched `lite` off. In play the phone's governor overwrote that at once; in the pause and on the title nobody did, the resolution crept up to all lines, and jumped back with the next picture of play. In the speed test the piece `lite` could end in the middle of a turn.
+- Which phones: those with `GL_EXT_disjoint_timer_query`. The owner's has none. The new picture never asks that clock.
+- Now: a budget of 0 means that somebody else looks after the resolution. `suite bench` holds it, and `phone.sh` had shown it: in one of eight runs the paused picture was not the same when the screen came back.
