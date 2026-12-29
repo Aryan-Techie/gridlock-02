@@ -176,6 +176,7 @@ static void onResume(ANativeActivity *a) {
 }
 static void onPause(ANativeActivity *) {
   std::lock_guard<std::mutex> l(app.m);
+  if (app.over) _exit(0);  // he has quit, and all is saved. onDestroy comes much later, and who taps the game again before that would get a window of this process, in which nobody plays any more
   app.resumed = false;
   wake();
 }

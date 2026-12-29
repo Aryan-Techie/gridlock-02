@@ -70,12 +70,15 @@ static std::vector<uint8_t> points() {  // what is on it, three bytes a point, f
   return px;
 }
 static std::string which;  // the pictures of this start have that before their names
+static void save(const char *name, const std::vector<uint8_t> &px) {
+  const char *d = getenv("LAB_PICS");
+  lab::png((std::string(d ? d : "work/lab-pics") + "/phone_" + which + name + ".png").c_str(), px, bw, bh);
+}
 static float picture(const char *name) {  // saves it, and says how bright it is
   const std::vector<uint8_t> px = points();
   double sum = 0;
   for (uint8_t v : px) sum += v;
-  const char *d = getenv("LAB_PICS");
-  lab::png((std::string(d ? d : "work/lab-pics") + "/phone_" + which + name + ".png").c_str(), px, bw, bh);
+  save(name, px);
   say("picture %s, %dx%d, brightness %.0f", name, bw, bh, sum / px.size());
   return (float)(sum / px.size());
 }

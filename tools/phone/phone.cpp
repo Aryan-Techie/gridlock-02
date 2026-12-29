@@ -254,6 +254,7 @@ static void speed() {
   frames(2);
   picture("tests_after");
   key(AKEYCODE_BACK);
+  if (FILE *f = fopen(("work/phone/" + which.substr(0, which.size() - 1) + ".message").c_str(), "w")) fputs(java::board.c_str(), f), fclose(f);  // what he pastes, for phone.sh
   const bool up = page(Front::OPTIONS);
   key(AKEYCODE_BACK);
   ok(up && page(Front::HOME), "BACK and BACK: the title");
@@ -293,10 +294,12 @@ static bool begins() {
   ok(until([] { return gSpeaker.peak > .01f; }, 20), "music plays, peak %.2f", gSpeaker.peak.load());
   return true;
 }
-static void ends() {  // the system closes the app
+static void ends() {  // the system closes the app, or takes it from the screen because he has quit
   say("worst sound callback %.2f ms, drawn at %.0f%%, lite %d, every %d", gSpeaker.worst.load(), R.scale * 100, R.lite, ::window.gov.every);
   ok(until([] { return queue->idle(); }, 1), "every touch was answered");
+  if (finished) say(bad ? "%d THINGS WRONG" : "all good", bad);
   cb.onPause(&act);
+  if (finished) ok(false, "he has quit, and the app is still there: who taps it again at once gets a window without a game");
   window(false);
   cb.onInputQueueDestroyed(&act, queue);
   say(bad ? "%d THINGS WRONG" : "all good", bad);
@@ -373,7 +376,7 @@ static void trouble() {
   const std::vector<uint8_t> is = points();
   size_t off = 0;
   for (size_t i = 0; i < is.size() && i < was.size(); i++) off += abs(is[i] - was[i]) > (R.phone ? 0 : 3);  // the exposure of the PC's picture is never quite still
-  ok(is.size() == was.size() && off <= (R.phone ? 0 : is.size() / 500), "and it is the picture from before (%.3f %% of it differ)", 100. * off / is.size());
+  if (!ok(is.size() == was.size() && off <= (R.phone ? 0 : is.size() / 500), "and it is the picture from before (%.3f %% of it differ)", 100. * off / is.size())) save("before", was);
   inGame([] { gWatch.on = true; });
   ok(gSpeaker.samples > s0, "sound again");
   ok(game.mode == Game::PAUSE, "still paused");
