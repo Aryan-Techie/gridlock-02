@@ -105,7 +105,7 @@ Whatever is lit comes in up to three kinds: **sun** (two shadow maps), **dusk** 
 - **Handed over from corner to point: 14 to 33 numbers of 16 bits.** That unit is the narrowest on a G57 (V is 1.25 to 2.1 against .5 to 1.3 for the sums). Whoever adds one adds it there.
 
 ## 4. The corner
-Built (`shared/phone_mesh.inc`), but not connected; its numbers and what came out differently stand at the end of section 13.
+Built and connected (`shared/phone_mesh.inc`); its numbers and what came out differently stand at the end of section 13.
 | Stream | Bytes | What |
 |---|---|---|
 | 1, place | 3 x 16 bit | place in its range, steps of 1/256 m, origin on the same grid, so that neighbouring tiles leave no crack. What is larger than 255 m or has more than 65,536 corners falls into several ranges. From afar 1/64 m along the ground (ridges 1/8, water 1/4) and in height as near by, so that nearly every tile is one range. A thing that repeats takes 1/65,534 of its length along each axis, counted from its middle |
@@ -377,17 +377,78 @@ If parcel 1 says that corners are the dearest part, 11 and 12 come before 5. Unt
 
 | Came out differently | Here | Why |
 |---|---|---|
-| measures of uv | three, not two. No bit more; the corner takes `aUV*(aN.w<0.?1.:aN.w>0.?256.:32.)` | with the tile sizes of `materials.md` 584 triangles near by and 856 from afar repeat 65 to 486 times: steel, wood, shutters, and from afar roads, stone and lawns |
+| measures of uv | three, not two. No bit more; the corner takes `aUV*(aN.w<-.1?1.:aN.w>.6?256.:32.)`, for before OpenGL 4.2 a nought of two bits is a third | with the tile sizes of `materials.md` 584 triangles near by and 856 from afar repeat 65 to 486 times: steel, wood, shutters, and from afar roads, stone and lawns |
 | material, layer, parameter | all three corners of a triangle say what the last one says; where that differs a corner is made twice | today these bytes are `flat`. Handed over smoothly, a triangle between two layers would show all that lie between them. 19 thousand triangles near by, where grass meets rock |
 | things in copies | their own middle is the origin, so `uAt` is not nought | the lamps of the fair and pieces of the river are built in the place where they stand, up to 1.5 km from their zero, and would have been 23 mm off |
 | steps from afar | 1/64 m along the ground for hills and the city beyond too, 1/256 in height | they touch the city, and different steps open cracks. With 1/256 along the ground all of it would be 2,700 ranges and 3,700 calls; with 1/128 in height 4,925 of 14,667 places that a tile has in both looks would come apart by up to 4 mm where one look lies beside the other |
 | bodies made anew | nothing says how far paint comes forward: 28 bytes have no room for it | only signs would need it (762 triangles in all 21 places of `lab cost` together), and they are a draw of their own: one uniform |
 
-**What parts 2b and 2c have to know**
-- **Far city:** all of it at its coarsest is 43 calls today, for `share` joins everything. With ranges it is 1,062 in the order of the list and 447 if the tiles are taken by squares of 700 m (`Slimmer::add`, one mesh after the other, keeps the range open for the next). Line 11 ends that.
+**The first picture** (part 2b, 29 December). `GRIDLOCK_PHONE=1` draws the whole game by the way of section 1, on the PC and in the lab: `shared/phone.inc` (targets, light of the moment, drawing), `phone_glsl.inc` (five programs in ten forms), `phone_mesh.inc`. The Android app does not read that word before part 2d. Beside today's LOW [S]: `phone/first-picture.jpg`. Nobody has timed it on a phone.
+
+| Missing in it | Brought by |
+|---|---|
+| patterns: brick, joints, planks, cracks, folds of clothes, faces (one plain colour of skin), dirt | line 3, then 4, 5, 12 |
+| every shadow, by day and by moonlight; shade in streets, courts and under roofs. So sunlit streets and pavements are lighter than today | line 4 |
+| bars of windows, rooms, shops one can look into, what glass towers mirror. A window is a dark field or a lit one now | line 5 |
+| leaves that stir; trees beyond 52 m, whose cards are left out (`drawn()`), so from the air the woods are bare colour; crowns that have burnt | lines 6 and 12, part 2c |
+| lamps one by one, headlights, sirens, halos, light of boards and shops on the street; moving pictures on the video boards, each of which has one colour. All lamps of the town together are one glow near the ground | line 7 |
+| wet streets, puddles, signs in the wet, falling rain | line 8 |
+| lacquer that mirrors, chrome, panes, clouds, sun, moon, stars | line 9 |
+| waves, foam, whatever water mirrors: it has the mean brightness of the sky | line 10 |
+| tiles melting into one another: the look of which there is more is there, and then the other; what gets thin before the camera is there or not | line 11 |
+| the crowd in the stands and people far off; dents, mud, bent bodies | line 12, part 2c |
+| smoke, fire, marks, bullet holes, sparks, dark patches under feet and cars, tape look and soft focus of the replay | line 13 |
+
+| Program | Steps for a point (limit) | Steps for a corner: place + rest | Registers |
+|---|---|---|---|
+| plain: still, from afar and bodies, things in copies | 37 (60) | 49 + 101, 48 + 98, 61 + 125 | 32 |
+| front: still, from afar | 160 (170) | 45 + 152, 38 + 149 | 32 |
+| cut: still, from afar and bodies, things in copies | 70 (110) | 47 + 160, 40 + 157, 59 + 190 | 32 |
+| sky; last | 40 (40); 39 (45) | 47 + 141; 15 + 15 | 32 |
+
+None spills [C, G610]. The corners of `front` and `cut` are 22 and 30 steps over the 130 of section 3: the one says where windows are, the other turns the back of a sign into bare metal and lets light through leaves; lines 5 and 6 write both anew.
+
+**What the eight places of the speed test ask for**, 80 % of 2400 x 1080, mean of six pictures (`lab counts`) [C]
+| Place: today, **now** | Triangles, thousands | of them in the main pass | Calls | in the main pass | Passes | KB sent for a picture | Buffers, MB | Textures and targets, MB |
+|---|---|---|---|---|---|---|---|---|
+| title view | 904, **600** | 878, **600** | 988, **734** | 942, **732** | 22, **2** | 657, **498** | 224, **174** | 485, **334** |
+| Hell's Kitchen, day | 782, **436** | 483, **401** | 850, **554** | 635, **542** | 19, **2** | 1842, **1189** | 310, **231** | 485, **334** |
+| Times Square, night | 711, **400** | 422, **370** | 825, **447** | 571, **434** | 20, **2** | 1861, **1121** | 269, **204** | 485, **334** |
+| a street in rain | 627, **372** | 452, **342** | 882, **551** | 680, **539** | 23, **2** | 1109, **799** | 275, **208** | 485, **334** |
+| driving fast | 476, **302** | 326, **272** | 721, **447** | 571, **434** | 23, **2** | 999, **745** | 245, **188** | 485, **334** |
+| chased, three stars | 664, **370** | 409, **339** | 894, **479** | 586, **467** | 19, **2** | 1586, **911** | 259, **197** | 485, **334** |
+| the Mud Bowl | 1453, **981** | 1401, **930** | 399, **282** | 374, **276** | 22, **2** | 1390, **586** | 261, **196** | 487, **334** |
+| the river front | 511, **288** | 390, **258** | 319, **176** | 219, **164** | 23, **2** | 714, **538** | 241, **185** | 487, **334** |
+
+- **Most of what is saved is what is not there yet.** Today's 20 other passes, shadow maps first, take 28 to 41 % of the triangles of a street; in the main pass alone there are 12 to 34 % fewer than today, for details are chosen for 80 % of the lines, and panes, far trees and the crowd are missing, and 15 to 26 % fewer calls. The street has 401 thousand triangles and 542 calls where section 1 wants 130 and 170: lines 11 and 12 have to bring that, and nothing before them will.
+- Of the textures 291 MB are the 13 pages of signs (line 15), 21 MB the target with its depth at all the lines, 14 MB leaves. Of the buffers 109 MB are the far city, 13 to 60 MB the near one.
+- Bytes of a picture: the bodies, and 60 for each piece; 8 KB more while the evening changes the colours of the last pass.
+
+| Came out differently | Here | Why |
+|---|---|---|
+| far city | places in metres and indices of 32 bits, 28 bytes a corner, joined as today | the lead's decision: 43 calls instead of 447. Its places are rounded as `slim` would do it, so nothing opens beside a near tile; 87 % of today's bytes, not 65 |
+| colours of materials | `Slimmer::TONE`: how light and how colourful the pattern of each material leaves it, measured with `lab tones` | without its pattern asphalt was a quarter too dark, brick a third too red, a lawn too green. The tiles of line 3 get a mean that changes nothing, and the numbers stay |
+| what a corner of a wall with windows holds | bays and floors in uv, half the width and height of a window, home or office, a number for the house | what `FS_SCENE` works out for each point from its table of styles is the same all over a wall. In the program the table took 64 registers |
+| `M_LAND` | its corner has the mean colour of what lies there, not the amounts | the same: 64 registers, and hills are drawn by `plain`. Line 4 makes two tiles and that colour of the same bytes |
+| light of the lamps | one glow near the ground, `uGlow` | the city has to be readable at night before line 7 |
+| the haze's side towards the sun | things in copies get it from the processor, one byte each | 18 steps less for each of their corners |
+| the sky | a dome of 480 triangles with the colours of the hour in its corners, the glow round the sun at the point | the pictures for colours and clouds come with line 9 |
+| lit windows from afar | go on and off in groups of 2, 4, 8, as in `FS_SCENE` | faded to their mean, the city at night was a grey wall |
+| shape of the picture | that of the window, not of the rung | a rung is rounded to whole points and showed other triangles at its edges |
+| last pass | from the middle of the first point to the middle of the last | nothing beyond the part that was drawn is read; at 100 % each point hits its own |
+
+**What part 2c has to know**
+- **Two passes are a promise the suite holds** (`suite phone`): whatever turns to another target between them is a third. What has to be drawn into a texture goes before the main pass, as one small job.
+- `Kin` (`kinOf`, `drawn`, `sortOf`) is the list of what is drawn and by which program; what is not `drawn()` is thrown away when the mesh is cooked, so it costs nothing. The crowd, trees from afar and panes begin there.
+- **Trees from afar:** `Flora::init` skips `sit()`, which draws the old corners (`GVtx`) into the portraits; it has to read `Slim`, or be given the meshes before `press()`. `R.port` is not made.
+- **The crowd:** `slimCrowd` is ready and tested, `Extras::due()` and `make()` do nothing on this path, `folkTex` is not made. A piece has 60 bytes (`InstP`), three of them free; two moments and how much of the second need six.
+- **What gets thin, and tiles that change:** `pick(.., SOLID)` and `nearFirst` choose the one of which there is more. A mask of samples (`glSampleMaski`) works in the tile; without the extension there is one sample, and it has to stay as it is.
+- Cut-outs write their cover into the alpha of the picture. Nobody reads that alpha before line 8, which then has to blend it away (one, zero; zero, zero).
 - `uStep` and `uAt` belong to the range and change with its base. 65,535 is a corner like all others: never switch on primitive restart.
-- The bytes hold what is known today and plain values for the rest; `Slimmer::coat` names the line that brings each. The colour of `M_LAND` is no colour but how much leaves, rock and mud lie there (line 4). `M_GLOW` burns by itself with 1.5 that stands in no byte. How rough something is has no place, but for the back of signs and for who is left out first of the trees from afar.
+- `Ink` reads the noise from its unit (`TU_NOISE`) and trusts the renderer to have bound it. So does nobody else.
+- A sampler or number called like one in the list of `makeProg` (`uLeaf`, `uRoof` ..) is set to a unit there.
+- `M_GLOW` burns by itself with 1.5 that stands in no byte; `own()` adds it. How rough something is has no place, but for the back of signs and for who is left out first of the trees from afar.
 - Some 350 triangles a picture, where a sleeve ends at a hand, and 150 of each crowd name two materials and stay so, for there no corner can be made twice. `plain` does not see it; line 12 has to keep them apart.
-- `slimBodies` shows what has to come out. For the picture the same belongs into `brew`, whose helpers read every corner anyway.
+- The far places are rounded to `World::steps`, the ridges to 1/8 m: whoever makes new far houses keeps to it, or hairlines open.
 
 **Afterwards, not now:** `Renderer::swift` (short corners) for the game's own materials on the PC: it would save corners there too, but doubles the programs a PC compiles at the start. The lamp map and the far boxes for LOW and MEDIUM on the PC. Pictures of blocks. A real lamp and a glow for STRONG. Relief close by. The crowd as pictures at every distance.

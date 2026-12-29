@@ -260,7 +260,8 @@ struct Slimmer {
     o.n = (g.n & 0x3fffffff) | (most <= 1 ? 3u : most <= 32 ? 0u : 1u) << 30;
     o.uv[0] = (int16_t)lrintf(clampf(u.x * to, -32767, 32767)), o.uv[1] = (int16_t)lrintf(clampf(u.y * to, -32767, 32767));
     const bool tree = l.mat == M_TREE, piece = copies && ((g.c[3] < 128 && l.mat != M_FACADE) || l.mat == M_CARPAINT || l.mat == M_LEAF);  // piece: it takes that colour, as VS_SCENE decides it
-    if (const uint8_t *s = standIn(l.mat, l.par)) memcpy(o.c, s, 4);
+    static const uint8_t GLASS[4] = {60, 68, 78, 0};  // the few windows that things in copies have: no program for fronts draws those, so they are dark glass
+    if (const uint8_t *s = k == FRONT && copies ? GLASS : standIn(l.mat, l.par)) memcpy(o.c, s, 4);
     else {
       if (l.mat == M_LAND) root(land(g, l.par), o.c);
       else colour(g, l.mat, o.c);
@@ -270,7 +271,7 @@ struct Slimmer {
     o.m[1] = k == SIGN ? (uint8_t)((l.par > 127) + (g.m[1] < 174) * 2) : tree ? g.m[1] : l.par;
     o.m[2] = !copies || piece ? 255 : 0;
     o.m[3] = 255;
-    if (k == FRONT) front(g, l, o);
+    if (k == FRONT && !copies) front(g, l, o);
     return o;
   }
   static int16_t forward(uint8_t mat) { return mat == M_PAINT || mat == M_SIGN || mat == M_LEAF ? 32767 : 0; }

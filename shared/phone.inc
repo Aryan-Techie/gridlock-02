@@ -27,6 +27,7 @@ static bool offers(const char *extension) {
   return false;
 }
 
+static_assert(M_PAINT == 19, "ahead() in phone_glsl.inc knows paint by this number");
 static struct Pocket {
   enum How : uint8_t { STEPS, METRES, COPIES, HOWS };  // how a corner says where it is, see CORNER_GLSL
   struct Shader : Prog {

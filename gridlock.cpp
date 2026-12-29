@@ -2885,6 +2885,9 @@ struct GpuMesh {
     if (gPhone && o.ch.empty()) return know(o);  // glass, and nothing of it is drawn yet
     commit(o);
   }
+  void outline(const Mesh &m) {  // one that is only drawn into shadow maps, see caster. The phone gets those with line 4 of its design; until then such a mesh stays empty
+    if (!gPhone) upload(m);
+  }
   // Puts many meshes that stay for good into one pair of buffers, the parts of one family and one level side by side: neighbours that are seen together are drawn with a single call. Whoever
   // looks at the whole city from the mountain would need thousands of them otherwise.
   static void share(std::vector<Cooked> &src, const std::vector<GpuMesh *> &to) {
@@ -40423,7 +40426,7 @@ struct CarArt {
           const VehSpec &e = VEH[k];
           const float y = e.cy - e.half.y * .55f, x = e.half.x * .92f, z = e.half.z * .82f;
           b.quad({-x, y, z}, {x, y, z}, {x, y, -z}, {-x, y, -z});
-          shade[k].upload(s);
+          shade[k].outline(s);
           lod[k][0].whole.caster = &shade[k];
         }
         if (!p.i.empty()) g.glass.upload(p);
@@ -40464,7 +40467,7 @@ struct CarArt {
       if (!spokes && VEH[k].wheelR > 0) {
         Mesh s;
         MB(&s).cyl({0, 0, -VEH[k].wheelW * .5f}, {0, 0, VEH[k].wheelW * .5f}, VEH[k].wheelR, VEH[k].wheelR, 16);
-        disc[k].upload(s);
+        disc[k].outline(s);
       }
       for (size_t i = 0; i < ws.size(); i++)
         for (int l = 0; l < 3; l++) wheel[k][i][l].upload(q.w[i][l]), wheel[k][i][l].caster = spokes ? &wheel[k][i][1] : &disc[k];  // the shadow of a wheel is round, whatever its rim is like
