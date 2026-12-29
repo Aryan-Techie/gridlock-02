@@ -1686,6 +1686,9 @@ static void phonePictures() {
     court.must(!shotStats.error, fmt("%s: no OpenGL error (%x)", name.c_str(), shotStats.error));
     const Wrong p = passesWrong();
     court.must(p.empty(), name + ": the main pass and the window, everything cleared, nothing fetched, nothing stored" + first(p));
+    GLint noise = 0;
+    glActiveTexture(GL_TEXTURE0 + TU_NOISE), ((void(APIENTRY *)(GLenum, GLint *))gwGL("glGetIntegerv"))(0x8069, &noise);  // GL_TEXTURE_BINDING_2D
+    court.must((GLuint)noise == R.noise && noise, name + ": the paint of menus and headlines finds its picture");
     int tiles = 0, things = 0;
     const Wrong l = leftOut(v, &tiles, &things);
     court.must(l.empty(), fmt("%s: whatever can be seen is drawn, %d tiles and %d parts of things", name.c_str(), tiles, things) + first(l));

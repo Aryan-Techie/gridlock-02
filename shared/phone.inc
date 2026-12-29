@@ -358,6 +358,7 @@ static struct Pocket {
     last.v2("uFade", v.fade, v.fade * .125f);
     glBindVertexArray(R.emptyVao);
     glDrawArrays(GL_TRIANGLES, 0, 3);
+    Renderer::tex(TU_NOISE, GL_TEXTURE_2D, R.noise);  // for whoever writes over it now: the torn edges of paint and tape (Ink)
     laps(Laps::AFTER);
   }
 } pocket;

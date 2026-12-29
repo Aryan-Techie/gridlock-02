@@ -623,6 +623,7 @@ struct Target {  // what the renderer draws into, by the number of its framebuff
 };
 static std::vector<Target> targets(int pw, int ph) {
   std::vector<Target> o;
+  if (R.phone) return {{pocket.fb, "main", R.W, R.H, "srgb8a8+d24s8", pocket.samples}, {0, "window", pw, ph, "rgba8", 1}};
   auto add = [&](const ::Target &t, const std::string &n, const char *f) {
     if (t.fb) o.push_back({t.fb, n, t.w, t.h, f, 1});
   };
